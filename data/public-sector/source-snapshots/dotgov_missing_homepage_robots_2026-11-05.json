@@ -1,0 +1,1120 @@
+{
+  "generated_at_utc": "2026-11-05T15:03:07+00:00",
+  "source_frame": "CISA .gov registry county-type domain crosswalk candidates matched to 2026 Census Government Units Listing records without a homepage candidate",
+  "candidate_domains": 27,
+  "census_candidate_rows": 27,
+  "distinct_census_records": 27,
+  "request_scope": "robots.txt only; no homepage, career page, job board, API, or job record requested",
+  "reuse_note": "Domain registry presence and robots allowance are not legal-employer verification, source terms, or permission to collect job postings.",
+  "user_agent": "TalentOSPublicSectorInventory/1.0 (source discovery; contact: public data project)",
+  "minimum_interval_seconds": 1.1,
+  "results": [
+    {
+      "domain_name": "adaircomo.gov",
+      "domain_registry_organization": "County of Adair",
+      "domain_registry_type": "County",
+      "domain_city": "Kirksville",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:168723",
+          "inventory_entity_name": "COUNTY OF ADAIR",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://adaircomo.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://adaircomo.gov/robots.txt",
+        "body_sha256": "b4da0d0bafc5d07c1edf0f29e344c7dbc8a44e80d9003fa8d5db890fe587a4bb",
+        "body_bytes": 125,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "baysidetx.gov",
+      "domain_registry_organization": "Town of Bayside",
+      "domain_registry_type": "County",
+      "domain_city": "Bayside",
+      "domain_state": "TX",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:176344",
+          "inventory_entity_name": "TOWN OF BAYSIDE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "TX",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://baysidetx.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://baysidetx.gov/robots.txt",
+        "body_sha256": "4b93888bddcbc1d3a89f14463de7ac2264401f74ace327af7634dbd4cc159846",
+        "body_bytes": 66,
+        "crawl_delay_seconds": 5,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "bciltransit.gov",
+      "domain_registry_organization": "County of Boone",
+      "domain_registry_type": "County",
+      "domain_city": "Belvidere",
+      "domain_state": "IL",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:201613",
+          "inventory_entity_name": "COUNTY OF BOONE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "IL",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://bciltransit.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://www.bciltransit.gov/robots.txt",
+        "body_sha256": "412472f9ee9ec064b57c50af994bddac227ae4f4c19f4efdb378563e05c3ffbf",
+        "body_bytes": 108,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "carrollcountymo.gov",
+      "domain_registry_organization": "County of Carroll",
+      "domain_registry_type": "County",
+      "domain_city": "Carrollton",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:129426",
+          "inventory_entity_name": "COUNTY OF CARROLL",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://carrollcountymo.gov/robots.txt",
+        "http_status": 404,
+        "final_url": "https://carrollcountymo.gov/robots.txt",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "HTTP 404; rules not inferred"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "danielsonct.gov",
+      "domain_registry_organization": "Borough of Danielson",
+      "domain_registry_type": "County",
+      "domain_city": "Danielson",
+      "domain_state": "CT",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:101700",
+          "inventory_entity_name": "BOROUGH OF DANIELSON",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "CT",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://danielsonct.gov/robots.txt",
+        "http_status": null,
+        "final_url": "",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "request_error:URLError"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "franklincountyny.gov",
+      "domain_registry_organization": "County of Franklin",
+      "domain_registry_type": "County",
+      "domain_city": "Malone",
+      "domain_state": "NY",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:131193",
+          "inventory_entity_name": "COUNTY OF FRANKLIN",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "NY",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://franklincountyny.gov/robots.txt",
+        "http_status": 404,
+        "final_url": "https://cms8.revize.com/revize/franklincountyny/robots.txt",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "HTTP 404; rules not inferred"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "greenupcountyky.gov",
+      "domain_registry_organization": "County of Greenup",
+      "domain_registry_type": "County",
+      "domain_city": "Greenup",
+      "domain_state": "KY",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:165756",
+          "inventory_entity_name": "COUNTY OF GREENUP",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "KY",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://greenupcountyky.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://greenupcountyky.gov/robots.txt",
+        "body_sha256": "0815f50d2e7b098ab00e8463103030437803d01aed273d29c93061a0acc2764e",
+        "body_bytes": 497,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "holtcountymo.gov",
+      "domain_registry_organization": "COUNTY OF HOLT",
+      "domain_registry_type": "County",
+      "domain_city": "OREGON",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:168738",
+          "inventory_entity_name": "COUNTY OF HOLT",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://holtcountymo.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://holtcountymo.gov/robots.txt",
+        "body_sha256": "aa61862afd6f2afda4ce5c01105c3d85714af05f22cee0b15e62d8fa953e8874",
+        "body_bytes": 239,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "ironcountyambulancedistrict.gov",
+      "domain_registry_organization": "Iron County Ambulance District",
+      "domain_registry_type": "County",
+      "domain_city": "Pilot Knob",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:special_district_government:129812",
+          "inventory_entity_name": "IRON COUNTY AMBULANCE DISTRICT",
+          "inventory_source_category": "special_district_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_differs_from_census_class",
+          "registrant_city_matches_inventory_city": "false",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://ironcountyambulancedistrict.gov/robots.txt",
+        "http_status": 404,
+        "final_url": "https://ironcountyambulancedistrict.gov/robots.txt",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "HTTP 404; rules not inferred"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "jaspercountyillinois.gov",
+      "domain_registry_organization": "County of Jasper",
+      "domain_registry_type": "County",
+      "domain_city": "Newton",
+      "domain_state": "IL",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:102549",
+          "inventory_entity_name": "COUNTY OF JASPER",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "IL",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://jaspercountyillinois.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://jaspercountyillinois.gov/robots.txt",
+        "body_sha256": "bd70ff3139cf045aed262114cff169bea40370b06216ad65b2f1b1b85d58ea2e",
+        "body_bytes": 182,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "jcrhcdwy.gov",
+      "domain_registry_organization": "Johnson County Rural Health Care District",
+      "domain_registry_type": "County",
+      "domain_city": "Buffalo",
+      "domain_state": "WY",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:special_district_government:160063",
+          "inventory_entity_name": "JOHNSON COUNTY RURAL HEALTH CARE DISTRICT",
+          "inventory_source_category": "special_district_government",
+          "inventory_parent_name": "",
+          "state": "WY",
+          "candidate_class_alignment": "domain_type_differs_from_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://jcrhcdwy.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://jcrhcdwy.gov/robots.txt",
+        "body_sha256": "84f7242b69a0d079d88d20a768e20124979f0499d2b0e5b947cc4b32bc07dff9",
+        "body_bytes": 66,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "jewellcountyks.gov",
+      "domain_registry_organization": "County of Jewell",
+      "domain_registry_type": "County",
+      "domain_city": "Mankato",
+      "domain_state": "KS",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:204510",
+          "inventory_entity_name": "COUNTY OF JEWELL",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "KS",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://jewellcountyks.gov/robots.txt",
+        "http_status": null,
+        "final_url": "",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "request_error:URLError"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "madisoncountyar.gov",
+      "domain_registry_organization": "County of Madison",
+      "domain_registry_type": "County",
+      "domain_city": "Huntsville",
+      "domain_state": "AR",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:160871",
+          "inventory_entity_name": "COUNTY OF MADISON",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "AR",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://madisoncountyar.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://madisoncountyar.gov/robots.txt",
+        "body_sha256": "8fa3036c68bfcbd32365f6225d24333264093b7cd38d306e106b4dbdc934fd5b",
+        "body_bytes": 1248,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "masoncountymi.gov",
+      "domain_registry_organization": "County of Mason",
+      "domain_registry_type": "County",
+      "domain_city": "Ludington",
+      "domain_state": "MI",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:166600",
+          "inventory_entity_name": "COUNTY OF MASON",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MI",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://masoncountymi.gov/robots.txt",
+        "http_status": 404,
+        "final_url": "https://masoncountymi.gov/robots.txt",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "HTTP 404; rules not inferred"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "mescalj6fd.gov",
+      "domain_registry_organization": "Mescal J6 Fire District",
+      "domain_registry_type": "County",
+      "domain_city": "Benson",
+      "domain_state": "AZ",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:special_district_government:224343",
+          "inventory_entity_name": "MESCAL-J6 FIRE DISTRICT",
+          "inventory_source_category": "special_district_government",
+          "inventory_parent_name": "",
+          "state": "AZ",
+          "candidate_class_alignment": "domain_type_differs_from_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://mescalj6fd.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://mescalj6fd.gov/robots.txt",
+        "body_sha256": "e5c4b84484ee4216e9373be99380320c25dd94805f99f0a805846f087636553f",
+        "body_bytes": 24,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "monroecountymo.gov",
+      "domain_registry_organization": "County of Monroe",
+      "domain_registry_type": "County",
+      "domain_city": "PARIS",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:168753",
+          "inventory_entity_name": "COUNTY OF MONROE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://monroecountymo.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://monroecountymo.gov/robots.txt",
+        "body_sha256": "f1961c3f74924d5a79779255eb0e367383e08c8977872868aaa454951dc44c2d",
+        "body_bytes": 29,
+        "crawl_delay_seconds": 5,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "orangecountyvermont.gov",
+      "domain_registry_organization": "County of Orange",
+      "domain_registry_type": "County",
+      "domain_city": "Chelsea",
+      "domain_state": "VT",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:114395",
+          "inventory_entity_name": "COUNTY OF ORANGE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "VT",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://orangecountyvermont.gov/robots.txt",
+        "http_status": null,
+        "final_url": "",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "request_error:URLError"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "pikecountyil.gov",
+      "domain_registry_organization": "County of Pike",
+      "domain_registry_type": "County",
+      "domain_city": "Pittsfield",
+      "domain_state": "IL",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:162157",
+          "inventory_entity_name": "COUNTY OF PIKE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "IL",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://pikecountyil.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://pikecountyil.gov/robots.txt",
+        "body_sha256": "e51e78c6ab0e3bb571aded5052b615aa6762efb1b321231109188f01e6e919aa",
+        "body_bytes": 160,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "puercovalleyfireaz.gov",
+      "domain_registry_organization": "Puerco Valley Fire District",
+      "domain_registry_type": "County",
+      "domain_city": "Sanders",
+      "domain_state": "AZ",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:special_district_government:141318",
+          "inventory_entity_name": "PUERCO VALLEY FIRE DISTRICT",
+          "inventory_source_category": "special_district_government",
+          "inventory_parent_name": "",
+          "state": "AZ",
+          "candidate_class_alignment": "domain_type_differs_from_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://puercovalleyfireaz.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://www.puercovalleyfireaz.gov/robots.txt",
+        "body_sha256": "32513b05306a4a0895f5572d2c64cb969ef7c23caff99ad153e61b5f6cfd84b8",
+        "body_bytes": 358,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "randolphar.gov",
+      "domain_registry_organization": "County of Randolph",
+      "domain_registry_type": "County",
+      "domain_city": "Pocahontas",
+      "domain_state": "AR",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:122835",
+          "inventory_entity_name": "COUNTY OF RANDOLPH",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "AR",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://randolphar.gov/robots.txt",
+        "http_status": null,
+        "final_url": "",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "request_error:URLError"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "refugiocounty.gov",
+      "domain_registry_organization": "County of Refugio",
+      "domain_registry_type": "County",
+      "domain_city": "Refugio",
+      "domain_state": "TX",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:175935",
+          "inventory_entity_name": "COUNTY OF REFUGIO",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "TX",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://refugiocounty.gov/robots.txt",
+        "http_status": null,
+        "final_url": "",
+        "body_sha256": "",
+        "body_bytes": 0,
+        "crawl_delay_seconds": null,
+        "path_access": {},
+        "error": "request_error:URLError"
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "salinecountymo.gov",
+      "domain_registry_organization": "County of Saline",
+      "domain_registry_type": "County",
+      "domain_city": "Marshall",
+      "domain_state": "MO",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:186218",
+          "inventory_entity_name": "COUNTY OF SALINE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "MO",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://salinecountymo.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://salinecountymo.gov/robots.txt",
+        "body_sha256": "dd11cfa1dcde901658a6cb4731ff681c2d8fc1bc7c01dfd0bcbc2710831a05c6",
+        "body_bytes": 496,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "townofnewlebanonny.gov",
+      "domain_registry_organization": "Town of New Lebanon",
+      "domain_registry_type": "County",
+      "domain_city": "New Lebanon",
+      "domain_state": "NY",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:170774",
+          "inventory_entity_name": "TOWN OF NEW LEBANON",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "NY",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://townofnewlebanonny.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://townofnewlebanonny.gov/robots.txt",
+        "body_sha256": "e1f21c9aa28d50ca112ed357f34b67c550597effd4d42fd55b4e27300dd8f9c1",
+        "body_bytes": 24,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "townofwautomawi.gov",
+      "domain_registry_organization": "Town Of Wautoma",
+      "domain_registry_type": "County",
+      "domain_city": "Town of Wautoma",
+      "domain_state": "WI",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:188060",
+          "inventory_entity_name": "TOWN OF WAUTOMA",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "WI",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "false",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://townofwautomawi.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://townofwautomawi.gov/robots.txt",
+        "body_sha256": "3a125e84a637dc3f5442bb6949fa200056f37db4627b4c2a3addc55bbb89b703",
+        "body_bytes": 23,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "vnbwi.gov",
+      "domain_registry_organization": "Village of North Bay",
+      "domain_registry_type": "County",
+      "domain_city": "Racine",
+      "domain_state": "WI",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:136579",
+          "inventory_entity_name": "VILLAGE OF NORTH BAY",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "WI",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://vnbwi.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://www.vnbwi.gov/robots.txt",
+        "body_sha256": "773fb8d35bb9a39d35335ee6db8dc5c912d2aacbfb823152d9c61cd647dd902d",
+        "body_bytes": 2027,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "wallacecountyks.gov",
+      "domain_registry_organization": "County of Wallace",
+      "domain_registry_type": "County",
+      "domain_city": "Sharon Springs",
+      "domain_state": "KS",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:104660",
+          "inventory_entity_name": "COUNTY OF WALLACE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "KS",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://wallacecountyks.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://wallacecountyks.gov/robots.txt",
+        "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+        "body_bytes": 2643,
+        "crawl_delay_seconds": 10,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    },
+    {
+      "domain_name": "waynecountyil.gov",
+      "domain_registry_organization": "COUNTY OF, WAYNE",
+      "domain_registry_type": "County",
+      "domain_city": "FAIRFIELD",
+      "domain_state": "IL",
+      "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+      "census_candidates": [
+        {
+          "inventory_record_id": "census-gul-2026:general_purpose_government:162167",
+          "inventory_entity_name": "COUNTY OF WAYNE",
+          "inventory_source_category": "general_purpose_government",
+          "inventory_parent_name": "",
+          "state": "IL",
+          "candidate_class_alignment": "domain_type_consistent_with_census_class",
+          "registrant_city_matches_inventory_city": "true",
+          "domain_candidate_count_for_inventory_record": "1",
+          "same_name_state_candidate_count_for_domain": "1",
+          "crosswalk_review_status": "unreviewed_single_name_state_candidate"
+        }
+      ],
+      "robots_review": {
+        "robots_url": "https://waynecountyil.gov/robots.txt",
+        "http_status": 200,
+        "final_url": "https://waynecountyil.gov/robots.txt",
+        "body_sha256": "e1f21c9aa28d50ca112ed357f34b67c550597effd4d42fd55b4e27300dd8f9c1",
+        "body_bytes": 24,
+        "crawl_delay_seconds": null,
+        "path_access": {
+          "homepage": true,
+          "careers": true,
+          "jobs": true,
+          "employment": true,
+          "human_resources": true
+        },
+        "error": ""
+      },
+      "homepage_permission_inferred": false,
+      "homepage_or_career_page_fetched": false,
+      "terms_reviewed": false,
+      "job_payload_fetched": false,
+      "automation_authorized": false
+    }
+  ]
+}

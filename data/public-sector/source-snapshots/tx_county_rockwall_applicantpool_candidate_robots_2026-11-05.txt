@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /stats/
+Disallow: /internaljobs/
+Disallow: /internaljobsbyorganization/
+Disallow: /internaljobsbyorganizationmap/
+Disallow: /internaljobsearch/
+Sitemap: https://feeds.applicantpool.com/site_map_index.xml

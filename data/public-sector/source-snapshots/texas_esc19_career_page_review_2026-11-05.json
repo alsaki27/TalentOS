@@ -1,0 +1,30 @@
+{
+  "source_id": "texas_esc19_official_career_and_district_routes",
+  "reviewed_at_utc": "2026-11-05T16:32:17+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "official_employment_page_url": "https://www.esc19.net/employment-opportunities",
+  "robots_url": "https://www.esc19.net/robots.txt",
+  "robots_http_status": 200,
+  "robots_response_bytes": 17444,
+  "robots_crawl_delay_seconds": 5,
+  "robots_employment_page_allowed": true,
+  "official_page_scope": "ESC19 Job Openings, Regional Job Openings, District Job Openings, and Other Job Openings sections.",
+  "visible_opening_counts_on_reviewed_page": {
+    "ESC19_vacancy_titles": 20,
+    "UTEP_regional_vacancy_titles": 1
+  },
+  "visible_external_career_route_counts": {
+    "District_Job_Openings_section": 19,
+    "Other_Job_Openings_section": 1,
+    "regional_UTEP_route": 1,
+    "total_routes": 21
+  },
+  "privacy_policy_url": "https://www.esc19.net/website-privacy-policy",
+  "terms_or_content_reuse_license": "No separate website terms or content-reuse licence was linked from the reviewed employment page; the linked Privacy Policy addresses personal-data practices only. No reuse permission inferred.",
+  "individual_employer_names_or_career_urls_retained": 0,
+  "individual_vacancy_titles_or_descriptions_retained": 0,
+  "individual_vacancy_detail_routes_requested": 0,
+  "feed_or_api_tested": false,
+  "source_frame_limit": "Current page link/card totals are route and vacancy observations, not unique legal-employer or complete Region 19 coverage denominators. The district section contains a mixed education-employer set; parentage and source completeness are unresolved.",
+  "use_status": "Official career page confirmed and robots allows it with a five-second crawl delay. No feed permission or reuse licence established; no individual posting content was retained or integrated."
+}

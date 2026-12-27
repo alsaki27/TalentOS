@@ -1,0 +1,51 @@
+{
+  "snapshot_date": "2026-11-05",
+  "census_worksheet": "General Purpose",
+  "raw_worksheet_rows_including_header": 38694,
+  "census_candidates_state_field_NH_or_fips_33": 246,
+  "census_in_state_fips_33_rows": 244,
+  "census_candidate_type_counts": {
+    "1": 10,
+    "2": 13,
+    "3": 223
+  },
+  "census_in_state_type_counts": {
+    "1": 10,
+    "2": 13,
+    "3": 221
+  },
+  "census_state_field_fips_conflict_count": 2,
+  "official_municipal_roster_rows": 234,
+  "official_municipal_roster_unique_names": 234,
+  "municipal_roster_only_names": [],
+  "census_municipal_only_names": [],
+  "official_county_roster_count": 10,
+  "census_county_only_names": [],
+  "official_county_only_names": [],
+  "official_unincorporated_place_count": 25,
+  "row_level_csv_rows": 271,
+  "raw_gul_ids_unique": true,
+  "seed_ids_equal_raw_gul_ids": true,
+  "seed_to_gul_identity_fields_checked_per_id": 8,
+  "seed_to_gul_mismatch_count": 0,
+  "seed_to_gul_mismatches": [],
+  "csv_census_ids_unique": true,
+  "career_leads": 6,
+  "career_route_pages_fetched": 0,
+  "posting_pages_fetched": 0,
+  "redirects_followed": 0,
+  "db_or_production_writes": 0,
+  "source_sha256": {
+    "NH_source_gul_2026-11-05.zip": "175d1346edcf374a9cf28b7d5d61b5b65395732bdaa6488e0bad0f106e368b1d",
+    "NH_source_municipal_2026-11-05.csv": "d90619573072eaa4c67e0b883b9fdb588ae5f7872f0f6dbc9fcd7b04218c9a12",
+    "NH_source_unincorporated_2026-11-05.pdf": "a3cf37df81fb97cf963eb3eeef6c1fcfafcc9c2739112f8051d5e956f4e9a2bf"
+  },
+  "sources": {
+    "census_dataset": "https://www.census.gov/data/datasets/2026/econ/gus/public-use-files.html",
+    "census_download": "https://www2.census.gov/programs-surveys/gus/datasets/2026/gov_units_2026.zip",
+    "nh_opd_municipal_page": "https://www.nheconomy.com/office-of-planning-development/resources/municipal-information",
+    "nh_opd_municipal_csv": "https://www.nheconomy.com/getmedia/1738929e-d2f2-4ce8-a158-70475da024e7/municipality-county-region.csv",
+    "nh_opd_unincorporated_pdf": "https://www.nheconomy.com/getmedia/7985097c-be72-4f3c-87d6-a43ed348b419/unincorporated-places.pdf",
+    "county_statute": "https://gc.nh.gov/rsa/html/II/22/22-1.htm"
+  }
+}

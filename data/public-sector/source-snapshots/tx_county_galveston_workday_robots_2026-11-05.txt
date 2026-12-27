@@ -1,0 +1,5 @@
+Sitemap: https://galvestoncountytx.wd503.myworkdayjobs.com/CountyofGalvestonCareers/siteMap.xml
+
+User-agent: *
+Allow: /CountyofGalvestonCareers/
+Disallow: /refreshFacet/

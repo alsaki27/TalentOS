@@ -1,0 +1,43 @@
+{
+  "reviewed_at_utc": "2026-11-05T16:56:03+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_entries": [
+    {
+      "lead_id": "TEA-JOBS-07",
+      "label": "ESC Consortium",
+      "target_host": "www.esc6.net",
+      "duplicate_of": "ESC06-CONSORTIUM",
+      "assessment": "TEA's Region 7 row points to a Region 6 host and is marked as a duplicate in the local TEA index. It is not treated as a Region 7 board route."
+    },
+    {
+      "lead_id": "TEA-JOBS-08",
+      "label": "ESC Non Consortium",
+      "target_host": "jobs.esc7.net",
+      "assessment": "Distinct TEA-listed Region 7 host candidate; robots request failed TLS, and the destination was not requested."
+    }
+  ],
+  "official_employment_page_url": "https://www.esc7.net/apps/pages/regionalemployment",
+  "official_employment_page_http_status": 200,
+  "official_employment_page_sha256": "BD22A60F4525078482D9F2E81AE01B49645BBB13DAC62F897EE49895379A9CAC",
+  "employment_page_anchor_evidence": {
+    "text": "School Spring Job Board",
+    "href": "https://region7.schoolspring.com/"
+  },
+  "school_spring_target_robots_url": "https://region7.schoolspring.com/robots.txt",
+  "school_spring_target_robots_http_status": 200,
+  "school_spring_target_robots_body": "User-agent: *\\nDisallow:\\n",
+  "tea_candidate_robots_url": "https://jobs.esc7.net/robots.txt",
+  "tea_candidate_robots_result": "TLS connection failed; no robots rules or access permission inferred",
+  "esc7_robots_url": "https://www.esc7.net/robots.txt",
+  "esc7_robots_http_status": 200,
+  "esc7_robots_review": "User-agent: * disallows /apps/email/* and specifies Crawl-delay: 5 seconds.",
+  "schoolspring_terms_review": "A SchoolSpring Terms of Use page is publicly indexed. The tenant's terms route returned a JavaScript-only shell in this review. No explicit automated collection or redistribution authorization was established; robots allowance is not a reuse grant.",
+  "route_identity_status": "ESC Region 7's official employment page links the region7.schoolspring.com tenant. TEA separately lists jobs.esc7.net as a non-consortium lead. No redirect or official link establishes that the two hosts are equivalent or that either page represents the other's employer cohort.",
+  "participant_scope": "No participating employer roster or count confirmed. No job listings, employer listings, vacancies, or detail pages requested.",
+  "job_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "source_frame_limit": "The SchoolSpring tenant is one confirmed route, not a participating-employer denominator. The TEA jobs.esc7.net host is a separate unverified lead. TEA's Region 7 consortium entry points to the Region 6 host and is locally marked duplicate; it is not a verified Region 7 route.",
+  "access_status": "No job board or posting page requested. No automated listing collection or redistribution until applicable terms or explicit permission establish a compatible basis; resolve the separate TEA host before considering it a distinct source."
+}

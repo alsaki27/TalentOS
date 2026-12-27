@@ -1,0 +1,19 @@
+{
+  "retrieved_at_utc": "2026-11-05T04:27:04+00:00",
+  "robots_url": "https://cityjobs.nyc.gov/robots.txt",
+  "http_status": 200,
+  "robots_body_sha256": "11462de69b044fcff4e3ed3b82fab028e9721529ea03820029f9b60ca74d0f5a",
+  "robots_body_bytes": 322,
+  "user_agent": "TalentOSPublicSectorInventory/1.0 (read-only source verification)",
+  "path_checks": {
+    "portal_homepage": true,
+    "known_posting_detail_route": true,
+    "job_search_query_route": false
+  },
+  "known_detail_example_url": "https://cityjobs.nyc.gov/job/staff-designer-civic-engagement-in-manhattan-jid-48716",
+  "terms_url": "https://www.nyc.gov/main/terms-of-use",
+  "account_terms_url": "https://www.nyc.gov/jobs/terms.page",
+  "official_faq_url": "https://www.nyc.gov/jobs/faqs.page",
+  "scope_limit": "Only robots.txt was fetched. No cityjobs search or posting page was requested by this script.",
+  "robots_snapshot": "data\\public-sector\\source-snapshots\\cityjobs_nyc_robots_2026-11-05.txt"
+}

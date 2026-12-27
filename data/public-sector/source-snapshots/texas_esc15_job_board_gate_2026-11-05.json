@@ -1,0 +1,34 @@
+{
+  "source_id": "texas_esc15_regional_district_job_board",
+  "reviewed_at_utc": "2026-11-05T16:21:13+00:00",
+  "official_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "official_employment_page_url": "https://www.esc15.net/about-us/employment-opportunities",
+  "official_board_link_url": "https://esc15jobboard.goodbyetopaper.com/",
+  "reported_short_alias": "https://jobs.esc15.net/",
+  "reported_short_alias_redirect": "https://esc15jobboard.goodbyetopaper.com/",
+  "operator_vendor": "Goodbye To Paper; ESC15's official employment page labels the link Regional District Job Board and identifies the vendor for board-support questions.",
+  "vendor_product_description_url": "https://www.goodbyetopaper.com/",
+  "vendor_public_product_description": "Vendor describes its HR solution as including a job board and applicant tracking.",
+  "robots_url": "https://esc15jobboard.goodbyetopaper.com/robots.txt",
+  "robots_http_status": 404,
+  "terms_urls_checked": [
+    {
+      "url": "https://esc15jobboard.goodbyetopaper.com/terms",
+      "http_status": 404
+    },
+    {
+      "url": "https://esc15jobboard.goodbyetopaper.com/Terms",
+      "http_status": 404
+    }
+  ],
+  "privacy_url": "https://esc15jobboard.goodbyetopaper.com/Privacy",
+  "privacy_http_status": 200,
+  "privacy_page_content": "Generic placeholder text: use this page to detail your site's privacy policy. No substantive privacy or content-reuse terms were provided on this page.",
+  "board_root_request_count": 1,
+  "board_root_request_method": "Opened the officially linked short alias in the web tool; it redirected to the board host and returned a sparse homepage extraction.",
+  "individual_job_search_or_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "employer_denominator": null,
+  "access_status": "Hold automated access and reuse pending a substantive terms/reuse basis and review of the board's robots/access rules. Robots returned 404, which supplies no crawl rules or permission.",
+  "notes": "Official ESC15 page establishes a regional district-board discovery link. One board-root request through the web tool redirected to the tenant and returned a sparse homepage extraction; no search or job-detail URL was requested. The board and vendor materials describe job-board/ATS functions, but participating-employer coverage is not published in the reviewed evidence. No account, registration, or vendor contact was made."
+}

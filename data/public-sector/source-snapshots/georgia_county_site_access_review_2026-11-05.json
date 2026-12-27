@@ -1,0 +1,184 @@
+{
+  "retrieved_at_utc": "2026-11-05T06:08:18+00:00",
+  "user_agent": "TalentOSPublicSectorInventory/1.0 (read-only source verification)",
+  "scope": "robots.txt only; no homepage, careers page, vacancy notice, or job feed fetched by this script",
+  "requests": [
+    {
+      "county": "Bacon",
+      "robots_url": "https://baconcounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 185,
+      "body_sha256": "ff648b9c675b52e9ae02ea03800fd28315b652efde8e8477d223fa0cb0b0efc0",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_bacon_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Baker",
+      "robots_url": "https://www.bakercountyga.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 495,
+      "body_sha256": "89a6637f735ff5d110e680bbcc0062ef68041f2c4f69602b6097d3abe86258a3",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_baker_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Brooks",
+      "robots_url": "https://brookscountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 57,
+      "body_sha256": "55c65ca8e103d6a3a6712727c05a1e68700108ca429ceb3981ee52ee19dd89fb",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_brooks_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Tattnall",
+      "robots_url": "https://www.tattnallcountyga.com/robots.txt",
+      "http_status": 404,
+      "body_bytes": 32989,
+      "body_sha256": "41f291fd7ce62c374e53c40a915f6ad0f9e645bf544f79a61bee46e7aee2c1eb",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_tattnall_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Toombs",
+      "robots_url": "https://www.toombscountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2852,
+      "body_sha256": "8c7be1ea6f3d930c201d1e22259ba015e9aa3a80368b27fa3cb04805d0891649",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_toombs_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Washington",
+      "robots_url": "https://www.washingtoncountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_washington_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Schley",
+      "robots_url": "https://schleycountyga.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 10156,
+      "body_sha256": "f519488bb5f865d4ebe2c69afd7361eaec5b5b704888b602b3800d46cba8abd5",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_schley_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Wilcox",
+      "robots_url": "https://www.wilcoxcountygeorgia.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_wilcox_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Meriwether",
+      "robots_url": "https://www.meriwethercountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 5319,
+      "body_sha256": "442104ac46f2990f1f39f4d88a8c89d154a86960b9d3078d41d027110cc8f0a9",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_meriwether_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Elbert",
+      "robots_url": "https://www.elbertga.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 185,
+      "body_sha256": "ff648b9c675b52e9ae02ea03800fd28315b652efde8e8477d223fa0cb0b0efc0",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_elbert_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Charlton",
+      "robots_url": "https://www.charltoncountyga.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_charlton_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dooly",
+      "robots_url": "https://www.doolycountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 101,
+      "body_sha256": "70cb15cbf79f1bbfe402890315348e7ae60d2deec39284c7d599bed5dae3cd75",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_dooly_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Evans",
+      "robots_url": "https://evanscounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 116,
+      "body_sha256": "fa06fbe1096083edf80e5f4d240d820beb894b0f16cd1e6c54ce7b2433e56e6a",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_evans_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Clinch",
+      "robots_url": "https://clinchcountyga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 166,
+      "body_sha256": "4d29e2b7a7c54b06d5a192c99fd5de68f1d438686e9405496955b4f978e6eb7a",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_clinch_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Terrell",
+      "robots_url": "https://terrellcountyga.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 236,
+      "body_sha256": "6c09a3f77e8a1ce36ffdf1bf0cff8aa9bb5c17616ba8f31db31d8b5946245362",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_terrell_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mcintosh",
+      "robots_url": "https://www.mcintoshcountyga.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_mcintosh_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Randolph",
+      "robots_url": "https://www.randolphcountyga.com/robots.txt",
+      "http_status": 404,
+      "body_bytes": 27072,
+      "body_sha256": "6a104dc1bab93a18bc0014bf715409345588ea95a6ef54179f12d4771bb915ba",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_randolph_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Screven",
+      "robots_url": "https://www.screvencountyboc.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 1515,
+      "body_sha256": "da6d665161339a6739f978a8290debc29c54d8201e52f181f5530e128e857ca9",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_screven_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Calhoun",
+      "robots_url": "https://calhouncountyga.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_calhoun_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Glascock",
+      "robots_url": "https://glascockcountyga.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2005,
+      "body_sha256": "17f7b0b22f4a02e7b9d4b252bf47b78870c738d7f35dcfdb043b02470e347603",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_glascock_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Montgomery",
+      "robots_url": "https://www.montcoga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2005,
+      "body_sha256": "17f7b0b22f4a02e7b9d4b252bf47b78870c738d7f35dcfdb043b02470e347603",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_montgomery_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Candler",
+      "robots_url": "https://www.candlerco-ga.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\ga_county_candler_robots_2026-11-05.txt"
+    }
+  ],
+  "permissions_note": "Robots rules are not permission for automated job collection. Terms and source-specific authorization remain unresolved."
+}

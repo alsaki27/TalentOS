@@ -1,0 +1,110 @@
+User-agent: *
+Disallow: /CMPEdit/
+
+Sitemap: https://WWW.ACESFUND.ORG/sitemap_acesf.txt
+
+Sitemap: https://www.albpptax.com/sitemap_albpptax_com.txt
+
+Sitemap: https://www.alproptax.com/sitemap_alproptax_com.txt
+
+Sitemap: https://www.altagrenewals.com/sitemap_altagrenewals.txt
+
+Sitemap: https://www.teamingenuity.com/amccma/sitemap_amccma.txt
+
+Sitemap: https://m.awwsb.org/sitemap_anniston_water_works.txt
+
+Sitemap: https://www.cityofashville.org/sitemap_ashville.txt
+
+Sitemap: https://www.autaugaco.org/sitemap_autauga_county.txt
+
+Sitemap: https://www.teamingenuity.com/autaugacoprobate/sitemap_autauga_county_probate.txt
+
+Sitemap: https://www.blountcountyalprobate.com/sitemap_blount_county_probate.txt
+
+Sitemap: https://www.blountrevenue.com/sitemap_blount_county_revenue.txt
+
+Sitemap: https://www.greenville-bcpl.org/sitemap_butler_county_library.txt
+
+Sitemap: https://www.butlercountyprobate.org/sitemap_butler_county_probate.txt
+
+Sitemap: https://www.colbertgrants.org/sitemap_cccdc.txt
+
+Sitemap: https://www.ccipe.com/sitemap_cci.txt
+
+Sitemap: https://www.cityofcentreville.com/sitemap_centreville.txt
+
+Sitemap: https://www.chamberscountyrevenue.com/sitemap_chambers_county_revenue.txt
+
+Sitemap: https://www.chiltoncountyrevenue.com/sitemap_chilton_county_revenue.txt
+
+Sitemap: https://www.claycountyrevenue.com/sitemap_clay_county_revenue.txt
+
+Sitemap: https://www.colbertprobatejudge.org/sitemap_colbert_county_probate.txt
+
+Sitemap: https://www.corkybelldance.com/sitemap_corky_bell.txt
+
+Sitemap: https://www.daboswinney.com/sitemap_dabo_swinney.txt
+
+Sitemap: https://www.dabosallinteam.com/sitemap_dabos_all-in_team.txt
+
+Sitemap: https://www.dalecountyrevenue.com/sitemap_dale_county_revenue.txt
+
+Sitemap: https://www.dallascountytags.com/sitemap_dallas_county_license_commissioner.txt
+
+Sitemap: https://www.enterpriselibrary.org/sitemap_enterprise.txt
+
+Sitemap: https://www.fayetteco.net/sitemap_fayette_county.txt
+
+Sitemap: https://www.gqc-ga.org/sitemap_georgetown_quitman_county.txt
+
+Sitemap: https://www.grsal.net/sitemap_grs.txt
+
+Sitemap: https://support.teamingenuity.com/sitemap_ingenuity_-_customer_support.txt
+
+Sitemap: https://www.ingrecords.com/sitemap_ingrecords_com.txt
+
+Sitemap: https://www.jeffcoes.org/sitemap_jefferson_county_environmental_services.txt
+
+Sitemap: https://www.lauderdalecountyal.gov/sitemap_lauderdale_county.txt
+
+Sitemap: https://www.leecountyrevenuecommissioner.com/sitemap_lee_revenue.txt
+
+Sitemap: https://www.marengocountyal.com/sitemap_marengo_county.txt
+
+Sitemap: https://www.marioncountyal.org/sitemap_marion_county.txt
+
+Sitemap: https://www.monroecountyonline.com/sitemap_monroe_county.txt
+
+Sitemap: https://www.monroevilleal.gov/sitemap_monroeville.txt
+
+Sitemap: https://www.MORGANCOUNTYLICENSE.COM/sitemap_morgan_county_license.txt
+
+Sitemap: https://www.cityofmuscleshoals.com/sitemap_muscle_shoals.txt
+
+Sitemap: https://www.oneontautilities.com/sitemap_oneonta_utilities.txt
+
+Sitemap: https://www.teamingenuity.com/oxfordwater/sitemap_oxford_water.txt
+
+Sitemap: https://www.pikerevenue.com/sitemap_pike_county_revenue.txt
+
+Sitemap: https://www.TOWNOFRAGLAND.ORG/sitemap_ragland.txt
+
+Sitemap: https://www.randolphcountyrevenue.com/sitemap_randolph_county_revenue.txt
+
+Sitemap: https://www.hayesshelbycommission.com/sitemap_robbie_hayes.txt
+
+Sitemap: https://www.teamingenuity.com/178_starter/sitemap_starter.txt
+
+Sitemap: https://www.tallapoosapropertytax.com/sitemap_tallapoosa_county_revenue.txt
+
+Sitemap: https://www.teamingenuity.com/sitemap_teamingenuity3.txt
+
+Sitemap: https://www.walkercountyal.us/sitemap_walker_county.txt
+
+Sitemap: https://www.walkercountyprobate.com/sitemap_walker_county_probate.txt
+
+Sitemap: https://www.walkercountyrevenue.com/sitemap_walker_county_revenue.txt
+
+Sitemap: https://www.wetumpkawater.com/sitemap_wetumpka_water.txt
+
+Sitemap: https://www.winstoncountyprobate.org/sitemap_winston_county_probate.txt

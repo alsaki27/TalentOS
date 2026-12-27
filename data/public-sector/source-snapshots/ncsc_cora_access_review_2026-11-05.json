@@ -1,0 +1,21 @@
+{
+  "source_id": "ncsc_cora_clerkship_portal",
+  "review_date": "2026-11-05",
+  "referring_page": "https://www.ncsc.org/resources-courts/state-court-job-postings",
+  "portal_url": "https://cora.ncsc.org/",
+  "robots_url": "https://cora.ncsc.org/robots.txt",
+  "robots_http_status": 200,
+  "robots_content_type": "HTML application shell; not a robots rules file",
+  "robots_body_sha256": "649bd14ab220b11a64f227815519fcb55ae4c28b456021642ebf898fc066237a",
+  "robots_rules_inferred": false,
+  "terms_url": "https://cora.ncsc.org/terms",
+  "terms_review_method": "official NCSC-CORA terms page search-result preview; direct open returned no readable lines",
+  "terms_observations": [
+    "CORA terms describe scraping at scale as a threat to system integrity",
+    "CORA terms restrict copying and distribution of platform content outside intended use"
+  ],
+  "portal_requested": false,
+  "listing_records_retained": false,
+  "automated_access_authorized": false,
+  "status": "discovery_only; robots rules unavailable; restrictive terms; no portal or listing access"
+}

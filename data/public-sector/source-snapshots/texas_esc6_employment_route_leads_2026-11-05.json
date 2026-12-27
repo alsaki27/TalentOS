@@ -1,0 +1,66 @@
+{
+  "reviewed_at_utc": "2026-11-05T16:57:57+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_region6_entry": {
+    "lead_id": "TEA-JOBS-07",
+    "label": "ESC Consortium",
+    "visible_target_host": "www.esc6.net",
+    "exact_target_url": null
+  },
+  "tea_region7_duplicate_entry": {
+    "lead_id": "TEA-JOBS-06",
+    "label": "ESC Consortium",
+    "visible_target_host": "www.esc6.net",
+    "duplicate_of": "ESC06-CONSORTIUM",
+    "note": "The local TEA link register marks the Region 7 entry as a duplicate of this Region 6 host."
+  },
+  "official_employment_landing_url": "https://www.esc6.net/employment",
+  "official_esc_employment_url": "https://www.esc6.net/region-6-esc-employment",
+  "official_district_employment_url": "https://www.esc6.net/district-employment",
+  "careerportal_overview_url": "https://www.esc6.net/careerportal",
+  "official_search_evidence": {
+    "esc_jobs_page": "ESC6's official indexed employment page is titled Region 6 ESC Employment and labels a Region 6 ESC Online Employment Application System with Current Openings. No posting details were captured.",
+    "district_route": "ESC6's official indexed District Employment page groups district employment links and opening summaries. No district or vacancy entries were retained.",
+    "careerportal": "ESC6's official CareerPortal overview describes a configurable online employment application product; it is not itself a verified public job-board destination or participant list."
+  },
+  "esc6_robots_url": "https://www.esc6.net/robots.txt",
+  "esc6_robots_http_status": 200,
+  "esc6_robots_review": "User-agent: * disallows /admin, /*lesson_plan, and /userFiles; Crawl-delay: 5 seconds. Employment paths are not identified among those disallows.",
+  "careerportal_host_robots_result": "careerportal.esc6.net/robots.txt DNS lookup failed; this hostname was only a product-route guess and the site was not requested.",
+  "terms_review": "No applicable content-reuse terms or feed authorization established for the ESC6 employment routes. No page request made during this review.",
+  "source_frame_limit": "Two official employment routes are source leads only: one ESC6 employer path and one district-employment aggregation route. Neither reports an enumerated employer cohort, board participation denominator, or completeness measure. The CareerPortal product overview does not establish a public destination or client list.",
+  "job_page_requested": false,
+  "district_employment_page_requested": false,
+  "careerportal_host_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "route_identity_status": "The TEA Region 6 host is esc6.net without a retained exact click path. Official ESC6 employment pages exist, but no evidence yet maps the TEA link to one specific page. Region 7's duplicate TEA host row is not treated as a Region 7 route.",
+  "access_status": "Keep collection on hold pending an applicable reuse authorization or feed permission review. If visiting ESC6 employment pages, honor the published five-second crawl delay. Do not retain job posting content without a reuse basis.",
+  "source_routes": [
+    {
+      "source_id": "texas_esc6_region_employment_system",
+      "scope": "texas_region_6_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "source_url": "https://www.esc6.net/region-6-esc-employment",
+      "key": "Region 6 ESC Online Employment Application System; current openings",
+      "employer": "Education Service Center Region 6",
+      "coverage": "The official indexed ESC employment page identifies an online employment application system and a current-openings section for ESC6. This is one named public employer route; no job data or participant roster was reviewed.",
+      "status": "Official source lead confirmed through indexed ESC6 page. Route not requested; reuse terms and feed authorization unresolved.",
+      "limits": "Single ESC employer only; do not count as the separate Region 6 district-employment aggregation frame.",
+      "test_id": "PSJ-0194"
+    },
+    {
+      "source_id": "texas_esc6_district_employment_aggregation",
+      "scope": "texas_region_6_district_employment_routes",
+      "source_type": "regional_public_school_district_employment_aggregation_lead",
+      "source_url": "https://www.esc6.net/district-employment",
+      "key": "ESC6 District Employment page and employer/job-link groupings",
+      "employer": "Public school districts linked through Education Service Center Region 6; employer cohort/count unknown",
+      "coverage": "Official ESC6 index describes district employment routes and groupings. No complete district list, distinct-employer denominator, source completeness, or posting payload was retained.",
+      "status": "Official aggregation route lead confirmed through indexed ESC6 page. Page itself not requested; reuse terms and feed authorization unresolved.",
+      "limits": "Do not infer a district participant count from indexed job summaries or link groupings. Aggregation may include employer-hosted pages.",
+      "test_id": "PSJ-0195"
+    }
+  ]
+}

@@ -1,0 +1,256 @@
+{
+  "retrieved_at_utc": "2026-11-05T05:15:08+00:00",
+  "user_agent": "TalentOSPublicSectorInventory/1.0 (read-only source verification)",
+  "scope": "robots.txt only; no homepage, careers page, or job feed fetched by this script",
+  "requests": [
+    {
+      "county": "Bibb",
+      "robots_url": "https://bibbal.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 114,
+      "body_sha256": "85e928110b3d0c4b23f8300ac914c3883ea3d5999f27e658e3d8b90c80f49a7c",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_bibb_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Butler",
+      "robots_url": "https://www.butlercogov.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 163,
+      "body_sha256": "fed68f858392eb51ae0082ba78f883e0a96707d057b1266df39e11a4450efe9f",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_butler_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Blount",
+      "robots_url": "https://blountcountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 130,
+      "body_sha256": "b3849fc366635554e24885d5d70864381cc398e1e5f779ed4bc54f2628d99fb9",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_blount_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Chambers",
+      "robots_url": "https://chamberscountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 836,
+      "body_sha256": "d974f42f070bb96d4601c706c54f883b73a2e8334117a270682608e58c6f8cc4",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_chambers_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Geneva",
+      "robots_url": "https://genevacountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 119,
+      "body_sha256": "e2f63ed396fc76b187695c3ddc1bb5a98d2f821295c1b6ba70d925874280e8b8",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_geneva_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Henry",
+      "robots_url": "https://www.henrycountyal.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 495,
+      "body_sha256": "3157b1aa333550b908664080661d2ba4d507acca36ae616c3820c81c5f8e5365",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_henry_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jackson",
+      "robots_url": "https://www.jacksoncountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_jackson_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jefferson",
+      "robots_url": "https://www.jccal.org/robots.txt",
+      "http_status": 403,
+      "body_bytes": 4548,
+      "body_sha256": "c42e85882e4b87a32117aaa3911ba991686e1bd4fefe4a8cfbaffedf133ca4b0",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_jefferson_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lauderdale",
+      "robots_url": "https://www.lauderdalecountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4002,
+      "body_sha256": "e76f89e7ba86104a66bc74adb4ce90b2fee3f4c4a8f9d6ec1346a8847d4486d7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_lauderdale_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Limestone",
+      "robots_url": "https://www.limestonecounty-al.gov/robots.txt",
+      "http_status": 403,
+      "body_bytes": 396,
+      "body_sha256": "00d6e82aaa6d2d4ae981c8eeac7ab3fd6140e68e7e229b36a16ec2e60d30c48d",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_limestone_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Calhoun",
+      "robots_url": "https://www.calhouncounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 386,
+      "body_sha256": "ec5f18ae3c307c34c79486267d4b09b53a81400caa6695ac4f3143558e4b2ed5",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_calhoun_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cherokee",
+      "robots_url": "https://cherokeecounty-al.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 449,
+      "body_sha256": "8696e93c784c70a4725394b8ac05d940e9721879c3bad95924941afe44e30321",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_cherokee_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cleburne",
+      "robots_url": "https://cleburnecountyal.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 124,
+      "body_sha256": "1175fbf298305ef5402a92bc8217b47946632e6887a5bf992be52d7edc34e5e5",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_cleburne_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Coffee",
+      "robots_url": "https://www.coffeecounty.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_coffee_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Covington",
+      "robots_url": "https://www.covingtoncountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_covington_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dallas",
+      "robots_url": "https://www.dallascounty-al.org/robots.txt",
+      "http_status": 403,
+      "body_bytes": 393,
+      "body_sha256": "72296ccdedb515c63d07b1f48117b10b90df16aa8a1fdae671859b5190131b5b",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_dallas_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Elmore",
+      "robots_url": "https://www.elmoreco.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 160,
+      "body_sha256": "6de8422334f18a6669a681d72cc773d0cdf31010533e0b0baf64503b29773fc9",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_elmore_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fayette",
+      "robots_url": "https://www.fayetteco.net/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4002,
+      "body_sha256": "e76f89e7ba86104a66bc74adb4ce90b2fee3f4c4a8f9d6ec1346a8847d4486d7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_fayette_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Franklin",
+      "robots_url": "https://franklincountyal.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 120,
+      "body_sha256": "c84d9d56d2594a326b31fe8be58081bcf45ddbd6d06e2cf29db2ecef97c346c6",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_franklin_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lawrence",
+      "robots_url": "https://lawrencecountyal.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 121,
+      "body_sha256": "424f25b28f59f0b9d7deb0976097c3b07f0cc1dd52d9858e0699a6a07caa21fd",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_lawrence_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lee",
+      "robots_url": "https://www.leecountyal.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 46776,
+      "body_sha256": "331f6fed2106218183925a9bd6f10ddc31321c57eec1c30b7ba6437f5cb95518",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_lee_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lowndes",
+      "robots_url": "https://www.lowndes-al.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 210,
+      "body_sha256": "32eadb82fa51cea6c899a6f8834aa8ab0ca144437d964b3391d5ce4881dab833",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_lowndes_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Macon",
+      "robots_url": "https://maconalabama.com/robots.txt",
+      "http_status": 404,
+      "body_bytes": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_macon_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Marengo",
+      "robots_url": "https://www.marengocountyal.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4002,
+      "body_sha256": "e76f89e7ba86104a66bc74adb4ce90b2fee3f4c4a8f9d6ec1346a8847d4486d7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_marengo_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Pike",
+      "robots_url": "https://www.pikecommission.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 496,
+      "body_sha256": "64ca1692da4668e1d140c82b592bfe3c4eb824ae08621877a90ff45eb36c4bf9",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_pike_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Sumter",
+      "robots_url": "https://sumtercountyal.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 67,
+      "body_sha256": "9311bab30d8b5d05f5fa5563a251b8c96b8470873bb77c62d3d17c146d7acab7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_sumter_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Wilcox",
+      "robots_url": "https://wilcoxcountyal.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 176,
+      "body_sha256": "a517babdfca4db11d10b0be858a7a1e75a7222c14b9e1a70b7041bec8ba18f62",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_wilcox_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mobile",
+      "robots_url": "https://www.mobilecountyal.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 29393,
+      "body_sha256": "5180c6bcc3d83483659af8e326a05ad802996da8cb2c82735235d79a23bc0ca0",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_mobile_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Monroe",
+      "robots_url": "https://www.monroecountyonline.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4002,
+      "body_sha256": "e76f89e7ba86104a66bc74adb4ce90b2fee3f4c4a8f9d6ec1346a8847d4486d7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_monroe_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Morgan",
+      "robots_url": "https://morgancounty-al.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 177,
+      "body_sha256": "18baa79de64080276fdb9a8611966726bd70c735f28bc544e9042487044ff4bf",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_morgan_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Walker",
+      "robots_url": "https://www.walkercountyal.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4002,
+      "body_sha256": "e76f89e7ba86104a66bc74adb4ce90b2fee3f4c4a8f9d6ec1346a8847d4486d7",
+      "snapshot": "data\\public-sector\\source-snapshots\\al_county_walker_robots_2026-11-05.txt"
+    }
+  ],
+  "permissions_note": "Robots rules do not grant permission. Terms or explicit automation authorization remain unresolved for feed collection."
+}

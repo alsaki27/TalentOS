@@ -1,0 +1,69 @@
+{
+  "reviewed_on": "2026-11-05",
+  "source_frame": "CISA .gov registry county-type domain crosswalk candidates matched to 2026 Census Government Units Listing records with no homepage candidate",
+  "candidate_domains": 27,
+  "census_candidate_rows": 27,
+  "distinct_census_records": 27,
+  "robots_http_200": 18,
+  "robots_http_404_no_rules_inferred": 4,
+  "robots_request_errors_no_rules_inferred": 5,
+  "homepage_urls_attempted_in_web_review_tool": 11,
+  "homepage_pages_rendered": 6,
+  "review_tool_403_no_source_outage_inferred": 1,
+  "homepage_urls_inaccessible_via_review_tool_no_status_inferred": 4,
+  "first_party_county_homepages_verified": 5,
+  "official_career_destinations_confirmed": 3,
+  "shared_employer_scope_boards": 1,
+  "site_terms_reviewed": 0,
+  "automated_reuse_authorized": false,
+  "job_details_retained": 0,
+  "job_feed_requests": 0,
+  "robots_source_snapshot": "data/public-sector/source-snapshots/dotgov_missing_homepage_robots_2026-11-05.json",
+  "manual_review_register": "data/public-sector/public_sector_dotgov_missing_homepage_manual_review_2026-11-05.csv",
+  "jasper_robots_exact_careers_path_check": {
+    "url": "https://jaspercountyillinois.gov/robots.txt",
+    "http_status": 200,
+    "body_sha256": "bd70ff3139cf045aed262114cff169bea40370b06216ad65b2f1b1b85d58ea2e",
+    "path_access": {
+      "/": true,
+      "/careers": true,
+      "/careers/": true
+    },
+    "crawl_delay_seconds": null
+  },
+  "scope_note": "The CISA .gov listing is a domain lead, and exact name/state matching does not prove an employer. Six first-party county or county-department sites have now been reviewed in this cohort. Holt and Monroe had no career route on the reviewed homepage; Madison County Clerk has an Employment-labelled link that leads to elections content; Jasper County and City of Newton share a Careers page with unresolved scope and freshness; Wallace County has a county/non-government board with unresolved freshness and terms; Wayne County has an official employment page that currently reports no open positions. Source terms and automated reuse permission remain unresolved. No job titles/details were retained and no county feed was tested. Robots status is access evidence only.",
+  "wallace_robots_exact_jobs_path_check": {
+    "url": "https://wallacecountyks.gov/robots.txt",
+    "http_status": 200,
+    "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+    "path_access": {
+      "/": true,
+      "/Jobs.aspx": true
+    },
+    "crawl_delay_seconds": 10,
+    "note": "Exact linked route opened from official homepage; no matching Disallow directive for /Jobs.aspx under User-agent: *."
+  },
+  "madison_county_employment_link_review": {
+    "homepage_url": "https://madisoncountyar.gov/",
+    "employment_link_url": "https://madisoncountyar.gov/elections.php",
+    "homepage_http_status": 200,
+    "robots_http_status": 200,
+    "robots_body_sha256": "8fa3036c68bfcbd32365f6225d24333264093b7cd38d306e106b4dbdc934fd5b",
+    "robots_rules": "empty body; no rules or permission inferred",
+    "career_path": "not confirmed; Employment label leads to election/voter information"
+  },
+  "wayne_county_career_path_review": {
+    "homepage_url": "https://waynecountyil.gov/",
+    "career_url": "https://waynecountyil.gov/career-opportunities/",
+    "robots_http_status": 200,
+    "robots_body_sha256": "e1f21c9aa28d50ca112ed357f34b67c550597effd4d42fd55b4e27300dd8f9c1",
+    "wildcard_disallow": "empty",
+    "crawl_delay_seconds": null,
+    "page_finding": "Official page states there are currently no open positions; no vacancy or job record retained. Source terms not reviewed."
+  },
+  "greenup_county_homepage_review": {
+    "url": "https://greenupcountyky.gov/",
+    "outcome": "Could not open in web review tool; no HTTP status or source outage inferred."
+  },
+  "first_party_county_departmental_sites_verified": 1
+}

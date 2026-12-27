@@ -1,0 +1,39 @@
+{
+  "source_id": "edjoin_california_public_education_jobs",
+  "review_date": "2026-11-05",
+  "official_referrer_url": "https://www.cde.ca.gov/ci/be/get-credential-job.asp",
+  "recommended_job_discovery_url": "https://www.edjoin.org/Home/Jobs",
+  "evidence": [
+    "CDE says EdJoin provides information about career fairs and enables online application for teaching and other education-related jobs.",
+    "CDE says many local-school job opportunities are listed using EdJoin and that districts develop their own hiring policies.",
+    "CDE points users to its School Directory for contacts for over 1,000 school districts."
+  ],
+  "scope_limit": "EdJoin participation is not established as universal or complete; no participating-employer denominator was exposed in the reviewed CDE evidence.",
+  "robots_url": "https://www.edjoin.org/robots.txt",
+  "robots_http_status": 200,
+  "robots_response_bytes": 72,
+  "robots_sha256": "920a57572f49769a0fd769fc30fad3b816a88eead05a4b64c6fb6c515ab04973",
+  "robots_review": "User-agent: *; Allow: /. Both www and apex hosts returned the same 72-byte robots response.",
+  "privacy_statement_url": "https://www.edjoin.org/Home/Privacy",
+  "privacy_statement_http_status": 200,
+  "privacy_statement_owner_and_host": "EDJOIN identifies California County Superintendents Educational Services Association (CCSESA) as owner and San Joaquin County Office of Education as host/maintainer.",
+  "terms_page_probes": [
+    {
+      "url": "https://www.edjoin.org/Home/Terms",
+      "http_status": 404
+    },
+    {
+      "url": "https://www.edjoin.org/Home/TermsOfUse",
+      "http_status": 404
+    },
+    {
+      "url": "https://www.edjoin.org/Home/TermsAndConditions",
+      "http_status": 404
+    }
+  ],
+  "reuse_authorization": "No content-reuse terms or licence located; robots permission alone does not establish permission to collect or redistribute job content.",
+  "board_search_or_job_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "access_status": "Robots allows all paths, but no reuse authorization was established. Privacy policy reviewed; likely terms endpoints returned 404. No board search or job page was requested; hold automated collection and listing integration pending a documented reuse basis.",
+  "job_records_retained": 0
+}

@@ -1,0 +1,26 @@
+{
+  "source_id": "texas_esc13_school_and_charter_job_routes",
+  "reviewed_at_utc": "2026-11-05T16:23:52+00:00",
+  "tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_legacy_url_reviewed": "https://legacycms.tea.texas.gov/about-tea/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lists_routes": [
+    "Opportunities at School Districts",
+    "Opportunities at Charter Schools"
+  ],
+  "official_esc13_routes_resolve_to": "https://esc13.net/careers",
+  "official_scope_page": "https://esc13.net/who-we-serve/",
+  "publisher_reported_service_scope": {
+    "school_districts": 53,
+    "charter_schools": 27,
+    "higher_education_institutions": 8,
+    "private_schools": 18
+  },
+  "terms_url": "https://esc13.net/terms-and-conditions/terms",
+  "terms_use_limit": "Temporary download of one copy for personal, non-commercial transitory viewing only; prohibits modifying/copying materials, commercial use, public display, and transfer/mirroring.",
+  "terms_effect_on_discovery": "Do not extract or retain the entity roster or career-link directory without additional authorization. Aggregate service-area counts are recorded as publisher-reported scope only.",
+  "third_party_applitrack_scope": "A shared Frontline/AppliTrack route surfaced in search results with a 15-participant district list, but no current official ESC13 evidence of this as the complete service-area board roster was established; not treated as the board denominator.",
+  "third_party_esc13_jobboard_scope": "A separately indexed Region 13-branded board surfaced in search results, but it was not linked from the reviewed official ESC13 pages; not directly queried or treated as an authorized source.",
+  "individual_entity_rows_or_job_records_retained": 0,
+  "automated_feed_tested": false,
+  "access_status": "Official career-discovery route confirmed; systematic roster/link extraction and any job-content reuse held under published site terms pending authorization."
+}

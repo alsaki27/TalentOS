@@ -1,0 +1,51 @@
+{
+  "review_date": "2026-12-27",
+  "method": "Search-index review of first-party County pages only. No career, application, or job page was requested. No vacancy details were retained.",
+  "records": [
+    {
+      "census_unit_id": "135067",
+      "name": "COUNTY OF RANDALL",
+      "url": "https://www.randallcounty.gov/Jobs.aspx",
+      "evidence": "https://www.randallcounty.gov/Jobs.aspx",
+      "authority": "Randall County government Jobs page has a County Jobs category. Individual postings can involve elected offices and departments, so appointing authority and separate employer relationships require row-level review.",
+      "note": "Search-indexed first-party Randall County Jobs page identifies a durable Job Opportunities route and a County Jobs category. The page was not requested. No posting details, titles, dates, or payload were retained. County Jobs category evidence does not establish parentage for each posting or integration permission."
+    },
+    {
+      "census_unit_id": "175961",
+      "name": "COUNTY OF WILLIAMSON",
+      "url": "https://www.wilcotx.gov/jobs",
+      "evidence": "https://www.wilcotx.gov/jobs; https://www.wilcotx.gov/hr",
+      "authority": "Williamson County Human Resources / Careers entrypoint. Review individual office and Sheriff routes for hiring parentage before counting postings as countywide.",
+      "note": "Search-indexed first-party Williamson County Careers page at wilcotx.gov/jobs links to Job Opportunities and identifies the County HR employment entrypoint. The page was not requested. No posting details, titles, dates, or payload were retained. Sheriff recruiting and other role-specific routes remain separate where indicated."
+    },
+    {
+      "census_unit_id": "175962",
+      "name": "COUNTY OF WILSON",
+      "url": "https://www.wilsoncountytx.gov/page/wilson.Jobs.Openings",
+      "evidence": "https://www.wilsoncountytx.gov/page/wilson.Jobs.Openings",
+      "authority": "Wilson County Job Openings route; confirm appointing authority for each office, department, Sheriff, probation, and shared judicial listing.",
+      "note": "Search-indexed first-party Wilson County site identifies a durable County Job Openings route and County Human Resources contact. The page was not requested. No posting details, titles, dates, or payload were retained. Hiring parentage remains a per-posting review."
+    },
+    {
+      "census_unit_id": "135078",
+      "name": "COUNTY OF WINKLER",
+      "url": "https://www.co.winkler.tx.us/143/Apply-For",
+      "evidence": "https://www.co.winkler.tx.us/143/Apply-For",
+      "authority": "Winkler County Apply For / Job Openings entrypoint. Verify scope and appointing authority for each department or office before treating listings as countywide.",
+      "note": "Search-indexed first-party Winkler County site identifies an Apply For route with a Job Openings section and application information. The page was not requested. No posting details, titles, dates, or payload were retained. Scope and hiring parentage require review."
+    },
+    {
+      "census_unit_id": "175965",
+      "name": "COUNTY OF YOUNG",
+      "url": "https://www.co.young.tx.us/page/Jobs.Openings",
+      "evidence": "https://www.co.young.tx.us/page/Jobs.Openings; https://www.co.young.tx.us/page/web-disclaimer",
+      "authority": "Young County Job Openings route. County personnel policy assigns announcement and selection decisions to each elected or appointed official, so online page completeness and posting-level parentage are unresolved.",
+      "note": "Search-indexed first-party Young County site identifies a durable Current Job Openings route. The page was not requested. County personnel policy describes office-level announcement and selection authority, so the route does not establish complete online coverage or uniform hiring parentage. No posting details, titles, dates, or payload were retained."
+    }
+  ],
+  "limits": [
+    "Search-indexed durable route evidence does not establish automated access or content reuse authorization.",
+    "No job API or feed was tested.",
+    "Hiring parentage and complete employer coverage remain unresolved."
+  ]
+}

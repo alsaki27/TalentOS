@@ -1,0 +1,60 @@
+{
+  "source_id": "nyc_open_data_jobs_kpav_sd4t",
+  "source_dataset_url": "https://data.cityofnewyork.us/City-Government/Jobs-NYC-Postings/kpav-sd4t",
+  "source_api_url": "https://data.cityofnewyork.us/resource/kpav-sd4t.json",
+  "source_terms_url": "https://data.cityofnewyork.us/stories/s/Terms-of-Use/k9k7-3cje/",
+  "source_faq_url": "https://www.nyc.gov/opendata/get-started/FAQs",
+  "public_jobs_portal_url": "https://cityjobs.nyc.gov/",
+  "public_jobs_portal_robots_review": "data\\public-sector\\source-snapshots\\cityjobs_nyc_robots_2026-11-05.txt",
+  "public_jobs_portal_search_route_disallowed": true,
+  "source_attribution": "https://data.cityofnewyork.us/City-Government/Jobs-NYC-Postings/kpav-sd4t",
+  "terms_review_basis": "NYC Open Data terms permit public use; data.cityofnewyork.us robots allows /resource/ and publishes Crawl-delay: 1; NYC API guide and Socrata docs support pagination; requests spaced 1.1s apart",
+  "retrieved_at_utc": "2026-11-05T04:27:43+00:00",
+  "robots_url": "https://data.cityofnewyork.us/robots.txt",
+  "robots_status": 200,
+  "robots_allowed_metadata_and_api": true,
+  "minimum_request_interval_seconds": 1.1,
+  "metadata_response_last_modified": "",
+  "metadata_response_bytes": 212057,
+  "data_response_last_modified": "Tue, 27 Oct 2026 19:00:32 GMT",
+  "dataset_rows_as_cataloged": null,
+  "pages": [
+    {
+      "offset": 0,
+      "row_count": 1000,
+      "bytes": 7258814
+    },
+    {
+      "offset": 1000,
+      "row_count": 1000,
+      "bytes": 7265641
+    },
+    {
+      "offset": 2000,
+      "row_count": 546,
+      "bytes": 4014475
+    }
+  ],
+  "records_written": 2546,
+  "distinct_source_job_ids": 1322,
+  "repeated_source_job_id_values": 1211,
+  "repeated_source_job_id_posting_type_pairs": 15,
+  "repeated_full_payload_hash_groups": 10,
+  "socrata_system_row_ids_observed": 0,
+  "distinct_socrata_system_row_ids": 0,
+  "posting_type_counts": {
+    "External": 1322,
+    "Internal": 1224
+  },
+  "possibly_truncated_at_page_cap": false,
+  "application_url_status": "source schema has no record-specific application URL; application_url stays blank; an official portal-level URL is recorded for external postings only",
+  "application_portal_counts": {
+    "internal_posting; official FAQ directs current City employees to NYCAPS ESS; direct posting URL unavailable": 1224,
+    "public_portal_entry_only; search by source job ID where source instructions say; direct posting URL unavailable": 1322
+  },
+  "deduplication": "none; every retrieval occurrence preserved, including repeated source IDs and equal payload hashes",
+  "output_file": "data\\public-sector\\source-snapshots\\nyc_jobs_discovery_2026-11-05.jsonl",
+  "output_sha256": "182b0aa31bcc50f7e4dbb8e363a27b2c49610fa7c3c9cfe311a35a9a61b380fa",
+  "retained_contact_fields": false,
+  "external_or_production_writes": false
+}

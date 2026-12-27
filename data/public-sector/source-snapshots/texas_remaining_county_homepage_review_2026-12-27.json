@@ -1,0 +1,95 @@
+{
+  "review_date": "2026-12-27",
+  "method": "Manual browser review of first-party county homepages and official county identity pages. No career, application, or job pages were opened. No robots or terms checks were performed in this review.",
+  "records": [
+    {
+      "census_unit_id": "175911",
+      "name": "COUNTY OF KLEBERG",
+      "url": "https://www.co.kleberg.tx.us/",
+      "evidence": [
+        "https://www.co.kleberg.tx.us/",
+        "https://www.co.kleberg.tx.us/page/kleberg.county.directory",
+        "https://www.txcourts.gov/media/1460591/2025-county-clerk-offices.pdf"
+      ],
+      "note": "The live homepage identifies Kleberg County Texas and shows courthouse contact details. Its County Officials Directory lists County offices. The Texas court directory independently points to the same host. The Census-era HTTP candidate resolves to the current HTTPS host."
+    },
+    {
+      "census_unit_id": "135067",
+      "name": "COUNTY OF RANDALL",
+      "url": "https://www.randallcounty.gov/",
+      "evidence": [
+        "https://www.randallcounty.gov/"
+      ],
+      "note": "The live Randall County official website identifies Randall County, Texas, gives County contact information, and displays an Employment Opportunities link. The Census-era randallcounty.org candidate is stale. The link target was not opened and no career URL is counted."
+    },
+    {
+      "census_unit_id": "187636",
+      "name": "COUNTY OF WILLACY",
+      "url": "https://www.willacy.gov/",
+      "evidence": [
+        "https://www.willacy.gov/",
+        "https://www.co.willacy.tx.us/"
+      ],
+      "note": "The Census-era Willacy County candidate redirects to the current Willacy County, Texas site at willacy.gov. The live page identifies Willacy County and its courthouse. This verifies the homepage identity only."
+    },
+    {
+      "census_unit_id": "175961",
+      "name": "COUNTY OF WILLIAMSON",
+      "url": "https://www.wilcotx.gov/",
+      "evidence": [
+        "https://www.wilcotx.gov/1947/How-to-Verify-a-Message-is-from-Williams",
+        "https://www.wilcotx.gov/DocumentCenter/View/15158/Public-Affairs-Presentation---Citizens-Academy",
+        "https://www.wilcotx.gov/"
+      ],
+      "note": "Williamson County's own current site states that official communications direct users to wilcotx.gov. A County presentation documents the transition from wilco.org to wilcotx.gov. The Census-era candidate is stale. Homepage identity is verified from first-party County material."
+    },
+    {
+      "census_unit_id": "175962",
+      "name": "COUNTY OF WILSON",
+      "url": "https://www.wilsoncountytx.gov/",
+      "evidence": [
+        "https://www.wilsoncountytx.gov/",
+        "https://www.co.wilson.tx.us/"
+      ],
+      "note": "The Census-era Wilson County candidate redirects to the current Wilson County, Texas website at wilsoncountytx.gov. The live homepage identifies Wilson County and displays County government navigation. Homepage identity only; the Job Openings link was not opened."
+    },
+    {
+      "census_unit_id": "135078",
+      "name": "COUNTY OF WINKLER",
+      "url": "https://www.co.winkler.tx.us/",
+      "evidence": [
+        "https://www.co.winkler.tx.us/",
+        "https://www.co.winkler.tx.us/m/directory",
+        "https://www.txcourts.gov/media/1460591/2025-county-clerk-offices.pdf"
+      ],
+      "note": "The live homepage identifies Winkler County, Texas and displays an Employment link. The first-party directory identifies County offices, and the Texas court directory points to the same host. No employment page was opened and no career URL is counted."
+    },
+    {
+      "census_unit_id": "175965",
+      "name": "COUNTY OF YOUNG",
+      "url": "https://www.co.young.tx.us/",
+      "evidence": [
+        "https://www.co.young.tx.us/",
+        "https://www.co.young.tx.us/page/web-disclaimer"
+      ],
+      "note": "The live homepage identifies Young County, Texas and shows the County courthouse, County officials, and an undetailed Job Openings navigation label. The County disclaimer names the same host. The Job Openings destination was not opened and no career URL is counted."
+    },
+    {
+      "census_unit_id": "175875",
+      "name": "COUNTY OF DIMMIT",
+      "url": "https://www.dimmitcounty.org/",
+      "evidence": [
+        "https://www.dimmitcounty.org/",
+        "https://www.txcourts.gov/media/1460591/2025-county-clerk-offices.pdf",
+        "https://apps.dentoncounty.gov/website/trs/DirectoryDetail.asp?county=Dimmit"
+      ],
+      "note": "The live apex homepage identifies the County of Dimmit, Texas and links to County government departments and offices. The Texas court directory and Texas county treasurers directory independently list dimmitcounty.org as the County website. This resolves the root-host identity question. The previously noted mail-subdomain search results were not reviewed or treated as County content. No career route was identified or opened, and the root verification does not establish permission for automated access or reuse."
+    }
+  ],
+  "limits": [
+    "Homepage identity does not establish source permission or automated access authorization.",
+    "No durable career URLs were counted.",
+    "Bell County remains outside this review because its previously recorded robots policy disallows the wildcard user agent.",
+    "Aransas County remains under its written-permission hold."
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:17:58+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-20",
+    "region": "ESC18 Region 18 - Midland",
+    "label": "Employment Page",
+    "host": "www.esc18.net"
+  },
+  "official_job_board_page_url": "https://www.esc18.net/job-board",
+  "job_board_page_http_status": 200,
+  "job_board_page_sha256": "1D6391B60EA800CBAC7E46E796E1876E329E03C14AD77045BDFB176EB9967906",
+  "job_board_page_bytes": 220714,
+  "official_board_links": [
+    {
+      "label": "Region 18 Consortium Job Board",
+      "url": "https://region18.schoolspring.com/"
+    },
+    {
+      "label": "Region 18 Education Service Center Job Board",
+      "url": "https://esc18.schoolspring.com/"
+    }
+  ],
+  "consortium_scope_evidence": "ESC18 says the regional board includes professional/certified and support staff openings from member districts, some small nonmember districts, and administrative openings at various Texas education entities.",
+  "esc18_robots_url": "https://www.esc18.net/robots.txt",
+  "esc18_robots_http_status": 200,
+  "esc18_robots_review": "User-agent: * disallows /admin, /*lesson_plan, and /userFiles; Crawl-delay: 5 seconds. /job-board is not disallowed.",
+  "district_board_robots_url": "https://region18.schoolspring.com/robots.txt",
+  "district_board_robots_http_status": 200,
+  "district_board_robots_body": "User-agent: *\\nDisallow: (empty)",
+  "esc_board_robots_url": "https://esc18.schoolspring.com/robots.txt",
+  "esc_board_robots_http_status": 200,
+  "esc_board_robots_body": "User-agent: *\\nDisallow: (empty)",
+  "terms_review": "No route-specific content reuse or automated collection authorization established. Robots allowance does not grant reuse permission.",
+  "routes": [
+    {
+      "source_id": "texas_esc18_region18_schoolspring_consortium",
+      "test_id": "PSJ-0214",
+      "scope": "texas_region_18_school_consortium_jobs",
+      "source_type": "regional_public_school_consortium_job_board_lead",
+      "name": "Region 18 Consortium Job Board",
+      "board_url": "https://region18.schoolspring.com/",
+      "vendor": "SchoolSpring tenant region18.schoolspring.com",
+      "employer": "Region 18 member districts plus some small nonmember districts; participants/count unknown",
+      "coverage": "ESC18's official Job Board page links this SchoolSpring tenant and says it carries professional/certified and support opportunities from consortium member districts plus some small nonmember districts and administrative education positions across Texas.",
+      "status": "Official outbound link confirmed; tenant robots HTTP 200 allows wildcard paths. Board page not requested; reuse authorization unresolved.",
+      "limits": "Member and nonmember employer rosters, unique legal-employer denominator, and completeness are unknown. The service area alone is not a board denominator."
+    },
+    {
+      "source_id": "texas_esc18_esc_schoolspring_board",
+      "test_id": "PSJ-0215",
+      "scope": "texas_region_18_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "Region 18 Education Service Center Job Board",
+      "board_url": "https://esc18.schoolspring.com/",
+      "vendor": "SchoolSpring tenant esc18.schoolspring.com",
+      "employer": "Education Service Center Region 18",
+      "coverage": "The official ESC18 Job Board page links a separate SchoolSpring tenant for Region 18 Education Service Center jobs.",
+      "status": "Official outbound link confirmed; tenant robots HTTP 200 allows wildcard paths. Board page not requested; reuse authorization unresolved.",
+      "limits": "One ESC employer route, separate from the member/nonmember district consortium board."
+    }
+  ],
+  "participant_denominator": null,
+  "job_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No board page requested. Hold automated listing collection pending applicable terms or explicit authorization; honor ESC18's five-second first-party crawl delay for any later approved request."
+}

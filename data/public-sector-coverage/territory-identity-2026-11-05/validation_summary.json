@@ -1,0 +1,95 @@
+{
+  "research_date": "2026-11-05",
+  "scope": "American Samoa, Guam, CNMI local-government/employer identity only",
+  "checks": [
+    {
+      "name": "AS frame rows",
+      "expected": 5,
+      "observed": 5,
+      "pass": true
+    },
+    {
+      "name": "AS named district aggregate row",
+      "expected": 1,
+      "observed": 1,
+      "pass": true
+    },
+    {
+      "name": "AS county/village rows remain aggregate",
+      "expected": 2,
+      "observed": 2,
+      "pass": true
+    },
+    {
+      "name": "Guam statutory mayoral labels",
+      "expected": 19,
+      "observed": 19,
+      "pass": true
+    },
+    {
+      "name": "Guam unique statutory labels",
+      "expected": 19,
+      "observed": 19,
+      "pass": true
+    },
+    {
+      "name": "Guam employer/hiring body records",
+      "expected": 1,
+      "observed": 1,
+      "pass": true
+    },
+    {
+      "name": "CNMI constitutional mayor/council groups",
+      "expected": 4,
+      "observed": 4,
+      "pass": true
+    },
+    {
+      "name": "CNMI unique groups",
+      "expected": 4,
+      "observed": 4,
+      "pass": true
+    },
+    {
+      "name": "Separate CNMI employer statuses asserted without evidence",
+      "expected": 0,
+      "observed": 0,
+      "pass": true
+    },
+    {
+      "name": "Job/career/posting pages fetched",
+      "expected": 0,
+      "observed": 0,
+      "pass": true
+    },
+    {
+      "name": "Contact PII retained",
+      "expected": 0,
+      "observed": 0,
+      "pass": true
+    },
+    {
+      "name": "Shared plan/register/workqueue/code changed",
+      "expected": 0,
+      "observed": 0,
+      "pass": true
+    }
+  ],
+  "reproducible_steps": [
+    "Read the UTF-8 CSVs with header rows.",
+    "AS: expect five records: one ASG, one aggregate row naming three districts, and aggregate rows for county, village, and island geographies; do not infer an exhaustive current roster from counts.",
+    "Guam: expect 19 distinct legal labels in the mayoral frame and one separate Mayors Council hiring-body row.",
+    "CNMI: expect four unique constitutional mayor/council groups; verify only the two forms stated in Article VI §8 are explicitly chartered, and do not mark a separate employer confirmed.",
+    "Review source_access_audit.json for fetch/robots conditions and use each state report’s cited primary URLs to refresh the check."
+  ],
+  "no_production_changes": true,
+  "no_shared_files_or_code_changed": true,
+  "source_access_audit": "source_access_audit.json",
+  "data_files": [
+    "AS_local_government_identity_frame.csv",
+    "GU_mayoral_identity_frame.csv",
+    "GU_employer_identity_frame.csv",
+    "CNMI_local_government_identity_frame.csv",
+    "source_access_audit.json"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:14:27+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_leads": [
+    {
+      "lead_id": "TEA-JOBS-14",
+      "label": "Opportunities at School Districts",
+      "visible_host": "www4.esc13.net",
+      "exact_target_url": null
+    },
+    {
+      "lead_id": "TEA-JOBS-15",
+      "label": "Opportunities at Charter Schools",
+      "visible_host": "www4.esc13.net",
+      "exact_target_url": null
+    }
+  ],
+  "current_job_board_url": "https://jobboard.esc13.net/",
+  "official_esc_careers_url": "https://esc13.net/careers",
+  "official_who_we_serve_url": "https://esc13.net/who-we-serve",
+  "current_job_board_found_by": "Officially indexed Region 13 Job Board page on jobboard.esc13.net; direct linking path from current ESC13 careers page not verified.",
+  "reported_regional_service_scope": {
+    "public_school_districts": 53,
+    "charter_schools": 27,
+    "institutions_of_higher_education": 8,
+    "private_schools": 18,
+    "source_url": "https://esc13.net/who-we-serve"
+  },
+  "scope_frame_note": "Only the publisher-reported 53 public school districts and 27 charter schools are carried as separate public education scope frames. Higher-education institution public/private status is unresolved; private schools are out of public-employer scope.",
+  "legacy_host_mapping_status": "The TEA index preserves www4.esc13.net as the visible host for separate district and charter opportunity labels. The current branded board is jobboard.esc13.net; no redirect, current official outbound link, or equivalence evidence was established.",
+  "esc13_robots_url": "https://esc13.net/robots.txt",
+  "esc13_robots_http_status": 200,
+  "esc13_robots_review": "User-agent: * with no Disallow directives; no crawl delay specified.",
+  "job_board_robots_url": "https://jobboard.esc13.net/robots.txt",
+  "job_board_robots_http_status": 200,
+  "job_board_robots_review": "User-agent: * disallows /wp-admin/ and allows /wp-admin/admin-ajax.php; public board routes are not disallowed.",
+  "www4_robots_url": "https://www4.esc13.net/robots.txt",
+  "www4_robots_http_status": 200,
+  "www4_robots_review": "User-agent: * with no Disallow directives; exact legacy page path unknown.",
+  "terms_review": "No route-specific automated access or content-reuse authorization established. Robots allowance does not grant listing reuse.",
+  "routes": [
+    {
+      "source_id": "texas_esc13_regional_job_board",
+      "test_id": "PSJ-0210",
+      "scope": "texas_region_13_regional_school_jobs",
+      "source_type": "regional_public_school_district_and_charter_job_board_lead",
+      "name": "Region 13 Job Board",
+      "career_url": "https://jobboard.esc13.net/",
+      "board_url": "https://jobboard.esc13.net/",
+      "vendor": "Region 13 branded WordPress job-board host; underlying provider not confirmed",
+      "employer": "Region 13 ESC plus district and charter employers shown by board; current participant cohort unknown",
+      "coverage": "Officially indexed Region 13 Job Board describes employment opportunities across the region and an ESC Region 13 Human Resources Co-op. Current board participants, legal-employer coverage, and completeness are unknown.",
+      "status": "Branded job-board route surfaced in official Region 13 search results; robots HTTP 200 disallows /wp-admin/ only. The posting board was not opened; no reuse authorization established.",
+      "limits": "Do not treat live-search page totals or employer cards as a unique employer denominator. Current relationship to TEA's older www4.esc13.net leads is unverified."
+    },
+    {
+      "source_id": "texas_esc13_esc_careers",
+      "test_id": "PSJ-0211",
+      "scope": "texas_region_13_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "ESC Region 13 Careers",
+      "career_url": "https://esc13.net/careers",
+      "board_url": "https://esc13.net/careers",
+      "vendor": "ESC13 first-party careers page; application provider not confirmed",
+      "employer": "Education Service Center Region 13",
+      "coverage": "Official ESC13 Careers page covers the ESC employer path and directs jobseekers for district/charter jobs to the separate Who We Serve page.",
+      "status": "Official ESC careers route confirmed in search results; root robots file has no path disallow rule. No application or posting page requested.",
+      "limits": "One ESC employer path only; separate from regional district/charter board participation."
+    }
+  ],
+  "participant_denominator": null,
+  "job_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No job board or application page requested. Hold automated listing collection pending applicable terms or explicit permission and resolve the older TEA host mapping."
+}

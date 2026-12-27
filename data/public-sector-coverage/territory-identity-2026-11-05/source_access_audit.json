@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-05",
+  "scope": "identity/governance only",
+  "no_job_pages_or_postings_fetched": true,
+  "no_contact_pii_retained": true,
+  "robots_checks": [
+    {
+      "host": "www.americansamoa.gov",
+      "robots_result": "200; User-agent * Allow /",
+      "crawl_delay": "No delay for research user-agent; 10 seconds only for dotbot/AhrefsBot",
+      "target_fetch": "Official government overview PDF fetched; no career/job page",
+      "note": "Broad legacy PDF contained unrelated personal contact data; local copy deleted after extracting identity facts. No PII retained."
+    },
+    {
+      "host": "mcog.guam.gov",
+      "robots_result": "200; User-agent *; relevant statutory PDF path not disallowed",
+      "crawl_delay": "10 seconds",
+      "target_fetch": "Waited 10s then fetched 5 GCA Chapter 40 PDF",
+      "note": "No career page/posting fetched."
+    },
+    {
+      "host": "cnmilaw.gov",
+      "robots_result": "200; User-agent * Allow /; /portal and /login disallowed",
+      "crawl_delay": "None stated",
+      "target_fetch": "CNMI Constitution page fetched",
+      "note": "No employment/job pages fetched."
+    },
+    {
+      "host": "www.census.gov",
+      "robots_result": "200; only /search-results.html disallowed for *",
+      "crawl_delay": "None stated for research user-agent",
+      "target_fetch": "Geographic hierarchy page fetched",
+      "note": "Official census geography documentation only."
+    },
+    {
+      "host": "www2.census.gov",
+      "robots_result": "200; no restriction for research user-agent in received robots text",
+      "crawl_delay": "30s is specified for several named commercial bots; waited 30s as courtesy",
+      "target_fetch": "2020 island-area geography PDF fetched",
+      "note": "No job-related Census material fetched."
+    },
+    {
+      "host": "api.census.gov",
+      "robots_result": "Endpoint returned request-rejected page",
+      "crawl_delay": "Unknown",
+      "target_fetch": "None",
+      "note": "Robots endpoint returned a request-rejected response; no API page was opened."
+    },
+    {
+      "host": "tigerweb.geo.census.gov",
+      "robots_result": "Endpoint returned request-rejected page",
+      "crawl_delay": "Unknown",
+      "target_fetch": "None by direct client",
+      "note": "Robots endpoint returned a request-rejected response. A search result was opened through the research UI; this source was then excluded from the evidence set because robots policy could not be confirmed."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "source_id": "texas_esc14_educator_job_board",
+  "retrieved_at_utc": "2026-11-05T16:18:02+00:00",
+  "directory_url": "https://jobboard.esc14.net/employers",
+  "http_status": 200,
+  "response_bytes": 42890,
+  "response_sha256": "c84e8a5f9870b3ba64a1e76808965b0540d690c868ba6c45d7724aa4a82f6971",
+  "last_modified": "",
+  "etag": "",
+  "robots_url": "https://jobboard.esc14.net/robots.txt",
+  "robots_http_status": 200,
+  "robots_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "robots_body_empty": true,
+  "active_employer_profile_count": 36,
+  "profiles_with_school_district_suffix": 27,
+  "other_or_unclassified_profiles": 9,
+  "directory_displayed_job_count_sum": 77,
+  "school_district_name_crosswalk_candidates": {
+    "one_candidate": 27,
+    "ambiguous": 0,
+    "none": 0
+  },
+  "accepted_employer_matches": 0,
+  "board_homepage_published_district_scope": 42,
+  "main_ESC14_homepage_published_district_scope": 43,
+  "district_scope_conflict": true,
+  "individual_employer_profiles_requested": 0,
+  "individual_job_postings_requested": 0,
+  "job_details_retained": 0,
+  "terms_review": "About, privacy, and Terms & Conditions pages reviewed. Terms content is a privacy and account-use notice; no content-reuse licence or explicit automated-read permission identified.",
+  "use_status": "Employer directory snapshot for discovery only. Obtain explicit permission or a documented reuse licence before collecting or redistributing individual job-posting content or scheduling a feed."
+}

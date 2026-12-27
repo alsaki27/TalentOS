@@ -1,0 +1,42 @@
+{
+  "reviewed_at_utc": "2026-11-05T16:35:59+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "official_esc18_job_board_page": "https://www.esc18.net/job-board",
+  "official_page_scope": "Professional/certified and support staff positions posted by consortium-member districts; administrative positions at Texas education entities; and postings for small Region 18 districts outside the consortium.",
+  "vendor_terms_url": "https://www.schoolspring.com/termsofuse",
+  "vendor_terms_review": "General SchoolSpring terms allow only personal, non-commercial access and restrict reproduction, downloading, and distribution beyond that use without written approval. Current tenant-specific pages returned a JavaScript application shell and could not be substantively reviewed.",
+  "source_routes": [
+    {
+      "source_id": "texas_esc18_consortium_school_district_jobs",
+      "official_label": "Region 18 Consortium Job Board",
+      "tenant_url": "https://region18.schoolspring.com/",
+      "tenant_robots_url": "https://region18.schoolspring.com/robots.txt",
+      "tenant_robots_http_status": 200,
+      "tenant_robots_body_sha256": "90d24bc3bf698ac1e173739502298ccca72adf1f564fab05f484b8c48d1cadd2",
+      "tenant_robots_body": "# https://www.robotstxt.org/robotstxt.html\nUser-agent: *\nDisallow:\n",
+      "tenant_terms_url": "https://region18.schoolspring.com/about/termsofuse.cfm",
+      "tenant_terms_http_status": 200,
+      "tenant_terms_response": "JavaScript application shell only; no substantive tenant terms text available in direct response.",
+      "board_test_id": "PSJ-0177",
+      "listings_requested": 0
+    },
+    {
+      "source_id": "texas_esc18_education_service_center_jobs",
+      "official_label": "Region 18 Education Service Center Job Board",
+      "tenant_url": "https://esc18.schoolspring.com/",
+      "tenant_robots_url": "https://esc18.schoolspring.com/robots.txt",
+      "tenant_robots_http_status": 200,
+      "tenant_robots_body_sha256": "90d24bc3bf698ac1e173739502298ccca72adf1f564fab05f484b8c48d1cadd2",
+      "tenant_robots_body": "# https://www.robotstxt.org/robotstxt.html\nUser-agent: *\nDisallow:\n",
+      "tenant_terms_url": "https://esc18.schoolspring.com/about/termsofuse.cfm",
+      "tenant_terms_http_status": 200,
+      "tenant_terms_response": "JavaScript application shell only; no substantive tenant terms text available in direct response.",
+      "board_test_id": "PSJ-0178",
+      "listings_requested": 0
+    }
+  ],
+  "job_search_or_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "reuse_status": "Hold job listing collection, redistribution, and recurring feed until written authorization or a documented applicable reuse licence and tenant-specific terms are established."
+}

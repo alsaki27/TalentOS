@@ -1,0 +1,68 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:05:43+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-02",
+    "region": "ESC02 Region 2 - Corpus Christi",
+    "label": "Employment Page",
+    "host": "www.esc2.net"
+  },
+  "official_cbats_page_url": "https://www.esc2.net/apps/pages/job_vacancies",
+  "official_esc_employment_url": "https://www.esc2.net/apps/pages/index.jsp?pREC_ID=2493220&type=d&uREC_ID=4073496",
+  "official_district_directory_url": "https://www.esc2.net/apps/pages/districts_map",
+  "official_cbats_evidence": "ESC2 Job Vacancies page describes the Coastal Bend Applicant Tracking System consortium, says postings and hiring are the responsibility of each district, and lists 17 participants for the 2025-2026 school year. The board page itself was not requested.",
+  "reported_regional_service_scope": {
+    "independent_school_districts": 41,
+    "charter_schools": 7,
+    "source_url": "https://www.esc2.net/apps/pages/index.jsp?pREC_ID=2493220&type=d&uREC_ID=4073496",
+    "note": "Publisher-reported regional service scope, not CBATS membership."
+  },
+  "latest_dated_participant_cohort": {
+    "school_year": "2025-2026",
+    "listed_participant_count": 17,
+    "source_url": "https://www.esc2.net/apps/pages/job_vacancies",
+    "unit": "school-system employers as listed by ESC2",
+    "current_cohort_status": "No 2026-2027 or current roster confirmed."
+  },
+  "robots_url": "https://www.esc2.net/robots.txt",
+  "robots_http_status": 200,
+  "robots_review": "User-agent: * disallows /apps/email/* and specifies Crawl-delay: 5 seconds. The official employment and job-vacancy paths are not listed as disallowed.",
+  "possible_legacy_board_host_robots_url": "https://jobbank.esc2.net/robots.txt",
+  "possible_legacy_board_host_robots_result": "Timed out after 10 seconds; host is not established as the current board destination and was not requested.",
+  "terms_review": "No applicable automated-access or content-reuse permission established. The official job-vacancies page includes job-board content and was not fetched; no current board terms reviewed.",
+  "routes": [
+    {
+      "source_id": "texas_esc2_cbats_consortium_job_board",
+      "test_id": "PSJ-0203",
+      "scope": "texas_region_2_cbats_school_employers",
+      "source_type": "regional_public_school_consortium_job_board_lead",
+      "career_url": "https://www.esc2.net/apps/pages/job_vacancies",
+      "board_url": "",
+      "employer": "Coastal Bend Application Tracking System (CBATS) participating district and charter employers; current members unknown",
+      "name": "ESC Region 2 Coastal Bend Application Tracking System job vacancies",
+      "coverage": "Official ESC2 job-vacancies page describes CBATS as a common online application system for participating districts and lists 17 school-system employers for the 2025-2026 school year. This is the latest dated cohort found; current participation and active posting count are unknown.",
+      "status": "Official page and historical participant list confirmed via indexed ESC2 source; page contains posting content and was not requested. Exact external board destination and current participation unknown.",
+      "limits": "17 is a historical 2025-2026 listed-participant cohort, not a current 2026-2027 participant or active-job denominator. The 41-district/7-charter regional service scope is separate."
+    },
+    {
+      "source_id": "texas_esc2_esc_employment_route",
+      "test_id": "PSJ-0204",
+      "scope": "texas_region_2_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "career_url": "https://www.esc2.net/apps/pages/index.jsp?pREC_ID=2493220&type=d&uREC_ID=4073496",
+      "board_url": "",
+      "employer": "Education Service Center Region 2",
+      "name": "Education Service Center Region 2 employment route",
+      "coverage": "ESC2 has a separate official Employment page for its own workforce. The regional employee path is distinct from CBATS, which facilitates applications for participating LEAs.",
+      "status": "Official ESC employment page identified through indexed source; no page, application system, or listing route requested.",
+      "limits": "One ESC employer career path; no board identity, vacancy count, or applicant-tracking provider verified."
+    }
+  ],
+  "current_cbats_participant_denominator": null,
+  "job_vacancies_page_requested": false,
+  "job_board_destination_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No posting page requested. Hold any listing access/collection pending applicable terms and reuse authorization. Honor ESC2's five-second crawl delay for future authorized first-party requests."
+}

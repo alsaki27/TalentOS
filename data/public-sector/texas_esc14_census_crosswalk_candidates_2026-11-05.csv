@@ -1,0 +1,28 @@
+﻿source_id,employer_profile_id,employer_name_as_listed,normalized_name_key,candidate_census_match_count,candidate_census_unit_ids,candidate_census_names,candidate_status,accepted_employer_match,retrieved_on
+texas_esc14_educator_job_board,5dqv,Abilene ISD,abilene,1,118862,ABILENE IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,el3k,Albany ISD,albany,1,118848,ALBANY IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,9vcw,Baird ISD,baird,1,114171,BAIRD IND SCH DIST 903,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,xpc7,Breckenridge ISD,breckenridge,1,183127,BRECKENRIDGE IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,btql,Clyde CISD,clyde,1,210960,CLYDE IND SCH DIST 902,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,e6mn,Colorado ISD,colorado,1,183071,COLORADO IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,agga,Comanche ISD,comanche,1,182898,COMANCHE IND SCH DIST,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,cfw6,Cross Plains ISD,cross plains,1,187779,CROSS PLAINS IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,e2d3,De Leon ISD,de leon,1,118700,DE LEON IND SCH DIST,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,qdkk,Eastland ISD,eastland,1,210980,EASTLAND IND SCH DISTRICT 903,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,g4j4,Eula ISD,eula,1,182876,EULA IND SCH DISTRICT 906,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,l4p5,Gorman ISD,gorman,1,203743,GORMAN IND SCH DIST 904,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,e9xv,Hamlin ISD,hamlin,1,118782,HAMLIN IND SCH DIST 903,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,sxvt,Haskell CISD,haskell,1,114211,HASKELL IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,9bzn,Jim Ned CISD,jim ned,1,203800,JIM NED IND SCH DIST 911,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,74hd,Lueders-Avoca ISD,lueders avoca,1,118783,LUEDERS-AVOCA IND SCH DISTRICT 905,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,384p,Merkel ISD,merkel,1,202696,MERKEL IND SCH DIST 904,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,xs84,Mullin ISD,mullin,1,118817,MULLIN IND SCH DIST 902,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,nzfa,Ranger ISD,ranger,1,118719,RANGER IND SCH DIST 907,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,n6zn,Roscoe Collegiate ISD,roscoe collegiate,1,187792,ROSCOE COLLEGIATE IND SCH DIST 901,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,46px,Rotan ISD,rotan,1,205524,ROTAN IND SCH DIST 904,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,m7bl,Rule ISD,rule,1,194406,RULE IND SCH DIST 903,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,k2l3,Snyder ISD,snyder,1,183121,SNYDER IND SCH DIST 902,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,kc4j,Stamford ISD,stamford,1,211023,STAMFORD IND SCH DIST 906,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,6xsm,Sweetwater ISD,sweetwater,1,183083,SWEETWATER IND SCH DIST 902,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,3ej5,Trent ISD,trent,1,183139,TRENT IND SCH DIST 905,one_exact_normalized_name_candidate_review_required,N,2026-11-05
+texas_esc14_educator_job_board,lusl,Wylie ISD,wylie,1,194404,WYLIE IND SCH DIST,one_exact_normalized_name_candidate_review_required,N,2026-11-05
