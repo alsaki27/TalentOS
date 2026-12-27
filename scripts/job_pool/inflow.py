@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import itertools
 import os
 import re
 import sys
@@ -159,8 +160,13 @@ def read_boards(chosen: list[dict], profiles: list[Profile], seen: set[str] = fr
             return board, None, f"{board['ats']} {type(exc).__name__} {status}".strip()
 
     rows, read, failed = [], set(), collections.Counter()
-    with ThreadPoolExecutor(8) as threads:
-        for board, found, reason in threads.map(one, chosen):
+    # Workday is slow and rate limited, so it gets its own threads: waiting on it
+    # must not keep the other boards from being read.
+    slow = [b for b in chosen if b["ats"] == "workday"]
+    quick = [b for b in chosen if b["ats"] != "workday"]
+    with ThreadPoolExecutor(2) as workday_threads, ThreadPoolExecutor(8) as threads:
+        results = [workday_threads.map(one, slow), threads.map(one, quick)]
+        for board, found, reason in itertools.chain.from_iterable(results):
             if found is None:
                 failed[reason] += 1
             else:
