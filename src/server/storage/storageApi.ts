@@ -187,6 +187,79 @@ export async function uploadFile(
   return { url: getPublicUrl(path) };
 }
 
+// R2 wants every part of a multipart upload but the last to be the same size.
+export const UPLOAD_PART_BYTES = 8 * 1024 * 1024;
+
+// Uploads text of any length while holding only one part of it in memory.
+// Nothing appears at `path` unless every part arrives.
+export async function uploadFileInParts(
+  path: string,
+  pieces: AsyncIterable<string>,
+  contentType: string
+): Promise<void> {
+  if (!isConfigured()) {
+    throw new Error(
+      "R2 is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET_NAME."
+    );
+  }
+
+  const send = async (
+    method: string,
+    queryString: string,
+    body?: ArrayBuffer | string,
+    extraHeaders: Record<string, string> = {}
+  ) => {
+    const headers = await signRequest(method, R2_BUCKET_NAME, path, queryString, extraHeaders, body);
+    const res = await fetch(getR2Url(R2_BUCKET_NAME, path, queryString), { method, headers, body });
+    if (!res.ok) {
+      const err = await res.text().catch(() => "R2 multipart upload failed");
+      throw new Error(`R2 multipart upload failed (${res.status}): ${err}`);
+    }
+    return res;
+  };
+
+  const started = await (await send("POST", "uploads=", undefined, { "Content-Type": contentType })).text();
+  const uploadId = started.match(/<UploadId>([^<]+)<\/UploadId>/)?.[1];
+  if (!uploadId) throw new Error("R2 did not return an upload id.");
+  const upload = `uploadId=${encodeURIComponent(uploadId)}`;
+
+  try {
+    const etags: string[] = [];
+    const part = new Uint8Array(UPLOAD_PART_BYTES);
+    let used = 0;
+    const flush = async () => {
+      const res = await send("PUT", `partNumber=${etags.length + 1}&${upload}`, part.buffer.slice(0, used));
+      const etag = res.headers.get("etag");
+      if (!etag) throw new Error("R2 did not return a part tag.");
+      etags.push(etag);
+      used = 0;
+    };
+
+    const encoder = new TextEncoder();
+    for await (const piece of pieces) {
+      const bytes = encoder.encode(piece);
+      for (let offset = 0; offset < bytes.length; ) {
+        const take = Math.min(bytes.length - offset, UPLOAD_PART_BYTES - used);
+        part.set(bytes.subarray(offset, offset + take), used);
+        used += take;
+        offset += take;
+        if (used === UPLOAD_PART_BYTES) await flush();
+      }
+    }
+    if (used || !etags.length) await flush();
+
+    const parts = etags
+      .map((etag, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${etag}</ETag></Part>`)
+      .join("");
+    const done = await (await send("POST", upload, `<CompleteMultipartUpload>${parts}</CompleteMultipartUpload>`)).text();
+    // S3-style completion can report a failure inside a 200 reply.
+    if (done.includes("<Error>")) throw new Error(`R2 multipart upload failed: ${done}`);
+  } catch (err) {
+    await send("DELETE", upload).catch(() => undefined);
+    throw err;
+  }
+}
+
 // Candidate contracts contain sensitive employment terms, so they must live in
 // a dedicated private R2 bucket and must never receive an R2_PUBLIC_URL. The
 // regular resume bucket may be publicly addressable and is intentionally not
