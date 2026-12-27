@@ -7,11 +7,14 @@ url), and detail(source, stub) returns the full posting. A posting's page is
 fetched only when its id is new and its title could fit.
 
 --match decides what fits:
-  fields (default)  every field in job_pool/fields.json, matched the way the job
-                    pool does it. These are marked prematched, so Job CEO's
+  fields (default)  the fields and states of the candidates being placed now, from
+                    GET /api/job-ceo/active-fields (totals only), matched the way
+                    the job pool does it. A posting that needs citizenship, a
+                    clearance or residency is kept only if someone there can take
+                    it. Kept postings are marked prematched, so Job CEO's
                     OSP/fiber/GIS/CAD check does not drop them.
   titles            the role-group keywords only, as for Actalent.
---limit caps a run across all sources, taking sources and fields in turn.
+Everything that fits is sent. --limit can cap a run, taking sources and fields in turn.
 
 Each source posts under its own raw.source, "publicsector-<id>".
 The USAJOBS source needs USAJOBS_API_KEY and USAJOBS_EMAIL (the address the key
@@ -54,6 +57,7 @@ from agency_sources_common import (  # noqa: E402
 )
 from job_pool.inflow import _NOT_FOR_US  # noqa: E402  (internships, faculty posts)
 from job_pool.match import Profile, evaluate, load_profiles  # noqa: E402
+from job_pool.pool import region_code  # noqa: E402
 
 SOURCES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public_sector_sources.json")
 FIELDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "job_pool", "fields.json")
@@ -431,6 +435,49 @@ def build_payload(source: Source, stub: Stub) -> Dict[str, Any]:
     }
 
 
+# Wording that limits who may be hired. "U.S. citizen or permanent resident" and
+# "citizen or authorized to work" are not citizen-only.
+_CITIZEN_ONLY = re.compile(
+    r"(?:must be|requires?|only) (?:a |an )?(?:u\.?s\.?|united states) citizen(?!s? or)"
+    r"|(?:(?:u\.?s\.?|united states) )citizenship (?:is )?(?:a )?requir"
+    r"|citizenship is required", re.IGNORECASE)
+_HOLDS_CLEARANCE = re.compile(r"(?:active|current) (?:(?:secret|top secret|ts/sci|security) )+clearance", re.IGNORECASE)
+_GETS_CLEARANCE = re.compile(r"(?:obtain|maintain|eligib\w+ for)[^.]{0,40}security clearance", re.IGNORECASE)
+_MUST_LIVE_THERE = re.compile(r"must (?:currently )?(?:reside in|be (?:a )?(?:current )?resident of)", re.IGNORECASE)
+
+
+def fetch_active_fields(base_url: str, secret: str) -> Dict[str, Any]:
+    """Totals about the candidates being placed. No fallback: without them nothing
+    is known to be wanted, so the run fails and sends nothing."""
+    resp = requests.get(f"{base_url}/api/job-ceo/active-fields",
+                        headers={"Authorization": f"Bearer {secret}", "User-Agent": USER_AGENT}, timeout=60)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def places_for(active: Dict[str, Any], field: str, state: str) -> List[Dict[str, Any]]:
+    """The groups of candidates in a field who would work in a state."""
+    for item in active.get("fields") or []:
+        if item.get("field") == field:
+            return [p for p in item.get("places") or [] if p.get("state") in (state, "anywhere")]
+    return []
+
+
+def can_take(places: List[Dict[str, Any]], state: str, text: str) -> bool:
+    """False when the posting asks for something nobody in these groups has."""
+    if _MUST_LIVE_THERE.search(text):
+        places = [p for p in places if p.get("state") == state]
+    if _HOLDS_CLEARANCE.search(text):
+        return any(p.get("clearance") for p in places)
+    if _GETS_CLEARANCE.search(text) or _CITIZEN_ONLY.search(text):
+        return any(p.get("citizen") or p.get("clearance") for p in places)
+    return bool(places)
+
+
+def profiles_for(profiles: List[Profile], active: Dict[str, Any], state: str) -> List[Profile]:
+    return [p for p in profiles if places_for(active, p.id, state)]
+
+
 def title_field(profiles: List[Profile], title: str) -> Optional[tuple]:
     """(field, is_general) the title could fit, before the description is read."""
     if _NOT_FOR_US.search(title):
@@ -447,13 +494,16 @@ def title_field(profiles: List[Profile], title: str) -> Optional[tuple]:
     return general
 
 
-def field_match(profiles: List[Profile], stub: Stub) -> Optional[tuple]:
+def field_match(profiles: List[Profile], stub: Stub, active: Dict[str, Any]) -> Optional[tuple]:
     """(field, reason) for the best field the whole posting fits, or None."""
     posting = {"title": stub["title"], "description": stub["description"], "country": "US",
                "region": stub.get("state"), "city": stub.get("city"), "location_text": stub.get("location")}
     cache: dict = {}
     review = None
+    state = stub.get("state") or ""
     for profile in profiles:
+        if not can_take(places_for(active, profile.id, state), state, stub["description"]):
+            continue
         verdict, reason = evaluate(profile, posting, cache)
         # Skills without a fitting title are too often another job altogether.
         if verdict == "no" or not reason.startswith(("title", "general title")):
@@ -474,7 +524,7 @@ def take_turns(groups: List[list]) -> list:
     return out
 
 
-def candidates(source: Source, args, profiles: List[Profile], keywords, seen: set) -> tuple:
+def candidates(source: Source, args, profiles: List[Profile], keywords, seen: set, active: Dict[str, Any]) -> tuple:
     """(postings listed, new postings worth reading in the order to read them)."""
     listed = 0
     by_field: Dict[str, list] = collections.defaultdict(list)
@@ -485,7 +535,8 @@ def candidates(source: Source, args, profiles: List[Profile], keywords, seen: se
         if args.match == "titles":
             fit = ("titles", False) if job_title_matches(stub["title"], keywords) else None
         else:
-            fit = title_field(profiles, stub["title"])
+            state = region_code(stub.get("state") or source["state"])
+            fit = title_field(profiles_for(profiles, active, state), stub["title"])
         if fit:
             by_field[fit[0]].append((fit[1], stub))
     for group in by_field.values():
@@ -495,7 +546,7 @@ def candidates(source: Source, args, profiles: List[Profile], keywords, seen: se
     return listed, [stub for _, stub in take_turns(list(by_field.values()))]
 
 
-def collect(sources: List[Source], args, base_url: str, secret: str) -> tuple:
+def collect(sources: List[Source], args, base_url: str, secret: str, active: Dict[str, Any]) -> tuple:
     """(payloads by source id, ids of sources that failed)."""
     profiles = load_profiles(Path(FIELDS_FILE)) if args.match == "fields" else []
     keywords = None
@@ -504,9 +555,13 @@ def collect(sources: List[Source], args, base_url: str, secret: str) -> tuple:
     failed, listed, queues = [], {}, {}
     for source in sources:
         sid = source["id"]
+        # Do not read a state's board when nobody being placed would work there.
+        if args.match == "fields" and source["state"] and not profiles_for(profiles, active, source["state"]):
+            print(f"[publicsector-{sid}] skipped: no active candidate would work in {source['state']}")
+            continue
         try:
             seen = fetch_seen_external_ids(base_url, secret or "unused-in-dry-run", f"publicsector-{sid}")
-            listed[sid], found = candidates(source, args, profiles, keywords, seen)
+            listed[sid], found = candidates(source, args, profiles, keywords, seen, active)
         except Exception as exc:  # noqa: BLE001 — report it and go on to the next board
             print(f"::error::[publicsector-{sid}] {type(exc).__name__}: {exc}")
             failed.append(sid)
@@ -540,9 +595,10 @@ def collect(sources: List[Source], args, base_url: str, secret: str) -> tuple:
             errors[sid] += 1
             print(f"  [error] publicsector-{sid} {stub['id']}: empty description")
             continue
-        payload = build_payload(source, {**full, "state": full.get("state") or source["state"]})
+        full = {**full, "state": region_code(full.get("state") or source["state"])}
+        payload = build_payload(source, full)
         if args.match == "fields":
-            fit = field_match(profiles, {**full, "state": full.get("state") or source["state"]})
+            fit = field_match(profiles, full, active)
             if not fit:
                 continue
             payload["raw"].update(prematched=True, field=fit[0], match_reason=fit[1])
@@ -565,8 +621,9 @@ def main() -> None:
     parser.add_argument("--match", default="fields", choices=["fields", "titles"])
     parser.add_argument("--role-group", default="all", choices=["all", *get_role_group_ids()],
                         help="Only with --match titles.")
-    parser.add_argument("--limit", type=int, default=100, help="Most postings to send per run; 0 = no limit.")
+    parser.add_argument("--limit", type=int, default=0, help="Most postings to send per run; 0 = no limit.")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--active-file", help="Dry runs only: read the active-fields totals from a file.")
     args = parser.parse_args()
 
     secret = os.environ.get("INGEST_SECRET", "")
@@ -574,13 +631,24 @@ def main() -> None:
         sys.exit("ERROR: INGEST_SECRET is required unless --dry-run is set.")
     base_url = resolve_base_url()
 
+    active: Dict[str, Any] = {}
+    if args.match == "fields":
+        if args.active_file and args.dry_run:
+            with open(args.active_file, encoding="utf-8") as handle:
+                active = json.load(handle)
+        else:
+            active = fetch_active_fields(base_url, secret)
+        # Counts only: this log is public.
+        print(f"[public-sector] candidates being placed={active.get('candidates')}, "
+              f"fields={len(active.get('fields') or [])}")
+
     chosen = [s for s in sources if args.source in ("all", s["id"])]
     if not (os.environ.get("USAJOBS_API_KEY") and os.environ.get("USAJOBS_EMAIL")):
         if any(s["kind"] == "usajobs" for s in chosen):
             print("[publicsector-usajobs] skipped: USAJOBS_API_KEY and USAJOBS_EMAIL are not set")
         chosen = [s for s in chosen if s["kind"] != "usajobs"]
 
-    jobs, failed = collect(chosen, args, base_url, secret)
+    jobs, failed = collect(chosen, args, base_url, secret, active)
     for sid, batch in jobs.items():
         print(f"[publicsector-{sid}] to_send={len(batch)}")
         if post_jobs_in_batches(batch, base_url=base_url, ingest_secret=secret, dry_run=args.dry_run)["failed_batches"]:

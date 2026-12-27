@@ -77,8 +77,20 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(ingest.title_field(profiles, "Civil Engineer"), ("civil", False))
         self.assertIsNone(ingest.title_field(profiles, "Civil Engineer Intern"))
         stub = {"title": "Civil Engineer", "description": "Design stormwater systems in AutoCAD.", "state": "VA"}
-        self.assertEqual(ingest.field_match(profiles, stub)[0], "civil")
-        self.assertIsNone(ingest.field_match(profiles, {**stub, "description": "Requires 10 years of experience."}))
+        active = {"fields": [{"field": "civil", "places": [{"state": "VA", "citizen": False, "clearance": False}]}]}
+        self.assertEqual(ingest.field_match(profiles, stub, active)[0], "civil")
+        self.assertIsNone(ingest.field_match(profiles, {**stub, "state": "FL"}, active))
+        self.assertIsNone(ingest.field_match(profiles, {**stub, "description": "Requires 10 years of experience."}, active))
+
+    def test_who_can_take_it(self):
+        nobody = [{"state": "anywhere", "citizen": False, "clearance": False}]
+        citizen = [{"state": "anywhere", "citizen": True, "clearance": False}]
+        self.assertFalse(ingest.can_take(nobody, "NY", "U.S. citizenship is required."))
+        self.assertTrue(ingest.can_take(citizen, "NY", "Applicants must be a U.S. citizen."))
+        self.assertTrue(ingest.can_take(nobody, "NY", "Must be a U.S. citizen or legally authorized to work."))
+        self.assertFalse(ingest.can_take(citizen, "NY", "Requires an active Secret clearance."))
+        self.assertFalse(ingest.can_take(citizen, "NY", "You must currently reside in New York."))
+        self.assertFalse(ingest.can_take([], "NY", "Anything."))
 
     def test_take_turns(self):
         self.assertEqual(ingest.take_turns([[1, 2, 3], [4], []]), [1, 4, 2, 3])

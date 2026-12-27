@@ -22,7 +22,7 @@ on:
         required: false
         default: ""
       limit:
-        description: "Most postings to send this run (0 = no limit). Blank = repository variable PUBLIC_SECTOR_LIMIT, else 100."
+        description: "Most postings to send this run (0 = no limit). Blank = repository variable PUBLIC_SECTOR_LIMIT, else no limit."
         required: false
         default: ""
       dry_run:
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     # Virginia's board asks for 5 seconds between requests, so listing it alone
     # takes about 20 minutes.
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +61,7 @@ jobs:
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
           SOURCE: ${{ github.event.inputs.source || 'all' }}
           MATCH: ${{ github.event.inputs.match || vars.PUBLIC_SECTOR_MATCH || 'fields' }}
-          LIMIT: ${{ github.event.inputs.limit || vars.PUBLIC_SECTOR_LIMIT || '100' }}
+          LIMIT: ${{ github.event.inputs.limit || vars.PUBLIC_SECTOR_LIMIT || '0' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           ARGS=(--source "$SOURCE" --match "$MATCH" --limit "$LIMIT")

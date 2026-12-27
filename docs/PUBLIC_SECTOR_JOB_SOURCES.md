@@ -6,15 +6,18 @@ to Job CEO, the same way `actalent_ingest.py` does. The workflow
 
 ## What gets sent
 
-Postings are matched against every field in `scripts/job_pool/fields.json`, the
-way the job pool does it (senior roles, internships, faculty posts and roles
-asking for more than 5 years are left out). They are marked `prematched`, so Job
-CEO keeps them without the QA Bouncer. At most 100 are sent a day, taking boards
-and fields in turn.
+Postings are matched to the fields and states of the candidates being placed
+now (status `active`, stage `applying`), read at run time from
+`GET /api/job-ceo/active-fields`, which returns totals only. Matching is the job
+pool's (senior roles, internships, faculty posts and roles asking for more than 5
+years are left out). A posting that requires U.S. citizenship, a clearance or
+current residency is kept only if a candidate in that field and state can take
+it. Kept postings are marked `prematched`, so Job CEO keeps them without the QA
+Bouncer. There is no daily cap. If the totals cannot be read, nothing is sent.
 
 - Actalent's fiber/CAD/GIS title filter instead: set the repository variable
   `PUBLIC_SECTOR_MATCH` to `titles`.
-- Daily cap: repository variable `PUBLIC_SECTOR_LIMIT`.
+- To cap a run: repository variable `PUBLIC_SECTOR_LIMIT`.
 
 ## Sources
 
