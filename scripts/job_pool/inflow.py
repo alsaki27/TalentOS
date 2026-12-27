@@ -48,6 +48,11 @@ _NOT_FOR_US = re.compile(r"\b(intern|internship|co-?op|student|faculty|adjunct|i
 _SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|limited|plc|group|holdings|the)\b")
 
 
+# Too big to apply to whatever size the dataset gives them (the team's calls).
+_TOO_BIG_NAMES = {"spacex", "space exploration technologies", "nidec", "schneider electric", "lg",
+                  "lg electronics", "evolution"}
+
+
 def company_key(name) -> str:
     if not isinstance(name, str):
         return ""
@@ -65,7 +70,7 @@ def pick_boards(companies: list[dict], applied: dict[str, int]) -> list[dict]:
     for company in companies:
         key = company_key(company.get("name"))
         if (key in applied and company.get("ats") in boards.ATS and company.get("slug")
-                and not too_large(company.get("size"))):
+                and key not in _TOO_BIG_NAMES and not too_large(company.get("size"))):
             chosen.setdefault((company["ats"], company["slug"]), {**company, "applications": applied[key]})
     return sorted(chosen.values(), key=lambda b: -b["applications"])
 
@@ -115,7 +120,7 @@ def select(matches: list[dict], postings: dict[str, dict], seen: set[str], appli
             key = company_key(posting.get("company"))
             repeat = (key, posting["title"].lower(), posting.get("region"))
             url = posting.get("apply_url") or ""
-            if (not key or not url or _NOT_FOR_US.search(posting["title"]) or "smartrecruiters" in url.lower() or posting["company_id"] in blocked
+            if (not key or not url or key in _TOO_BIG_NAMES or _NOT_FOR_US.search(posting["title"]) or "smartrecruiters" in url.lower() or posting["company_id"] in blocked
                     or posting["posting_id"].lower() in seen or repeat in repeats
                     or per_company[key] >= PER_COMPANY or not fresh(posting, now)):
                 continue
