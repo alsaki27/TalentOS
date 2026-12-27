@@ -409,6 +409,13 @@ export async function continueScheduledCandidateLogging() {
             scheduledExecution:{deadlineAt:Math.min(deadline-CHUNK_FLUSH_MARGIN_MS,Date.now()+AI_CHECK_BUDGET_MS)},
           });
           await beat(); // Verify the lease again before any result can change a decision.
+          // The model answered but its evidence did not hold up. Asking again at
+          // temperature 0 gets the same answer, so this pair is decided.
+          if (stage2.status==="failed" && !stage2.retryAfterMs && /invalid scheduled match evidence/i.test(stage2.failureReason)) {
+            console.warn(`[matching evidence rejected] ${stage2.failureReason.slice(0, 200)}`);
+            await saveDecision(run,{...decision,status:"below_threshold",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
+            run.skipped_count++;await beat();continue;
+          }
           if (stage2.status==="failed") {
             run.failed_count++; aiFailed=true;
             await saveDecision(run,{...decision,status:"ai_failed",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
