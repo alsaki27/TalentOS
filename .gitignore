@@ -73,3 +73,7 @@ graphify-out/cache/
 graphify-out/20*/
 graphify-out/.graphify_*
 !graphify-out/.graphify_labels.json
+
+# throwaway debug output and one-off scripts (may hold keys or candidate data)
+/scratch/
+/.dbg/
