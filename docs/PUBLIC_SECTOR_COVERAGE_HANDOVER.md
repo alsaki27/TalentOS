@@ -11,7 +11,7 @@ Build and maintain comprehensive coverage of public hiring organizations across 
 - Current base ref `origin/neon-cloudflare-migration`
 - Public-sector report `docs/PUBLIC_SECTOR_JOB_SOURCE_PROGRAM.md`
 - This handover `docs/PUBLIC_SECTOR_COVERAGE_HANDOVER.md`
-- PR URL to be added after creation
+- Pull request: https://github.com/alsaki27/TalentOS/pull/270
 
 The data snapshot and source reviews in this branch are dated November 5, 2026. Refresh time-sensitive sources before making present-day claims.
 
@@ -81,4 +81,4 @@ Tests were not run during the handover turn. Do not describe the full nationwide
 
 ## Pull request and continuation chat
 
-The pull request URL belongs here after it has been created. Continue from the pushed branch and this document. The user identified existing TalentOS public-sector continuation chats and authorized another AI to continue the work. Resume the existing nationwide continuation chat when handing off. Share the pull request, this file, the main program report, current branch, and the remaining Texas verification list. Avoid starting a parallel integration run in a second continuation chat.
+Continue from the pushed branch and this document. The pull request is https://github.com/alsaki27/TalentOS/pull/270. The user identified existing TalentOS public-sector continuation chats and authorized another AI to continue the work. Resume the existing nationwide continuation chat when handing off. Share the pull request, this file, the main program report, current branch, and the remaining Texas verification list. Avoid starting a parallel integration run in a second continuation chat.
