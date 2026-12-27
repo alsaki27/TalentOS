@@ -101,6 +101,23 @@ function parseYearsExperience(raw: string): number | null {
 }
 
 /**
+ * A posting the job_pool inflow already matched to a field the team places
+ * people in. The QA Bouncer only knows the OSP/fiber/GIS/CAD fields, so it
+ * would drop these (and their dedup signature would keep them out for good).
+ * Returns the match reason, or null for every other row.
+ */
+export function prematchedReason(row: { raw?: unknown }): string | null {
+  let raw = row.raw;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { return null; }
+  }
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (record.source !== "job_pool" || record.prematched !== true) return null;
+  return `Pre-matched: ${String(record.match_reason ?? "field match")}`;
+}
+
+/**
  * Concurrency-limited parallel executor.
  * Runs tasks in rolling windows of `concurrency` so we never issue more than
  * `concurrency` simultaneous calls while still finishing a batch faster than
@@ -244,6 +261,12 @@ export async function processQaBatch(runId: string): Promise<{ processed: number
 
   // Process items in parallel chunks. STAGE_CONCURRENCY caps concurrent AI calls.
   const results = await runConcurrent(batch, STAGE_CONCURRENCY, async (row) => {
+    const prematched = prematchedReason(row);
+    if (prematched) {
+      await updateStaged(row.id, { stage: "qa_passed", qa_score: 80, qa_reason: prematched, claimed_at: null as any, claim_expires_at: null as any });
+      return { processed: 1, kept: 1 };
+    }
+
     const ctx: JobCeoAgentContext = {
       runId,
       previousOutputs: { stagedJob: row },
