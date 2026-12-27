@@ -208,9 +208,11 @@ export function loggingRunResult(run: LoggingRun) {
 /** Durable acceptance only: never hold a UI/GitHub HTTP request open for the batch. */
 export async function enqueueScheduledCandidateLogging(options: {
   triggerType: RunTrigger; actorUserId?: string | null; runKey?: string;
+  limits?: Partial<Pick<LoggingConfig, "ai_calls_per_run" | "max_applications_per_run">>;
 }) {
-  const config = await queryOne<LoggingConfig>("SELECT * FROM scheduled_candidate_logging_config WHERE id = true");
-  if (!config) throw new Error("Scheduled candidate-logging migration is not installed.");
+  const saved = await queryOne<LoggingConfig>("SELECT * FROM scheduled_candidate_logging_config WHERE id = true");
+  if (!saved) throw new Error("Scheduled candidate-logging migration is not installed.");
+  const config = { ...saved, ...options.limits };
   if (!config.is_enabled) return { skipped:true,reason:"Feature is disabled." };
   if (!config.assigned_by_user_id || !config.application_owner_user_id) throw new Error("Select the assigned-by member and application owner before running.");
   await claimLoggingRun(false); // Reconcile orphaned runs, without starting AI work.
@@ -234,6 +236,35 @@ export async function enqueueScheduledCandidateLogging(options: {
 // A chunk lasts under a minute, so it never needs every remaining description.
 const JOBS_PER_CHUNK = 50;
 
+// Jobs are matched as they arrive: any tick with fresh jobs waiting starts a
+// batch. The configured AI-check and review-item limits therefore cover a
+// rolling day rather than one batch, so spend does not grow with the number of
+// batches. A job that has failed this often is left for a person.
+const MAX_EVENT_ATTEMPTS = 5;
+const ARRIVAL_BUCKET_MS = 5 * 60_000;
+
+export async function enqueueArrivalMatching(now = new Date()) {
+  const state = await queryOne<{ is_enabled: boolean; waiting: boolean; ai_left: number; review_left: number }>(
+    `SELECT c.is_enabled,
+        EXISTS (SELECT 1 FROM scheduled_job_ingestion_events e JOIN jobs j ON j.id=e.job_id
+          WHERE e.processing_status IN ('pending','failed') AND e.attempts < $1
+            AND j.posted_at::date >= (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days) AS waiting,
+        (c.ai_calls_per_run - COALESCE(used.ai_calls, 0))::int AS ai_left,
+        (c.max_applications_per_run - COALESCE(used.applications, 0))::int AS review_left
+       FROM scheduled_candidate_logging_config c,
+        (SELECT SUM(ai_calls) AS ai_calls, SUM(applications_created) AS applications
+           FROM scheduled_candidate_logging_runs WHERE started_at > NOW() - INTERVAL '24 hours') used
+      WHERE c.id = true`,
+    [MAX_EVENT_ATTEMPTS],
+  );
+  if (!state?.is_enabled) return { skipped:true as const,reason:"Feature is disabled." };
+  if (!state.waiting) return { skipped:true as const,reason:"No fresh job is waiting to be matched." };
+  if (state.ai_left <= 0 || state.review_left <= 0) return { skipped:true as const,reason:"The daily AI-check or review-item limit is used up." };
+  const bucket = new Date(Math.floor(now.getTime() / ARRIVAL_BUCKET_MS) * ARRIVAL_BUCKET_MS).toISOString().slice(0,16);
+  return enqueueScheduledCandidateLogging({ triggerType:"scheduled", runKey:`scheduled-candidate-logging:arrival:${bucket}`,
+    limits:{ ai_calls_per_run:state.ai_left, max_applications_per_run:state.review_left } });
+}
+
 // Why a finished run queued what it did, for the Worker log: counts by outcome
 // and reason, and the roles queued. No candidate is named.
 async function logRunOutcome(run: LoggingRun, config: LoggingConfig, candidateCount: number) {
@@ -242,10 +273,10 @@ async function logRunOutcome(run: LoggingRun, config: LoggingConfig, candidateCo
       `SELECT status, left(regexp_replace(reason, '\\d+', 'N', 'g'), 90) AS reason, COUNT(*)::int AS pairs
          FROM scheduled_candidate_logging_decisions WHERE run_id=$1 GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`, [run.id]);
     const queued = await query(
-      `SELECT j.title, j.company, e.source, d.deterministic_score AS keyword_score, d.score
+      `SELECT j.title, j.company, e.source, d.deterministic_score AS keyword_score, d.match_score
          FROM scheduled_candidate_logging_decisions d
          JOIN scheduled_job_ingestion_events e ON e.id=d.ingestion_event_id JOIN jobs j ON j.id=e.job_id
-        WHERE d.run_id=$1 AND d.status='pending_review' ORDER BY d.score DESC LIMIT 8`, [run.id]);
+        WHERE d.run_id=$1 AND d.status='pending_review' ORDER BY d.match_score DESC LIMIT 8`, [run.id]);
     console.log(`[matching outcome] ${JSON.stringify({ runId: run.id, candidates: candidateCount,
       settings: { keywordFloor: config.match_threshold, freshnessDays: config.job_freshness_days,
         aiChecks: config.ai_calls_per_run, reviewItems: config.max_applications_per_run },
