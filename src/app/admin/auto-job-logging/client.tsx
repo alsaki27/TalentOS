@@ -417,7 +417,7 @@ export default function AutoJobLoggingPage() {
       {notice && <div className={styles.successBanner} role="status"><Check size={17} />{notice}</div>}
 
       <section className={styles.summaryGrid} aria-label="Workflow summary">
-        <article className={styles.summaryCard}><span className={styles.summaryIcon}><Clock3 size={18} /></span><div><small>Target schedule</small><strong>Daily · 5:00 AM BDT</strong><p>Cloudflare Cron · automatic catch-up</p></div></article>
+        <article className={styles.summaryCard}><span className={styles.summaryIcon}><Clock3 size={18} /></span><div><small>Schedule</small><strong>As jobs arrive</strong><p>Checked every minute · limits cover 24 hours</p></div></article>
         <article className={styles.summaryCard}><span className={styles.summaryIcon}><BriefcaseBusiness size={18} /></span><div><small>Scheduled jobs waiting</small><strong>{pendingJobs}</strong><p>{pageData.scheduledSources.length} source group{pageData.scheduledSources.length === 1 ? "" : "s"}</p></div></article>
         <article className={styles.summaryCard}><span className={styles.summaryIcon}><Users size={18} /></span><div><small>Active applying candidates</small><strong>{configuredCount} / {applyingCandidateCount}</strong><p>Explicitly enabled candidates with approved resumes</p></div></article>
         <article className={`${styles.summaryCard} ${config.is_enabled ? styles.enabledCard : styles.pausedCard}`}><span className={styles.summaryIcon}><Activity size={18} /></span><div><small>Automatic logging</small><strong>{config.is_enabled ? "Enabled" : "Paused"}</strong><p>ATS floor {config.match_threshold}% · Strong evidence only · AI ≥85</p></div></article>

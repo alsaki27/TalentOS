@@ -2,15 +2,15 @@ name: Job Pool Ingest (field-matched postings)
 
 # Daily inflow for every field the team places people in: employers' own job
 # boards where they have had applications, plus the latest OpenJobData changes.
-# See scripts/job_pool/README.md. Runs after the OpenJobData (20:00 UTC) and
-# agency (21:00 UTC) runs.
+# See scripts/job_pool/README.md. Three times a day; the 22:30 run follows the
+# OpenJobData (20:00 UTC) and agency (21:00 UTC) runs.
 #
 # Off switch: set the repository variable JOB_POOL_INFLOW to "off".
-# Size: JOB_POOL_LIMIT (default 1000) postings a day.
+# Size: JOB_POOL_LIMIT (default 1000) postings a run.
 
 on:
   schedule:
-    - cron: "30 22 * * *"
+    - cron: "30 6,14,22 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

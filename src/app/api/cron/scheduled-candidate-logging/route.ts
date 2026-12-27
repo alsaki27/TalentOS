@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { enqueueScheduledCandidateLogging, continueScheduledCandidateLogging } from "@/server/services/scheduledCandidateLoggingService";
+import { enqueueArrivalMatching, enqueueScheduledCandidateLogging, continueScheduledCandidateLogging } from "@/server/services/scheduledCandidateLoggingService";
 import { scheduledLoggingDay } from "@/lib/scheduledLoggingSchedule";
 
 export const dynamic = "force-dynamic";
@@ -15,14 +15,12 @@ export async function POST(request: NextRequest) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const requestedTrigger = request.headers.get("x-scheduled-logging-trigger");
   try {
-    // Minute ticks resume existing work before considering today's daily batch.
-    // This is the catch-up path if the exact 05:00 trigger is delayed or missed.
+    // Minute ticks resume existing work, then start a batch for any fresh jobs
+    // that have arrived. That also catches up after a missed or failed tick.
     if (requestedTrigger === "tick" || requestedTrigger === "daily") {
       const continued = await continueScheduledCandidateLogging();
       if (!("skipped" in continued)) return NextResponse.json({ok:true,result:continued});
-      const schedule = scheduledLoggingDay();
-      if (!schedule.due) return NextResponse.json({ok:true,result:continued});
-      const accepted = await enqueueScheduledCandidateLogging({triggerType:"scheduled",runKey:`scheduled-candidate-logging:daily:${schedule.day}`});
+      const accepted = await enqueueArrivalMatching();
       if ("skipped" in accepted || accepted.status !== "running") return NextResponse.json({ok:true,result:accepted});
       return NextResponse.json({ok:true,result:await continueScheduledCandidateLogging()});
     }

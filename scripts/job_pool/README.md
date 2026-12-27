@@ -5,14 +5,14 @@ beside the older title-list ingests.
 
 ## Daily inflow
 
-`inflow.py` (workflow `job-pool-ingest.yml`, 22:30 UTC) reads the boards of
+`inflow.py` (workflow `job-pool-ingest.yml`, 06:30, 14:30 and 22:30 UTC) reads the boards of
 employers that have had applications (Greenhouse, Lever, Ashby, Workday), adds
 the latest OpenJobData changes for everyone else, and posts field matches to
 Job CEO with `raw.source = "job_pool"`. Job CEO keeps them without the QA
 Bouncer, which only knows the OSP/fiber/GIS/CAD fields.
 
 It matches only the fields of candidates being placed now (from
-`/api/job-ceo/active-fields`), sends at most 1,000 a day, at most 5 per employer, shared between fields. It
+`/api/job-ceo/active-fields`), sends at most 1,000 a run, at most 5 per employer, shared between fields. It
 never sends very large employers, SmartRecruiters postings or internships.
 
 - Off: set the repository variable `JOB_POOL_INFLOW` to `off`.
