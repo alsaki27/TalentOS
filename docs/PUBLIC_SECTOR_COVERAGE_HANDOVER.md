@@ -13,7 +13,7 @@ Build and maintain comprehensive coverage of public hiring organizations across 
 - This handover `docs/PUBLIC_SECTOR_COVERAGE_HANDOVER.md`
 - Pull request: https://github.com/alsaki27/TalentOS/pull/270
 
-The data snapshot and source reviews in this branch are dated November 5, 2026. Refresh time-sensitive sources before making present-day claims.
+Most data and source reviews in this branch are dated November 5, 2026. The eight Texas homepage checks recorded in `data/public-sector/source-snapshots/texas_remaining_county_homepage_review_2026-12-27.json` were made on December 27, 2026. Refresh time-sensitive sources before making present-day claims.
 
 ## Coverage snapshot
 
@@ -22,16 +22,16 @@ The active Census queue has 96,969 records. Its generated geography table has 51
 | Measure | Current count |
 | --- | ---: |
 | Homepage candidates | 41,590 |
-| First-party homepage verifications | 307, including 305 county records and 2 Michigan townships |
+| First-party homepage verifications | 315, including 313 county records and 2 Michigan townships |
 | County career URLs | 223 |
 | Records with parseable robots rules | 115 |
 | Texas general-purpose counties | 254 |
 | Texas homepage candidates | 254 |
-| Texas first-party verified sites | 244 |
+| Texas first-party verified sites | 252 |
 | Texas county career URLs | 181 |
-| Texas unverified site candidates | 10 |
+| Texas unverified site candidates | 2 |
 
-Texas candidates still awaiting first-party site verification are Aransas, Bell, Dimmit, Kleberg, Randall, Willacy, Williamson, Wilson, Winkler, and Young. Dimmit is held for a site-identity question. The other unresolved candidates also need a direct, first-party site check before they count as verified.
+The December 27, 2026 review verified first-party homepage identity for Kleberg, Randall, Willacy, Williamson, Wilson, Winkler, Young, and Dimmit. The current Texas unverified candidates are Aransas and Bell. Aransas remains under its explicit written-permission hold. Bell remains unverified because the previously recorded county robots policy disallows the wildcard user agent, and a first-party homepage request was not made. Dimmit's root homepage identity is now supported by the live County homepage and state court-directory evidence. The previously noted mail-subdomain results were not reviewed or treated as County content. No career, application, or job page was opened in this review, and no new career URL was counted.
 
 ## Main artifacts
 
@@ -58,7 +58,7 @@ For the Texas cohorts, career and job pages were not fetched. Discovery used sea
 
 ## Continuation priorities
 
-1. Verify the ten remaining Texas homepage candidates. Resolve Dimmit's current host through authoritative first-party evidence and review the other nine candidates.
+1. Preserve the Aransas permission hold and Bell robots hold. Revisit either only if first-party written permission or an authoritative access route changes.
 2. Discover and verify durable career routes for counties that have a verified homepage but no career URL. Confirm hiring parentage and avoid counting stale single-posting clues as durable boards.
 3. Expand local-government source frames beyond the current Alabama, North Carolina, Georgia, Texas, Illinois, Missouri, Kansas, Arkansas, and Michigan township work. Prioritize comparable authoritative rosters for counties, municipalities, townships, school districts, authorities, special districts, and tribal governments.
 4. Crosswalk the 307 court leads against actual hiring employers and shared boards. Keep federal, state, county, municipal, tribal, education, and special-district relationships distinct.
