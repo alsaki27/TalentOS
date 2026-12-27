@@ -29,13 +29,15 @@ export async function* backupSnapshotJson(takenAt: string, counts: Record<string
     let after: unknown = null;
     counts[table] = 0;
     for (;;) {
-      const rows: Record<string, unknown>[] =
-        (await query<Record<string, unknown>>(
-          `SELECT * FROM ${table}${after === null ? "" : " WHERE id > $1"} ORDER BY id LIMIT ${BATCH_ROWS}`,
+      // Postgres writes each row's JSON. Parsing rows and serialising them again
+      // here ran past the Worker's CPU limit.
+      const rows: { id: unknown; json: string }[] =
+        (await query<{ id: unknown; json: string }>(
+          `SELECT t.id, row_to_json(t)::text AS json FROM ${table} t${after === null ? "" : " WHERE t.id > $1"} ORDER BY t.id LIMIT ${BATCH_ROWS}`,
           after === null ? [] : [after]
         )) ?? [];
       if (!rows.length) break;
-      yield `${counts[table] ? "," : ""}\n${rows.map((row) => JSON.stringify(row)).join(",\n")}`;
+      yield `${counts[table] ? "," : ""}\n${rows.map((row) => row.json).join(",\n")}`;
       counts[table] += rows.length;
       if (rows.length < BATCH_ROWS) break;
       after = rows[rows.length - 1].id;

@@ -98,8 +98,10 @@ TALENTOS_MATCHING_POLICY = '"suggest-3x5"'
 # Restrict the dispatcher independently of each agent's saved mode.
 TALENTOS_OUTBOX_POLICY = '"answers"'
 
+# Raised from 30s on 2026-12-27: the daily backup (/api/cron/backup) serialises
+# whole tables and was stopped at the limit. The limit is per Worker, not per route.
 [limits]
-cpu_ms = 30_000
+cpu_ms = 120_000
 
 [observability]
 enabled = true
