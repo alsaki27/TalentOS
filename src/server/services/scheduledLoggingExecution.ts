@@ -50,6 +50,11 @@ const LIVE_LEASE = `r.status = 'running'
 const NEWEST_FIRST = `attempts ASC,
   row_number() OVER (PARTITION BY attempts, source ORDER BY ingested_at DESC, id), ingested_at DESC, id`;
 
+// A run takes every waiting job that is still fresh enough to be matched, not a
+// fixed number: stale ones would be rejected anyway, and AI spend has its own
+// cap. The ceiling only bounds the run snapshot.
+export const MAX_JOBS_PER_RUN = 3000;
+
 export class ScheduledLoggingLeaseLost extends Error {
   constructor() { super("Scheduled logging chunk lease expired or was replaced; stopping this executor."); }
 }
@@ -67,15 +72,19 @@ export async function requestLoggingRun(input: {
     db.query(`INSERT INTO scheduled_candidate_logging_runs (run_key, trigger_type, config_snapshot, started_by_user_id)
       SELECT $1, $2, $3::jsonb || jsonb_build_object('execution', $4::jsonb || jsonb_build_object('eventIds', COALESCE((
         SELECT jsonb_agg(e.id) FROM (
-          SELECT id FROM scheduled_job_ingestion_events
-           WHERE processing_status IN ('pending','failed')
-              OR (processing_status = 'processing' AND updated_at < NOW() - INTERVAL '30 minutes')
+          SELECT id FROM (
+            SELECT w.id, w.source, w.attempts, w.ingested_at
+              FROM scheduled_job_ingestion_events w JOIN jobs j ON j.id = w.job_id
+             WHERE (w.processing_status IN ('pending','failed')
+                OR (w.processing_status = 'processing' AND w.updated_at < NOW() - INTERVAL '30 minutes'))
+               AND j.posted_at::date >= (NOW() AT TIME ZONE 'UTC')::date - COALESCE(($3::jsonb->>'jobFreshnessDays')::int, 1)
+          ) waiting
            ORDER BY ${NEWEST_FIRST} LIMIT $5
         ) e
       ), '[]'::jsonb))), $6
       WHERE NOT EXISTS (SELECT 1 FROM scheduled_candidate_logging_runs WHERE status = 'running')
       ON CONFLICT (run_key) DO NOTHING`,
-    [input.runKey, input.triggerType, JSON.stringify(input.snapshot), JSON.stringify(execution), input.jobsPerRun, input.actorUserId ?? null]),
+    [input.runKey, input.triggerType, JSON.stringify(input.snapshot), JSON.stringify(execution), MAX_JOBS_PER_RUN, input.actorUserId ?? null]),
     // A pre-chunk deployment may already own today's unique daily key. Resume
     // only a legacy run explicitly diagnosed by our watchdog, and carry its
     // counters and original limits forward instead of creating a second batch.

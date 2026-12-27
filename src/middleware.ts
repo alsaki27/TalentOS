@@ -246,7 +246,8 @@ function isJobCeoAuthorized(req: NextRequest, pathname: string) {
     pathname === "/api/job-ceo/ingest" ||
     pathname === "/api/job-ceo/effective-keywords" ||
     pathname === "/api/job-ceo/seen-external-ids" ||
-    pathname === "/api/job-ceo/target-companies"
+    pathname === "/api/job-ceo/target-companies" ||
+    pathname === "/api/job-ceo/active-fields"
   ) {
     const secret = process.env.JOB_CEO_INGEST_SECRET;
     if (!secret) return false;

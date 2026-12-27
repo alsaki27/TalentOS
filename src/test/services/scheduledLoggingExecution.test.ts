@@ -22,7 +22,8 @@ describe("durable scheduled run control",()=>{
     expect(statements[0].text).toMatch(/scheduled_candidate_logging_config.*FOR UPDATE/);
     expect(statements[1].text).toMatch(/WHERE NOT EXISTS[\s\S]*status = 'running'/);
     expect(statements[1].text).toContain("ON CONFLICT (run_key) DO NOTHING");
-    expect(statements[1].values[4]).toBe(100);
+    expect(statements[1].values[4]).toBe(3000);
+    expect(statements[1].text).toContain("jobFreshnessDays");
     expect(statements[2].text).toContain("Legacy batch stopped without finalizing.");
     expect(statements[2].text).toContain("-r.jobs_seen");
     expect(statements[2].text).toContain("r.ai_calls<");
