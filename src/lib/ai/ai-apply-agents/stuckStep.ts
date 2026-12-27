@@ -55,10 +55,17 @@ export interface StopSite {
   line: number;
   worker: string;
   asked: string[];
+  /** The worker file that `line` is in, and the job site. Workers before them send neither. */
+  file?: string;
+  site?: string;
 }
 
 function parseStopSite(value: unknown): StopSite | null {
-  if (!isRecord(value) || !exact(value, ["reason", "phase", "control", "position", "count", "line", "worker", "asked"]) ||
+  if (!isRecord(value)) return null;
+  const { file, site, ...base } = value;
+  if ((file !== undefined && (typeof file !== "string" || !/^[a-z][a-z-]{0,39}$/.test(file))) ||
+      (site !== undefined && (typeof site !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(site))) ||
+      !exact(base, ["reason", "phase", "control", "position", "count", "line", "worker", "asked"]) ||
       typeof value.reason !== "string" || !/^[a-z][a-z_]{0,63}$/.test(value.reason) || !oneOf(PHASES, value.phase) ||
       typeof value.control !== "string" || !/^[a-z][a-z_-]{0,31}$/.test(value.control) ||
       !place(value.position) || !place(value.count) ||

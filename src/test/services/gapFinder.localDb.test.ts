@@ -82,6 +82,27 @@ describe.skipIf(!enabled)("gap finder grouping", () => {
     expect(run.mock.calls.map(([call]) => call.input.control)).toEqual(["checkbox"]);
   });
 
+  it("keeps job sites and worker files apart where TalentOS has them", async () => {
+    for (const [n, site, file] of [[31, "pinpoint", "page-form"], [32, "pinpoint", "page-form"], [33, "pinpoint", "page-form"],
+      [34, "breezy", "page-form"], [35, "breezy", "page-form"], [36, "breezy", "page-form"]] as const) {
+      const id = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      await pool.current.query("INSERT INTO jobs VALUES ($1,$2,NULL)", [n, `https://${site}.example.com/a/jobs/${n}`]);
+      await pool.current.query("INSERT INTO applications VALUES ($1,$2)", [id, n]);
+      await pool.current.query(`INSERT INTO ai_apply_agent_runs (automation_id,application_id,candidate_id,prompt_version,provider,summary)
+        VALUES ('ai_apply_freefall',$1,$1,'freefall-observe-v1','deterministic',$2)`, [id, { portal: "public", site, file,
+        reason: "filled_value_not_verified", phase: "filling", control: "text", line: 120, worker: "0.0.1+b" }]);
+    }
+    run.mockClear();
+    record.mockClear();
+    run.mockResolvedValue({ mode: "suggest", outcome: "ok", runId: "run", output: { class: "control_handler", confidence: 0.9 } });
+    await runGapFinder();
+    const mine = record.mock.calls.map(([call]) => call.payload).filter(payload => payload.groupKey.includes("page-form"));
+    expect(mine.map(payload => payload.groupKey).sort()).toEqual([
+      "breezy|filled_value_not_verified|filling|text|page-form:120",
+      "pinpoint|filled_value_not_verified|filling|text|page-form:120"]);
+    expect(mine[0].brief).toContain("page-form.cjs line 120");
+  });
+
   it("writes the brief from counts and codes", () => {
     expect(gapBrief({ portal: "lever", reason: "resume_not_verified", phase: "attaching", control: "file", sourceLine: 9,
       tickets7d: 3, candidates7d: 2, boards7d: 1, busyShare: 0, seenOnCurrentWorker: true,

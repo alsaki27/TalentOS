@@ -1050,7 +1050,7 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
     // Only a worker of the second contract knows Workday, which has no restart.
     ...(stuckSteps && (preparationPortal!=="workday" || request.headers.get("x-talentos-stuck-steps")==="2") && { stuckSteps: request.headers.get("x-talentos-stuck-steps")==="2" ? {...stuckSteps, remedies:[...(preparationPortal==="workday"?WORKDAY_REMEDIES:STUCK_REMEDIES)]} : stuckSteps }),
     // Only a worker that says it can send stop records is asked to.
-    ...(request.headers.get("x-talentos-stop-sites")==="1" && atsOnly && job.queue_lane==="ai_apply" && preparationPortal && { stopSites: true }),
+    ...(request.headers.get("x-talentos-stop-sites")==="1" && atsOnly && job.queue_lane==="ai_apply" && preparationPortal && { stopSites: true, stopSiteDetail: true }),
     ...(visualRecovery && {visualRecovery}),
     ...(freefallShadowGrant && {freefallShadowGrant}),
     ...(freefallRecoveryGrant && {freefallRecoveryGrant}),
