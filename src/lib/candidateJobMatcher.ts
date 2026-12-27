@@ -50,6 +50,21 @@ export interface CompiledSearchRule {
 const normalize = (value: string | null | undefined) =>
   (value ?? "").toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").replace(/\s+/g, " ").trim();
 
+// "U.S. citizen or permanent resident" is open to our residents too.
+const OR_RESIDENT = "(?!(?:s|ship)?(?: is required)?(?: (?:or|and))+ (?:a |an )?(?:u\\.?s\\.? )?(?:lawful )?(?:permanent residen|green card))";
+const CITIZENS_ONLY = new RegExp(`(?:u\\.?s\\.?|united states) citizen(?:ship)?${OR_RESIDENT}(?: is)? (?:required|only)|must be (?:a )?(?:u\\.?s\\.?|united states) citizen${OR_RESIDENT}`);
+
+function demandsClearance(normalizedJob: string) {
+  const text = normalizedJob.replace(/\bno (?:security )?clearance (?:is )?(?:required|needed)\b|\b(?:security )?clearance (?:is )?not (?:required|needed)\b/g, "");
+  return /(?:active |current )?(?:security |secret |top secret |ts\/sci )clearance|required security clearance/.test(text);
+}
+
+/** Jobs the team skips outright: a clearance, or citizenship with no resident option. */
+export function needsClearanceOrCitizenship(jobText: string): boolean {
+  const text = normalize(jobText);
+  return demandsClearance(text) || CITIZENS_ONLY.test(text);
+}
+
 function uniqueTerms(terms: string[]): string[] {
   const seen = new Set<string>();
   return terms.map((term) => term.trim()).filter((term) => {
@@ -142,11 +157,10 @@ export function evaluateCandidateJob(
   if (!activeTerms.length) hardGates.push("Approved profile has no active search terms");
 
   const authorization = normalize(`${candidate.workAuthorization ?? ""} ${candidate.visaStatus ?? ""}`);
-  const clearanceRequirements = wholeJob.replace(/\bno (?:security )?clearance (?:is )?(?:required|needed)\b|\b(?:security )?clearance (?:is )?not (?:required|needed)\b/g, "");
-  const requiresClearance = /(?:active |current )?(?:security |secret |top secret |ts\/sci )clearance|required security clearance/.test(clearanceRequirements);
+  const requiresClearance = demandsClearance(wholeJob);
   const hasClearance = /(?:active |current )?(?:security |secret |top secret |ts\/sci )clearance/.test(resume);
   if (requiresClearance && !hasClearance) hardGates.push("Required security clearance is not proven by the resume");
-  const requiresCitizen = /(?:u\.?s\.?|united states) citizen(?:ship)? (?:is )?(?:required|only)|must be (?:a )?(?:u\.?s\.?|united states) citizen/.test(wholeJob);
+  const requiresCitizen = CITIZENS_ONLY.test(wholeJob);
   const provesCitizen = /(?:u\.?s\.?|united states) citizen/.test(authorization);
   if (requiresCitizen && !provesCitizen) hardGates.push("Required U.S. citizenship is not proven in the candidate profile");
   const requiresSponsorshipFree = /(?:no|without) (?:visa )?sponsorship|must be authorized to work.{0,40}without sponsorship/.test(wholeJob);
@@ -164,13 +178,16 @@ export function evaluateCandidateJob(
     hardGates.push("Posting is for current students and the resume shows no degree in progress");
   }
   const requiredCredentials = [
-    { label: "Professional Engineer (PE) license", job: /(?:professional engineer|p\.?e\.?).{0,35}(?:license|licensure|must|required)|(?:must|required).{0,35}(?:professional engineer|p\.?e\.? license)/, resume: /professional engineer|p\.?e\.? license/ },
+    { label: "Professional Engineer (PE) license", job: /\b(?:professional engineer|p\.e\.|pe\b).{0,35}(?:license|licensure|must|required)|(?:must|required).{0,35}\b(?:professional engineer|(?:p\.e\.|pe) license)/, resume: /professional engineer|\bp\.?e\.? license/ },
     { label: "PMP certification", job: /(?:pmp|project management professional).{0,30}(?:must|required)|(?:must|required).{0,30}(?:pmp|project management professional)/, resume: /pmp|project management professional/ },
     { label: "CCNA certification", job: /ccna.{0,30}(?:must|required)|(?:must|required).{0,30}ccna/, resume: /ccna/ },
-    { label: "registered nurse license", job: /(?:registered nurse|rn).{0,30}(?:license|must|required)/, resume: /registered nurse|rn license/ },
+    { label: "registered nurse license", job: /\b(?:registered nurse|rn\b).{0,30}(?:license|must|required)/, resume: /registered nurse|\brn license/ },
   ];
+  // A credential that is only preferred does not block anyone.
+  const demanded = wholeJob.split(/[\n;!?•]+|(?<!\bp)(?<!\bp\.e)\.\s+/)
+    .filter((sentence) => !/\b(?:preferred|a plus|nice to have|desired|desirable|not required)\b/.test(sentence));
   for (const credential of requiredCredentials) {
-    if (credential.job.test(wholeJob) && !credential.resume.test(resume)) {
+    if (demanded.some((sentence) => credential.job.test(sentence)) && !credential.resume.test(resume)) {
       hardGates.push(`Required ${credential.label} is not proven by the resume`);
     }
   }

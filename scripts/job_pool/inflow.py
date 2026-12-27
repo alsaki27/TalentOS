@@ -248,6 +248,9 @@ def main() -> int:
             status = getattr(getattr(exc, "response", None), "status_code", "")
             print(f"::warning::Could not load active candidates' fields ({type(exc).__name__} {status}); "
                   "matching every field")
+    # The team skips clearance and citizens-only jobs.
+    for profile in profiles:
+        profile.citizen = False
     print(f"Fields matched: {len(profiles)}")
     direct_boards = pick_boards(companies, applied)
     direct, read, failed = read_boards(direct_boards, profiles, seen)

@@ -75,9 +75,9 @@ export async function requestLoggingRun(input: {
           SELECT id FROM (
             SELECT w.id, w.source, w.attempts, w.ingested_at
               FROM scheduled_job_ingestion_events w JOIN jobs j ON j.id = w.job_id
-             WHERE (w.processing_status IN ('pending','failed')
+             WHERE (w.processing_status = 'pending' OR (w.processing_status = 'failed' AND w.attempts < 5)
                 OR (w.processing_status = 'processing' AND w.updated_at < NOW() - INTERVAL '30 minutes'))
-               AND j.posted_at::date >= (NOW() AT TIME ZONE 'UTC')::date - COALESCE(($3::jsonb->>'jobFreshnessDays')::int, 1)
+               AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - COALESCE(($3::jsonb->>'jobFreshnessDays')::int, 1)
           ) waiting
            ORDER BY ${NEWEST_FIRST} LIMIT $5
         ) e
