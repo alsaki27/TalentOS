@@ -20,6 +20,8 @@ Bouncer. There is no daily cap. If the totals cannot be read, nothing is sent.
 - To cap a run: repository variable `PUBLIC_SECTOR_LIMIT`.
 - Matches are sent every 25 while the run reads. It stops reading after 230
   minutes (`--max-minutes`), because the workflow is cut off at 300.
+- Listing one board stops after 40 minutes. Virginia is slow enough to hit this,
+  so only the first part of its list is read.
 
 ## Sources
 

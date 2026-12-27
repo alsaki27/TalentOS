@@ -64,6 +64,7 @@ FIELDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "job_pool
 # Most postings read per posting wanted, so a run of poor matches cannot go on all day.
 READS_PER_SEND = 4
 SEND_EVERY = 25  # matches held back before they are sent
+LIST_MINUTES = 40  # longest one board may take to list
 
 Source = Dict[str, Any]
 Stub = Dict[str, Any]
@@ -545,12 +546,28 @@ def until_it_fails(stubs: Iterator[Stub]) -> Iterator[Any]:
         yield exc
 
 
+class ListTimeUp(FetchError):
+    """A board too slow to list in full: what was listed is used, and the run does not fail."""
+
+
+def within(stubs: Iterator[Stub], minutes: float) -> Iterator[Stub]:
+    """The stubs, until listing them has taken this long. Nothing is sent until
+    every board is listed, so one slow board must not take the whole run."""
+    end = time.monotonic() + minutes * 60
+    count = 0
+    for stub in stubs:
+        yield stub
+        count += 1
+        if time.monotonic() >= end:
+            raise ListTimeUp(f"listing stopped after {minutes} minutes, at {count} postings")
+
+
 def candidates(source: Source, args, profiles: List[Profile], keywords, seen: set, active: Dict[str, Any]) -> tuple:
     """(postings listed, new ones worth reading in order, error if the list broke off)."""
     listed = 0
     by_field: Dict[str, list] = collections.defaultdict(list)
     cut_short = None
-    for stub in until_it_fails(KINDS[source["kind"]][0](source)):
+    for stub in until_it_fails(within(KINDS[source["kind"]][0](source), LIST_MINUTES)):
         if isinstance(stub, Exception):
             cut_short = stub
             break
@@ -597,7 +614,9 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
             failed.append(sid)
             continue
         print(f"[publicsector-{sid}] listed={listed[sid]}, worth reading={len(found)}", flush=True)
-        if cut_short:
+        if isinstance(cut_short, ListTimeUp):
+            print(f"::warning::[publicsector-{sid}] {cut_short}")
+        elif cut_short:
             print(f"::error::[publicsector-{sid}] {type(cut_short).__name__}: {cut_short}")
             failed.append(sid)
         elif listed[sid] == 0 and source["kind"] != "usajobs":
