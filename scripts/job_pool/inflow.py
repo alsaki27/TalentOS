@@ -40,6 +40,9 @@ PER_COMPANY = 5
 MAX_AGE_DAYS = boards.MAX_AGE_DAYS
 # Boards not reached in this time come from the feed instead.
 BOARD_MINUTES = 30
+# Workday rate limits hard, so only the most applied-to boards fit; ten minutes
+# gets those, and the feed carries the other Workday employers.
+WORKDAY_MINUTES = 10
 # Not roles anyone in the cohort is applying to; "(m/f/d)" marks a job in Germany.
 _NOT_FOR_US = re.compile(r"\b(intern|internship|co-?op|student|faculty|adjunct|instructor|professor)\b|\(\s*[mwfdx](\s*/\s*[mwfdx]){2}\s*\)", re.IGNORECASE)
 _SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|limited|plc|group|holdings|the)\b")
@@ -147,10 +150,11 @@ def read_boards(chosen: list[dict], profiles: list[Profile], seen: set[str] = fr
     def wanted(title: str) -> bool:
         return any(p.title_hit(title) for p in profiles)
 
-    deadline = time.monotonic() + minutes * 60
+    started = time.monotonic()
 
     def one(board: dict):
-        if time.monotonic() > deadline:  # most applied-to employers went first
+        limit = min(minutes, WORKDAY_MINUTES) if board["ats"] == "workday" else minutes
+        if time.monotonic() > started + limit * 60:  # most applied-to employers went first
             return board, None, "not reached in time"
         try:
             extra = {"seen": frozenset(seen)} if board["ats"] == "workday" else {}
