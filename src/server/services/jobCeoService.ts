@@ -467,7 +467,9 @@ export async function processMatchmakerBatch(runId: string): Promise<{ processed
         return { processed: 1, matched: 0, logged: 0, skipped: 1 };
       }
 
-      const matchResult = candidateMatchingEnabled
+      // The Matchmaker prompt only knows the OSP/fiber/GIS/CAD fields, so a
+      // pre-matched posting from the job pool does not pay for that AI call.
+      const matchResult = candidateMatchingEnabled && !prematchedReason(row)
         ? (await callAgent("job_ceo_matchmaker", ctx, async (provider) => {
             var opts: AgentOptions = {
               temperature: JOB_CEO_CONFIG_DEFAULTS.job_ceo_matchmaker.temperature,

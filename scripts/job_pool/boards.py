@@ -119,7 +119,10 @@ def workday(board: dict, wanted) -> list[dict]:
             path, title = job.get("externalPath"), job.get("title", "")
             if not path or "30+" in job.get("postedOn", "") or not wanted(title):
                 continue
-            info = request_json("GET", f"{api}{path}").get("jobPostingInfo") or {}
+            try:
+                info = request_json("GET", f"{api}{path}").get("jobPostingInfo") or {}
+            except requests.RequestException:  # one posting, not the whole board
+                continue
             country = (info.get("country") or {}).get("descriptor", "")
             where = place(info.get("location", ""), country)
             if where:

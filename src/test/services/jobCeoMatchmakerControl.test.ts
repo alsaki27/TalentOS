@@ -131,6 +131,17 @@ describe("Job CEO Matchmaker control", () => {
     expect(result).toMatchObject({ processed: 1, matched: 1, logged: 1, skipped: 0 });
   });
 
+  it("creates a pre-matched job pool posting without paying for a Matchmaker call", async () => {
+    mocks.findAgentConfigByAutomationId.mockResolvedValue(activeConfig);
+    mocks.claimNextStagedBatch.mockResolvedValue([{ ...stagedJob, raw: { source: "job_pool", prematched: true } }]);
+
+    const result = await processMatchmakerBatch("run-1");
+
+    expect(mocks.callWithUsageTracking).not.toHaveBeenCalled();
+    expect(mocks.createJob).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ processed: 1, logged: 1 });
+  });
+
   it("still creates and logs the job while Matchmaker is disabled", async () => {
     mocks.findAgentConfigByAutomationId.mockResolvedValue(disabledConfig);
 
