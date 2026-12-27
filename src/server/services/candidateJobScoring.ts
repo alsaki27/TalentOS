@@ -271,6 +271,23 @@ export type Stage2Outcome =
     }
   | { status: "failed"; provider: string; model: string; failureReason: string; retryAfterMs?: number };
 
+const EVIDENCE_CHARS = 20_000;
+
+/** The best lane, then as many other approved lanes as fit the evidence budget.
+ * A candidate with several long resumes used to fail every check here. */
+function lanesThatFit(best: ScoringResume, approved: ScoringResume[], candidateId: string): ScoringResume[] {
+  let left = EVIDENCE_CHARS - plainText(best.content).length;
+  const lanes = approved.filter((lane) => lane.id === best.id);
+  for (const lane of approved) {
+    if (lane.id === best.id || lane.status !== "approved" || lane.candidate_id !== candidateId) continue;
+    const size = plainText(lane.content).length;
+    if (size > left) continue;
+    left -= size;
+    lanes.push(lane);
+  }
+  return lanes;
+}
+
 // Stage 2 returns failures explicitly. Automated matching holds/retries them;
 // manual review callers retain their existing evidence display.
 export async function scoreStage2(params: {
@@ -292,13 +309,13 @@ export async function scoreStage2(params: {
   const { customPrompt, job, candidate, resume, description, deterministicScore, runId } = params;
   const execution = params.scheduledExecution ?? params.reviewExecution;
   const precision = params.precisionMatching ?? Boolean(params.scheduledExecution);
-  const lanes = precision ? (params.approvedResumes ?? [resume]) : [resume];
+  const lanes = precision ? lanesThatFit(resume, params.approvedResumes ?? [resume], candidate.id) : [resume];
   const lanePayload = (lane: ScoringResume) => ({base_resume_id: lane.id, resume_name: lane.name,
     resume_evidence: redactResume(plainText(lane.content), candidate.name, 20_000)});
   const payload = {
     job: {
       title: job.title, company: job.company, location: job.location, seniority: job.seniority_level,
-      description: description.slice(0, precision ? 20_000 : 12_000),
+      description: description.slice(0, precision ? EVIDENCE_CHARS : 12_000),
       citizenship_required: job.requires_citizenship,
       citizenship_countries: job.citizenship_countries,
       export_control_or_clearance_required: job.export_control_restricted,
@@ -328,8 +345,8 @@ export async function scoreStage2(params: {
 
   const started = Date.now();
   try {
-    if (precision && (!lanes.length || !lanes.some(lane => lane.id === resume.id) || lanes.some(lane => lane.status !== "approved" || lane.candidate_id !== candidate.id) || description.length > 20_000 || lanes.reduce((sum,lane) => sum + plainText(lane.content).length,0) > 20_000)) {
-      throw new Error("Invalid scheduled match evidence: candidate-owned approved resumes, a JD <=20,000 characters and resume lanes totaling <=20,000 characters are required");
+    if (precision && (!lanes.length || !lanes.some(lane => lane.id === resume.id) || lanes.some(lane => lane.status !== "approved" || lane.candidate_id !== candidate.id) || description.length > EVIDENCE_CHARS)) {
+      throw new Error("Invalid scheduled match evidence: candidate-owned approved resumes and a JD <=20,000 characters are required");
     }
     const { result, providerName, model, inputTokens, outputTokens, latencyMs } = await callWithUsageTracking(
       SCHEDULED_LOGGING_AUTOMATION_ID,

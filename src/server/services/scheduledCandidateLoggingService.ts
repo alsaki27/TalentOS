@@ -242,20 +242,37 @@ const JOBS_PER_CHUNK = 50;
 // batches. A job that has failed this often is left for a person.
 const MAX_EVENT_ATTEMPTS = 5;
 const ARRIVAL_BUCKET_MS = 5 * 60_000;
+// Skarion, 2026-12-27: up to 300 strong matches a day may go to review, with
+// enough AI checks that the checks do not stop them first. These replace the
+// saved per-run limits for matching on arrival.
+export const DAILY_REVIEW_LIMIT = 300;
+export const DAILY_AI_CHECKS = 2000;
+// Decisions made before the matching rules last changed are made again while
+// the job is still fresh.
+export const MATCH_RULES_SINCE = "2026-12-27T19:50:00Z";
+const FINAL_STATUSES = ["existing_application","application_created","pending_review"];
 
 export async function enqueueArrivalMatching(now = new Date()) {
+  await query(
+    `UPDATE scheduled_job_ingestion_events e SET processing_status='failed', updated_at=NOW()
+       FROM jobs j, scheduled_candidate_logging_config c
+      WHERE j.id=e.job_id AND c.id = true AND c.is_enabled AND e.processing_status='complete'
+        AND e.updated_at < $1::timestamptz AND e.attempts < $2
+        AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days`,
+    [MATCH_RULES_SINCE, MAX_EVENT_ATTEMPTS],
+  );
   const state = await queryOne<{ is_enabled: boolean; waiting: boolean; ai_left: number; review_left: number }>(
     `SELECT c.is_enabled,
         EXISTS (SELECT 1 FROM scheduled_job_ingestion_events e JOIN jobs j ON j.id=e.job_id
           WHERE e.processing_status IN ('pending','failed') AND e.attempts < $1
-            AND j.posted_at::date >= (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days) AS waiting,
-        (c.ai_calls_per_run - COALESCE(used.ai_calls, 0))::int AS ai_left,
-        (c.max_applications_per_run - COALESCE(used.applications, 0))::int AS review_left
+            AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days) AS waiting,
+        ($2::int - COALESCE(used.ai_calls, 0))::int AS ai_left,
+        ($3::int - COALESCE(used.applications, 0))::int AS review_left
        FROM scheduled_candidate_logging_config c,
         (SELECT SUM(ai_calls) AS ai_calls, SUM(applications_created) AS applications
            FROM scheduled_candidate_logging_runs WHERE started_at > NOW() - INTERVAL '24 hours') used
       WHERE c.id = true`,
-    [MAX_EVENT_ATTEMPTS],
+    [MAX_EVENT_ATTEMPTS, DAILY_AI_CHECKS, DAILY_REVIEW_LIMIT],
   );
   if (!state?.is_enabled) return { skipped:true as const,reason:"Feature is disabled." };
   if (!state.waiting) return { skipped:true as const,reason:"No fresh job is waiting to be matched." };
@@ -277,6 +294,15 @@ async function logRunOutcome(run: LoggingRun, config: LoggingConfig, candidateCo
          FROM scheduled_candidate_logging_decisions d
          JOIN scheduled_job_ingestion_events e ON e.id=d.ingestion_event_id JOIN jobs j ON j.id=e.job_id
         WHERE d.run_id=$1 AND d.status='pending_review' ORDER BY d.match_score DESC LIMIT 8`, [run.id]);
+    const scores = await query(
+      `SELECT (match_score/10)*10 AS score_from, COUNT(*)::int AS pairs FROM scheduled_candidate_logging_decisions
+        WHERE run_id=$1 AND match_score IS NOT NULL AND provider IS NOT NULL GROUP BY 1 ORDER BY 1 DESC`, [run.id]);
+    const nearest = await query(
+      `SELECT j.title, j.company, d.match_score, left(d.reason, 300) AS reason, d.model
+         FROM scheduled_candidate_logging_decisions d JOIN jobs j ON j.id=d.job_id
+        WHERE d.run_id=$1 AND d.status='below_threshold' AND d.provider IS NOT NULL
+        ORDER BY d.match_score DESC NULLS LAST LIMIT 8`, [run.id]);
+    console.log(`[matching scores] ${JSON.stringify({ runId: run.id, scores, nearest })}`);
     console.log(`[matching outcome] ${JSON.stringify({ runId: run.id, candidates: candidateCount,
       settings: { keywordFloor: config.match_threshold, freshnessDays: config.job_freshness_days,
         aiChecks: config.ai_calls_per_run, reviewItems: config.max_applications_per_run },
@@ -327,6 +353,7 @@ export async function continueScheduledCandidateLogging() {
       }]);
       if (!(claimed as unknown[]).length) {state.completedEventIds.push(job.event_id);state.currentEventId=null;continue;}
       currentEventId=job.event_id;
+      let aiFailed=false;
       if (!state.startedEventIds.includes(job.event_id)) {state.startedEventIds.push(job.event_id);run.jobs_seen++;}
       await beat();
       if (!job.is_active) {run.skipped_count++;}
@@ -336,8 +363,9 @@ export async function continueScheduledCandidateLogging() {
         for (const candidate of candidates) {
           if (Date.now() >= deadline - 3_000) break jobsLoop;
           const resumes=(resumesByCandidate.get(candidate.id) ?? []).filter(resume => resume.status === "approved");
-          const prior=await queryOne<{status:string}>(`SELECT status FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
-          if (prior && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)) continue;
+          const prior=await queryOne<{status:string;updated_at:string}>(`SELECT status,updated_at FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
+          if (prior && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
+            && (FINAL_STATUSES.includes(prior.status) || new Date(prior.updated_at) >= new Date(MATCH_RULES_SINCE))) continue;
           const common={job,candidateId:candidate.id,priority:candidate.priority};
           if (!resumes.length) {await saveDecision(run,{...common,status:"no_approved_resume",reason:"No approved base resume is available."});run.skipped_count++;await beat();continue;}
           const [application,review]=await Promise.all([
@@ -371,7 +399,7 @@ export async function continueScheduledCandidateLogging() {
           });
           await beat(); // Verify the lease again before any result can change a decision.
           if (stage2.status==="failed") {
-            run.failed_count++;
+            run.failed_count++; aiFailed=true;
             await saveDecision(run,{...decision,status:"ai_failed",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
             if (stage2.retryAfterMs) { retryAfterMs=stage2.retryAfterMs; break jobsLoop; }
             await beat();continue;
@@ -395,7 +423,8 @@ export async function continueScheduledCandidateLogging() {
           await beat();
         }
       }
-      await setEventState(run,job.event_id,"complete");
+      // A job with a failed check stays waiting and is tried again.
+      await setEventState(run,job.event_id,aiFailed?"failed":"complete");
       state.completedEventIds.push(job.event_id);state.currentEventId=null;currentEventId=null;await beat();
     }
     if (currentEventId) await setEventState(run,currentEventId,"pending");

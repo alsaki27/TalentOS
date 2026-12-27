@@ -95,5 +95,8 @@ export async function activeFields() {
        LEFT JOIN scheduled_candidate_logging_candidate_rules r ON r.candidate_id = c.id
       WHERE c.status = 'active' AND c.pipeline_stage = 'applying'`,
   );
-  return summarizeActiveFields(rows);
+  const summary = summarizeActiveFields(rows);
+  console.log(`[active fields] ${JSON.stringify({ candidates: summary.candidates, unmatched: summary.unmatched,
+    fields: summary.fields.map((f) => [f.field, f.candidates]) })}`);
+  return summary;
 }
