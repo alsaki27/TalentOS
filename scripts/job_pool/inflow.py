@@ -138,21 +138,22 @@ def payload(posting: dict, match: dict) -> dict:
 
 
 def read_boards(chosen: list[dict], profiles: list[Profile]) -> tuple[list[dict], set[str], collections.Counter]:
-    """(postings, names of employers read, failures per board system)."""
+    """(postings, names of employers read, failures by board system and reason)."""
     def wanted(title: str) -> bool:
         return any(p.title_hit(title) for p in profiles)
 
     def one(board: dict):
         try:
-            return board, boards.FETCHERS[board["ats"]](board, wanted)
-        except Exception:  # one broken board must not stop the rest
-            return board, None
+            return board, boards.FETCHERS[board["ats"]](board, wanted), ""
+        except Exception as exc:  # one broken board must not stop the rest
+            status = getattr(getattr(exc, "response", None), "status_code", "")
+            return board, None, f"{board['ats']} {type(exc).__name__} {status}".strip()
 
     rows, read, failed = [], set(), collections.Counter()
     with ThreadPoolExecutor(8) as threads:
-        for board, found in threads.map(one, chosen):
+        for board, found, reason in threads.map(one, chosen):
             if found is None:
-                failed[board["ats"]] += 1
+                failed[reason] += 1
             else:
                 rows.extend(found)
                 read.add(company_key(board["name"]))
