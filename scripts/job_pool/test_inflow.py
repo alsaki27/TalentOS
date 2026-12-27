@@ -32,6 +32,11 @@ class SelectTest(unittest.TestCase):
         matches = [matched(n) for n in (1, 2, 3, 4, 6)] + [matched(5, reason="skills only; skills: excel")]
         self.assertEqual(chosen(rows, matches, seen={"p1"}, blocked={"2"}), ["p6"])
 
+    def test_never_sends_an_employer_ruled_too_big_whatever_size_it_claims(self):
+        self.assertEqual(chosen([posting(1, "SpaceX"), posting(2, "B")], [matched(1), matched(2)]), ["p2"])
+        companies = [{"name": "SpaceX", "ats": "greenhouse", "slug": "spacex", "size": "1001-5000"}]
+        self.assertEqual(inflow.pick_boards(companies, {"spacex": 3}), [])
+
     def test_one_of_each_title_and_a_cap_per_employer(self):
         rows = [posting(n, title=f"Accountant {n}") for n in range(1, 9)] + [posting(9, title="Accountant 1")]
         self.assertEqual(len(chosen(rows, [matched(n) for n in range(1, 10)])), inflow.PER_COMPANY)
