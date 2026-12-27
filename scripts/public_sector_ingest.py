@@ -188,6 +188,9 @@ def jsonld_detail(source: Source, stub: Stub) -> Stub:
     # JobAps leaves raw newlines inside JSON strings, which strict JSON rejects.
     posting = extract_json_ld_jobposting(re.sub(r"[\r\n\t]+", " ", html))
     if not posting:
+        time.sleep(30)  # a busy board has answered with an empty page
+        posting = extract_json_ld_jobposting(re.sub(r"[\r\n\t]+", " ", fetch(source, stub["url"]).text))
+    if not posting:
         raise FetchError(f"no JobPosting data at {stub['url']}")
     location = posting.get("jobLocation") or {}
     location = location[0] if isinstance(location, list) and location else location
