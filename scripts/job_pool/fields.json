@@ -175,7 +175,6 @@
    "embedded engineer",
    "embedded software engineer",
    "fpga engineer",
-   "scientist",
    "research associate",
    "hardware engineer",
    "firmware engineer"
@@ -193,7 +192,10 @@
    "spectroscopy",
    "microscopy"
   ],
-  "max_years": 5
+  "max_years": 5,
+  "general_titles": [
+   "scientist"
+  ]
  },
  {
   "id": "pharma",
@@ -489,8 +491,6 @@
    "landscape designer",
    "landscape architect",
    "job captain",
-   "architect",
-   "architectural",
    "architectural associate",
    "architectural staff",
    "graduate architect",
@@ -512,7 +512,9 @@
    "project designer",
    "design coordinator",
    "junior designer",
-   "design associate"
+   "design associate",
+   "architect",
+   "architectural"
   ],
   "exclude_titles": [
    "solution",

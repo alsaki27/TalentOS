@@ -36,8 +36,8 @@ SOURCE = "job_pool"
 FIELDS = Path(__file__).with_name("fields.json")
 PER_COMPANY = 5
 MAX_AGE_DAYS = 14
-# Not roles anyone in the cohort is applying to.
-_NOT_FOR_US = re.compile(r"\b(intern|internship|co-?op|student|faculty|adjunct|instructor|professor)\b", re.IGNORECASE)
+# Not roles anyone in the cohort is applying to; "(m/f/d)" marks a job in Germany.
+_NOT_FOR_US = re.compile(r"\b(intern|internship|co-?op|student|faculty|adjunct|instructor|professor)\b|\(\s*[mwfdx](\s*/\s*[mwfdx]){2}\s*\)", re.IGNORECASE)
 _SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|limited|plc|group|holdings|the)\b")
 
 
