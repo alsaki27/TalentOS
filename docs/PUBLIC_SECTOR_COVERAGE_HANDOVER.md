@@ -13,7 +13,7 @@ Build and maintain comprehensive coverage of public hiring organizations across 
 - This handover `docs/PUBLIC_SECTOR_COVERAGE_HANDOVER.md`
 - Pull request: https://github.com/alsaki27/TalentOS/pull/270
 
-Most data and source reviews in this branch are dated November 5, 2026. The eight Texas homepage checks recorded in `data/public-sector/source-snapshots/texas_remaining_county_homepage_review_2026-12-27.json` were made on December 27, 2026. Refresh time-sensitive sources before making present-day claims.
+Most data and source reviews in this branch are dated November 5, 2026. The eight Texas homepage checks recorded in `data/public-sector/source-snapshots/texas_remaining_county_homepage_review_2026-12-27.json` and the five search-indexed route leads in `data/public-sector/source-snapshots/texas_county_career_route_search_review_2026-12-27.json` were reviewed on December 27, 2026. Refresh time-sensitive sources before making present-day claims.
 
 ## Coverage snapshot
 
@@ -23,15 +23,15 @@ The active Census queue has 96,969 records. Its generated geography table has 51
 | --- | ---: |
 | Homepage candidates | 41,590 |
 | First-party homepage verifications | 315, including 313 county records and 2 Michigan townships |
-| County career URLs | 223 |
+| County career URLs | 228 |
 | Records with parseable robots rules | 115 |
 | Texas general-purpose counties | 254 |
 | Texas homepage candidates | 254 |
 | Texas first-party verified sites | 252 |
-| Texas county career URLs | 181 |
+| Texas county career URLs | 186 |
 | Texas unverified site candidates | 2 |
 
-The December 27, 2026 review verified first-party homepage identity for Kleberg, Randall, Willacy, Williamson, Wilson, Winkler, Young, and Dimmit. The current Texas unverified candidates are Aransas and Bell. Aransas remains under its explicit written-permission hold. Bell remains unverified because the previously recorded county robots policy disallows the wildcard user agent, and a first-party homepage request was not made. Dimmit's root homepage identity is now supported by the live County homepage and state court-directory evidence. The previously noted mail-subdomain results were not reviewed or treated as County content. No career, application, or job page was opened in this review, and no new career URL was counted.
+The December 27, 2026 review verified first-party homepage identity for Kleberg, Randall, Willacy, Williamson, Wilson, Winkler, Young, and Dimmit. The current Texas unverified candidates are Aransas and Bell. Aransas remains under its explicit written-permission hold. Bell remains unverified because the previously recorded county robots policy disallows the wildcard user agent, and a first-party homepage request was not made. Dimmit's root homepage identity is now supported by the live County homepage and state court-directory evidence. The previously noted mail-subdomain results were not reviewed or treated as County content. No career, application, or job page was opened in this review. Five search-indexed durable County career routes were subsequently recorded for Randall, Williamson, Wilson, Winkler, and Young without opening those pages. The Texas route count is 186 and the nationwide county route count is 228. No job payload was retained and no access permission was inferred.
 
 ## Main artifacts
 
