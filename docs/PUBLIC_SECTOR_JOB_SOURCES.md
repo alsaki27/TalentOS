@@ -18,6 +18,8 @@ Bouncer. There is no daily cap. If the totals cannot be read, nothing is sent.
 - Actalent's fiber/CAD/GIS title filter instead: set the repository variable
   `PUBLIC_SECTOR_MATCH` to `titles`.
 - To cap a run: repository variable `PUBLIC_SECTOR_LIMIT`.
+- Matches are sent every 25 while the run reads. It stops reading after 230
+  minutes (`--max-minutes`), because the workflow is cut off at 300.
 
 ## Sources
 
