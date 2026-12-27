@@ -1,7 +1,26 @@
-# Job pool trial
+# Job pool
 
-A trial of a new way to find jobs. It runs beside the current pipeline and writes
-nothing to TalentOS: it only reads the public OpenJobData feed and writes local files.
+A second way to find jobs, for every field the team places people in. It runs
+beside the older title-list ingests.
+
+## Daily inflow
+
+`inflow.py` (workflow `job-pool-ingest.yml`, 22:30 UTC) reads the boards of
+employers that have had applications (Greenhouse, Lever, Ashby, Workday), adds
+the latest OpenJobData changes for everyone else, and posts field matches to
+Job CEO with `raw.source = "job_pool"`. Job CEO keeps them without the QA
+Bouncer, which only knows the OSP/fiber/GIS/CAD fields.
+
+It sends at most 300 a day, at most 5 per employer, shared between fields. It
+never sends very large employers, SmartRecruiters postings or internships.
+
+- Off: set the repository variable `JOB_POOL_INFLOW` to `off`.
+- Size: repository variable `JOB_POOL_LIMIT`.
+- Preview: run the workflow with `dry_run` set to `true`.
+
+## Trying a matching rule
+
+These write local files only.
 
 1. `pool.py` loads US and Canada postings from the full feed, with employer, city,
    state and description, and drops closed ones. Nothing is judged or blacklisted.
@@ -14,13 +33,12 @@ nothing to TalentOS: it only reads the public OpenJobData feed and writes local 
 ```bash
 pip install -r scripts/requirements-openjobdata.txt
 python -m scripts.job_pool.pool --runs 2 --out /tmp/pool
-python -m scripts.job_pool.match --pool /tmp/pool --profiles scripts/job_pool/profiles.example.json --out /tmp/matches
+python -m scripts.job_pool.match --pool /tmp/pool --profiles scripts/job_pool/fields.json --out /tmp/matches
 python -m scripts.job_pool.compare --pool /tmp/pool --matches /tmp/matches/matches.jsonl
-python -m unittest scripts.job_pool.test_job_pool
+python -m unittest scripts.job_pool.test_job_pool scripts.job_pool.test_inflow
 ```
 
-`profiles.example.json` is made up by job family. Real profiles come from approved
+`fields.json` is made up by job family. Real profiles come from approved
 resumes and must stay out of this public repository.
 
-Not built yet: matching by meaning, the AI reading of survivors, employer
-endpoints, and anything that writes to TalentOS.
+Not built yet: matching by meaning, the AI reading of survivors, per-resume profiles.

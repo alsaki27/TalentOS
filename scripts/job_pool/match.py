@@ -73,6 +73,9 @@ class Profile:
     max_years: int | None = None
     min_skills: int = 3
     senior: bool = False  # True when senior titles are wanted
+    # Broad titles ("project engineer") that count only when the text shows the skills.
+    general_titles: list[str] = field(default_factory=list)
+    general_min_skills: int = 2
     needs_sponsorship: bool = False
     citizen: bool = True  # False rules out citizenship and clearance jobs
 
@@ -80,6 +83,7 @@ class Profile:
         self._title = phrase_pattern(self.titles)
         self._exclude = phrase_pattern(self.exclude_titles)
         self._title_heads = _heads(self.titles)
+        self._general = phrase_pattern(self.general_titles)
         self._skills = [(s, _heads([s]), phrase_pattern([s])) for s in self.skills]
 
     def title_hit(self, title: str) -> str | None:
@@ -158,7 +162,11 @@ def evaluate(profile: Profile, posting: dict, cache: dict | None = None) -> tupl
         cache["text"] = f"{title}\n{text}"
         cache["low"] = cache["text"].lower()
     skills = profile.skill_hits(cache["text"], cache, cache["low"])
-    if not hit and len(skills) < profile.min_skills:
+    general = None
+    if not hit and profile._general and len(skills) >= profile.general_min_skills:
+        found = profile._general.search(title)
+        general = found.group(0) if found else None
+    if not hit and not general and len(skills) < profile.min_skills:
         return "no", "no title or skill evidence"
     if profile.excluded(title):
         return "no", "excluded title"
@@ -173,9 +181,12 @@ def evaluate(profile: Profile, posting: dict, cache: dict | None = None) -> tupl
         return "no", "experience"
     if not profile.citizen and _CITIZEN.search(text):
         return "no", "citizenship or clearance"
-    evidence = (f"title '{hit}'" if hit else "skills only") + (f"; skills: {', '.join(skills[:6])}" if skills else "")
+    named = f"title '{hit}'" if hit else (f"general title '{general}'" if general else "skills only")
+    evidence = named + (f"; skills: {', '.join(skills[:6])}" if skills else "")
     doubts = []
-    if not hit:
+    if general:
+        doubts.append("general title")
+    elif not hit:
         doubts.append("title does not fit")
     elif profile.skills and not skills and text:
         doubts.append("no listed skill in the text")

@@ -44,6 +44,14 @@ CA_REGIONS = dict(pair.split(":") for pair in (
     "quebec:QC,québec:QC,saskatchewan:SK"
 ).split(","))
 _TAG = re.compile(r"<[^>]+>")
+# Places often labelled "United States" in the dataset. Checked only when no
+# US state or Canadian province was found, so "London, KY" stays.
+_FOREIGN = re.compile(
+    r"\b(india|karnataka|maharashtra|telangana|hyderabad|bengaluru|bangalore|mumbai|pune|chennai|gurgaon|gurugram|noida|"
+    r"germany|deutschland|münchen|munich|berlin|gilching|oberpfaffenhofen|hamburg|frankfurt|london|united kingdom|"
+    r"philippines|manila|singapore|shanghai|beijing|tokyo|dubai|bogot[aá]|buenos aires|mexico city|são paulo|sao paulo|"
+    r"paris|madrid|warsaw|poland|ireland|dublin|israel|tel aviv|australia|sydney|melbourne|vietnam|malaysia)\b",
+    re.IGNORECASE)
 
 
 def region_code(value: str) -> str:
@@ -73,6 +81,12 @@ def country_of(row_country: str, location: dict) -> str | None:
         return "US"
     if tail.lower() in US_REGIONS or tail in US_REGIONS.values():
         return "US"
+    # The "United States" label alone is not trusted against a foreign state or city.
+    if region and region.lower() not in US_REGIONS and region.upper() not in US_REGIONS.values():
+        if not tail or tail.lower() not in US_REGIONS and tail not in US_REGIONS.values():
+            return None
+    if _FOREIGN.search(f"{_clean(location.get('city'))} {raw}"):
+        return None
     for value in (stated, row_country.lower()):
         if value:
             return COUNTRY_NAMES.get(value)

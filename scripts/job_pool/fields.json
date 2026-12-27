@@ -1,0 +1,602 @@
+[
+ {
+  "id": "accounting",
+  "titles": [
+   "staff accountant",
+   "accountant",
+   "financial analyst",
+   "credit analyst",
+   "loan officer",
+   "loan processor",
+   "accounts payable specialist",
+   "accounts receivable specialist",
+   "finance analyst",
+   "fp&a analyst",
+   "pricing analyst"
+  ],
+  "skills": [
+   "reconciliation",
+   "month-end close",
+   "gaap",
+   "forecasting",
+   "budgeting",
+   "excel",
+   "financial modeling",
+   "underwriting"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "marketing",
+  "titles": [
+   "marketing analyst",
+   "marketing specialist",
+   "marketing coordinator",
+   "marketing manager",
+   "growth marketing",
+   "digital marketing",
+   "revenue operations analyst",
+   "gtm engineer"
+  ],
+  "skills": [
+   "seo",
+   "google analytics",
+   "paid media",
+   "crm",
+   "hubspot",
+   "salesforce",
+   "a/b testing",
+   "email marketing"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "software",
+  "titles": [
+   "software engineer",
+   "software developer",
+   "full stack developer",
+   "full stack engineer",
+   "backend engineer",
+   "backend developer",
+   "python developer",
+   "machine learning engineer",
+   "ai engineer",
+   "java developer",
+   ".net developer",
+   "web developer",
+   "front end developer",
+   "frontend developer",
+   "devops engineer",
+   "cloud engineer",
+   "qa engineer",
+   "back end developer"
+  ],
+  "skills": [
+   "python",
+   "java",
+   "react",
+   "node.js",
+   "aws",
+   "docker",
+   "sql",
+   "rest api"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "application engineer"
+  ]
+ },
+ {
+  "id": "data-bi",
+  "titles": [
+   "data analyst",
+   "business analyst",
+   "business intelligence analyst",
+   "bi developer",
+   "power bi developer",
+   "operations analyst",
+   "business systems analyst",
+   "business process analyst"
+  ],
+  "skills": [
+   "sql",
+   "power bi",
+   "tableau",
+   "excel",
+   "python",
+   "dashboards",
+   "etl"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "it-support",
+  "titles": [
+   "it support",
+   "help desk",
+   "service desk",
+   "desktop support",
+   "it technician",
+   "it specialist",
+   "technical support specialist",
+   "technical support engineer",
+   "technical support analyst",
+   "it analyst",
+   "it administrator",
+   "information technology technician",
+   "information technology support",
+   "it service technician",
+   "computer support specialist",
+   "endpoint engineer",
+   "desktop technician",
+   "it field technician",
+   "it onsite technician"
+  ],
+  "skills": [
+   "active directory",
+   "windows",
+   "office 365",
+   "ticketing",
+   "troubleshooting",
+   "vpn"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "manufacturing",
+  "titles": [
+   "manufacturing engineer",
+   "process engineer",
+   "quality engineer",
+   "reliability engineer",
+   "supplier quality engineer",
+   "industrial engineer"
+  ],
+  "skills": [
+   "lean",
+   "six sigma",
+   "fmea",
+   "spc",
+   "root cause analysis",
+   "gd&t",
+   "solidworks"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "semiconductor",
+  "titles": [
+   "metrology engineer",
+   "test engineer",
+   "device engineer",
+   "characterization engineer",
+   "hardware test engineer",
+   "embedded engineer",
+   "embedded software engineer",
+   "fpga engineer",
+   "scientist",
+   "research associate",
+   "hardware engineer",
+   "firmware engineer"
+  ],
+  "skills": [
+   "semiconductor",
+   "metrology",
+   "oscilloscope",
+   "labview",
+   "verilog",
+   "wafer",
+   "embedded c",
+   "cleanroom",
+   "lithography",
+   "spectroscopy",
+   "microscopy"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "pharma",
+  "titles": [
+   "formulation scientist",
+   "drug product scientist",
+   "process development scientist",
+   "process development associate",
+   "preformulation scientist"
+  ],
+  "skills": [
+   "formulation",
+   "gmp",
+   "hplc",
+   "tech transfer",
+   "stability",
+   "nanoemulsion",
+   "excipients"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "osp-cad-gis",
+  "titles": [
+   "osp engineer",
+   "osp designer",
+   "outside plant engineer",
+   "fiber design engineer",
+   "cad drafter",
+   "cad technician",
+   "cad designer",
+   "gis analyst",
+   "gis technician",
+   "osp",
+   "outside plant",
+   "osp design engineer",
+   "osp field engineer",
+   "osp field designer",
+   "osp project manager",
+   "osp inspector",
+   "osp construction",
+   "fiber engineer",
+   "fiber designer",
+   "fiber design",
+   "fiber technician",
+   "fiber splicer",
+   "telecom designer",
+   "telecom engineer",
+   "telecommunications engineer",
+   "distribution designer",
+   "distribution engineer",
+   "make ready engineer",
+   "gis specialist",
+   "geospatial analyst",
+   "geographic information systems",
+   "gis developer",
+   "gis engineer",
+   "gis coordinator",
+   "cad/gis",
+   "gis",
+   "geographic information system",
+   "cartographer",
+   "make ready designer"
+  ],
+  "skills": [
+   "autocad",
+   "arcgis",
+   "fiber",
+   "make ready",
+   "pole loading",
+   "microstation",
+   "permitting",
+   "outside plant",
+   "splicing",
+   "osp",
+   "gis",
+   "arcmap",
+   "qgis",
+   "katapult",
+   "o-calc",
+   "vetro",
+   "bentley"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "project engineer",
+   "field engineer",
+   "associate engineer",
+   "engineer i",
+   "engineer ii",
+   "project coordinator",
+   "technician",
+   "designer",
+   "project manager",
+   "construction manager",
+   "specialist"
+  ]
+ },
+ {
+  "id": "gis-canada",
+  "countries": [
+   "CA"
+  ],
+  "titles": [
+   "gis analyst",
+   "gis technician",
+   "pipeline integrity engineer",
+   "mechanical engineer in training"
+  ],
+  "skills": [
+   "arcgis",
+   "python",
+   "pipeline integrity",
+   "autocad"
+  ],
+  "max_years": 5
+ },
+ {
+  "id": "power-solar",
+  "titles": [
+   "power systems engineer",
+   "electrical engineer",
+   "solar design engineer",
+   "pv engineer",
+   "protection engineer",
+   "substation engineer",
+   "renewable energy engineer",
+   "electrical design engineer",
+   "solar engineer",
+   "solar designer",
+   "power system engineer",
+   "solar technician",
+   "solar project engineer",
+   "solar service technician",
+   "solar field service technician",
+   "transmission line engineer",
+   "commissioning engineer",
+   "electrical engineering",
+   "electrical project engineer"
+  ],
+  "skills": [
+   "pvsyst",
+   "helioscope",
+   "etap",
+   "substation",
+   "relay",
+   "interconnection",
+   "autocad"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "project engineer",
+   "field engineer",
+   "engineer i",
+   "associate engineer",
+   "technician"
+  ]
+ },
+ {
+  "id": "network",
+  "titles": [
+   "network engineer",
+   "network administrator",
+   "network technician",
+   "network specialist",
+   "network analyst",
+   "noc technician",
+   "noc engineer",
+   "network operations",
+   "systems administrator",
+   "systems engineer",
+   "network architect",
+   "telecommunications technician",
+   "network implementation engineer",
+   "network security engineer"
+  ],
+  "skills": [
+   "cisco",
+   "routing",
+   "switching",
+   "firewall",
+   "tcp/ip",
+   "bgp",
+   "ospf",
+   "vlan",
+   "juniper",
+   "wireless"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "field engineer",
+   "field technician",
+   "support engineer"
+  ]
+ },
+ {
+  "id": "datacenter",
+  "titles": [
+   "data center technician",
+   "datacenter technician",
+   "data center engineer",
+   "data center operations",
+   "critical facilities technician",
+   "critical facilities engineer",
+   "data center",
+   "datacenter"
+  ],
+  "skills": [
+   "server hardware",
+   "rack and stack",
+   "ups",
+   "hvac",
+   "structured cabling",
+   "linux",
+   "troubleshooting",
+   "fiber"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "field service technician"
+  ]
+ },
+ {
+  "id": "drafting",
+  "titles": [
+   "drafter",
+   "autocad drafter",
+   "autocad designer",
+   "autocad technician",
+   "cad operator",
+   "cad draftsman",
+   "draftsman",
+   "cadd technician",
+   "cad engineer",
+   "computer aided design",
+   "drafting technician",
+   "design technician",
+   "design drafter",
+   "bim modeler",
+   "bim designer",
+   "bim coordinator",
+   "bim technician",
+   "revit designer",
+   "revit drafter",
+   "electrical designer",
+   "mechanical designer",
+   "civil designer",
+   "structural drafter",
+   "engineering designer",
+   "cad",
+   "cadd",
+   "cadd designer",
+   "cad detailer",
+   "cad specialist",
+   "draftsperson",
+   "detailer",
+   "survey cad tech"
+  ],
+  "skills": [
+   "autocad",
+   "revit",
+   "civil 3d",
+   "solidworks",
+   "microstation",
+   "bim",
+   "drafting",
+   "shop drawings"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "designer",
+   "project designer",
+   "design coordinator",
+   "junior designer",
+   "design assistant",
+   "design associate",
+   "specialist"
+  ]
+ },
+ {
+  "id": "architecture",
+  "titles": [
+   "architectural designer",
+   "architectural drafter",
+   "architect intern",
+   "junior architect",
+   "project architect",
+   "architectural project coordinator",
+   "interior designer",
+   "junior interior designer",
+   "interior design assistant",
+   "interior design",
+   "landscape designer",
+   "landscape architect",
+   "job captain",
+   "architect",
+   "architectural",
+   "architectural associate",
+   "architectural staff",
+   "graduate architect",
+   "kitchen and bath designer"
+  ],
+  "skills": [
+   "revit",
+   "autocad",
+   "sketchup",
+   "rhino",
+   "enscape",
+   "construction documents",
+   "adobe",
+   "lumion"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "designer",
+   "project designer",
+   "design coordinator",
+   "junior designer",
+   "design associate"
+  ],
+  "exclude_titles": [
+   "solution",
+   "solutions",
+   "software",
+   "cloud",
+   "data",
+   "enterprise",
+   "security",
+   "network",
+   "system",
+   "systems",
+   "salesforce",
+   "platform",
+   "infrastructure"
+  ]
+ },
+ {
+  "id": "mechanical",
+  "titles": [
+   "mechanical engineer",
+   "mechanical design engineer",
+   "design engineer",
+   "mechanical engineering",
+   "hvac design engineer",
+   "piping engineer",
+   "piping designer",
+   "mechanical technologist",
+   "hvac engineer"
+  ],
+  "skills": [
+   "solidworks",
+   "ansys",
+   "gd&t",
+   "autocad",
+   "creo",
+   "catia",
+   "thermal",
+   "fea"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "project engineer",
+   "design consultant",
+   "engineer i",
+   "engineer ii",
+   "associate engineer",
+   "graduate engineer",
+   "entry level engineer"
+  ]
+ },
+ {
+  "id": "civil",
+  "titles": [
+   "civil engineer",
+   "civil engineering",
+   "survey technician",
+   "engineering technician",
+   "transportation engineer",
+   "structural engineer",
+   "construction inspector",
+   "roadway engineer",
+   "engineering technologist",
+   "engineering tech"
+  ],
+  "skills": [
+   "civil 3d",
+   "autocad",
+   "surveying",
+   "hydraulics",
+   "stormwater",
+   "construction documents",
+   "estimating"
+  ],
+  "max_years": 5,
+  "general_titles": [
+   "project engineer",
+   "field engineer",
+   "engineer i",
+   "associate engineer",
+   "project manager",
+   "construction manager",
+   "construction coordinator",
+   "planner"
+  ]
+ }
+]
