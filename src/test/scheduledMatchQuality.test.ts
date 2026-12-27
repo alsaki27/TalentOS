@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseScheduledAssessment, scheduledJobQualityReasons, scheduledSuggestionQuality, type ScheduledMatchAssessment } from "@/lib/scheduledMatchQuality";
+import { parseScheduledAssessment, scheduledJobQualityReasons, scheduledSuggestionQuality, reviewCautions, type ScheduledMatchAssessment } from "@/lib/scheduledMatchQuality";
 import { parsePrecisionEligibilityResponse } from "@/server/services/candidateJobScoring";
 
 vi.mock("@/server/db/neon", () => ({query: vi.fn()}));
@@ -20,31 +20,29 @@ describe("automated recommendation admission", () => {
     const parsed=parsePrecisionEligibilityResponse(JSON.stringify(result()),JD,RESUME);
     expect(admit(parsed.assessment).reasons).toEqual([]);
   });
-  it.each(["adjacent","stretch","reject"])("does not queue %s merely because keywords overlap",tier=> {
-    expect(scheduledSuggestionQuality({tier,score:98,hardGates:[],assessment:assessment()}).reasons.length).toBeGreaterThan(0);
+  it.each(["adjacent","stretch","strong"])("queues a close %s match at 70 for a recruiter to check",tier=> {
+    expect(scheduledSuggestionQuality({tier,score:70,hardGates:["No documented Alteryx experience"],assessment:assessment()}).reasons).toEqual([]);
   });
-  it.each([0,70,84,NaN])("does not admit a Strong claim scoring %s",score=> {
+  it("never queues what the model rejects",()=> {
+    expect(scheduledSuggestionQuality({tier:"reject",score:98,hardGates:[],assessment:assessment()}).reasons.length).toBeGreaterThan(0);
+  });
+  it.each([0,55,69,NaN])("does not admit a score of %s",score=> {
     expect(scheduledSuggestionQuality({tier:"strong",score,hardGates:[],assessment:assessment()}).reasons.length).toBeGreaterThan(0);
-  });
-  it("admits the 85 boundary only with all evidence and dimensions passing",()=> {
-    expect(scheduledSuggestionQuality({tier:"strong",score:85,hardGates:[],assessment:assessment()}).reasons).toEqual([]);
   });
   it.each([
     ["seniority_fit","mismatch","junior applicant against director or manager ownership"],
     ["experience_fit","shortfall","two years against five mandatory relevant years"],
     ["role_fit","mismatch","CAD experience against a finance role"],
-    ["preferences_fit","conflict","explicit location or employment conflict"],
-    ["experience_fit","unknown","undocumented mandatory experience"],
   ])("blocks %s=%s (%s)",(key,value)=> {
     expect(admit({...assessment(),[key]:value} as ScheduledMatchAssessment).reasons.length).toBeGreaterThan(0);
   });
-  it("blocks missing mandatory credentials even with a 99 model score",()=> {
-    expect(scheduledSuggestionQuality({tier:"strong",score:99,hardGates:["Required PE license is not documented."],assessment:assessment()}).reasons).toContain("Required PE license is not documented.");
-  });
-  it("blocks an omitted assessment and an unmet core requirement",()=> {
+  it("blocks an omitted assessment",()=> {
     expect(scheduledSuggestionQuality({tier:"strong",score:99,hardGates:[]}).reasons.length).toBeGreaterThan(0);
-    const a=assessment();a.requirements[0].assessment="unknown";
-    expect(admit(a).reasons.length).toBeGreaterThan(0);
+  });
+  it("shows the recruiter what is missing or conflicts",()=> {
+    const a=assessment();a.requirements[0].assessment="unknown";a.preferences_fit="conflict";
+    expect(admit(a).reasons).toEqual([]);
+    expect(reviewCautions(["PE not documented"],a)).toEqual(["PE not documented","OSP drafting: unknown.","Candidate preferences conflict."]);
   });
 });
 

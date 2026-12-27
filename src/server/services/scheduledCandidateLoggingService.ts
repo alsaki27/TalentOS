@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { isSafeExternalUrl, fetchJobPageText } from "@/lib/ai/job-agents/fetchJobPage";
 import { query, queryOne } from "@/server/db/neon";
 import type { AiProvider as DbAiProvider } from "@/server/repositories/aiKeyRepository";
-import { SCHEDULED_MATCH_POLICY_VERSION, SCHEDULED_MATCH_MIN_SCORE, scheduledJobQualityReasons, scheduledSuggestionQuality, type ScheduledMatchQuality } from "@/lib/scheduledMatchQuality";
+import { SCHEDULED_MATCH_POLICY_VERSION, SCHEDULED_MATCH_MIN_SCORE, scheduledJobQualityReasons, scheduledSuggestionQuality, reviewCautions, type ScheduledMatchQuality } from "@/lib/scheduledMatchQuality";
 import {
   scoreStage1, scoreStage2, SCHEDULED_LOGGING_AUTOMATION_ID,
   type CandidatePriority, type ScoringCandidate, type ScoringResume, type ScoringJob,
@@ -249,7 +249,7 @@ export const DAILY_REVIEW_LIMIT = 300;
 export const DAILY_AI_CHECKS = 2000;
 // Decisions made before the matching rules last changed are made again while
 // the job is still fresh.
-export const MATCH_RULES_SINCE = "2026-12-27T19:50:00Z";
+export const MATCH_RULES_SINCE = "2026-12-27T23:20:00Z";
 // When nearly every check fails, something is broken for all of them: stop
 // spending, and try again an hour later.
 const checksAreFailing = (calls: number, failed: number) => failed >= 20 && failed >= calls * 0.8;
@@ -440,7 +440,7 @@ export async function continueScheduledCandidateLogging() {
             provider:stage2.provider,model:stage2.model,inputTokens:stage2.inputTokens,outputTokens:stage2.outputTokens},
           {alternateResumes:stage1.rankedResumes,aiStatus:"scored",aiTier:stage2.tier,
             aiScore:stage2.score,aiReason:stage2.reason,aiFailureReason:null,
-            hardGates:[],
+            hardGates:reviewCautions(stage2.hardGates,stage2.assessment),
             assignedBy:config.assigned_by_user_id!,assignedTo:config.application_owner_user_id!});
           if (queued) run.applications_created++; else run.skipped_count++;
           await beat();

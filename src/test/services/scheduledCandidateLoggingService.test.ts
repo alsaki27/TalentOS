@@ -254,10 +254,10 @@ describe("runScheduledCandidateLogging", () => {
     expect(await runScheduledCandidateLogging({triggerType:"manual"})).toMatchObject({queuedForReview:0,aiCalls:0});
   });
 
-  it.each(["adjacent","stretch","reject"])("keeps %s out of automated suggestions even with a high score",async tier=> {
+  it.each(["adjacent","stretch","reject"])("queues a %s result for review unless the model rejects it",async tier=> {
     wireSingleCandidate();mocks.scoreStage2.mockResolvedValue({status:"scored",tier,score:99,assessment:ASSESSMENT,
       reason:"Keyword overlap only",hardGates:[],provider:"opencode",model:"fixture",inputTokens:1,outputTokens:1});
-    expect(await runScheduledCandidateLogging({triggerType:"manual"})).toMatchObject({queuedForReview:0,skippedCount:1});
+    expect(await runScheduledCandidateLogging({triggerType:"manual"})).toMatchObject({queuedForReview:tier==="reject"?0:1});
   });
 
   it("holds an old publisher date even when the ingestion event is new",async()=> {
@@ -273,7 +273,7 @@ describe("runScheduledCandidateLogging", () => {
       expect(highest).toBe(values.length);
     }
     const queued=mocks.execute.mock.calls.find(([sql])=>sql.includes("INSERT INTO candidate_job_review_queue"));
-    expect(JSON.parse(queued![1][16])).toMatchObject({policyVersion:"precision-v1",reasons:[]});
+    expect(JSON.parse(queued![1][16])).toMatchObject({policyVersion:"review-v2",reasons:[]});
   });
 
   it("admits the ATS retrieval boundary only after independent precision evidence passes", async () => {

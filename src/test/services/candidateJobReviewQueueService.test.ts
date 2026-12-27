@@ -199,7 +199,7 @@ describe("candidateJobReviewQueueService", () => {
       expect(sql).toContain("match_quality = $6::jsonb");
       expect(values[0]).toBe(queueId);expect(values[1]).toBeNull();
       const quality=JSON.parse(values[5]);
-      expect(quality.policyVersion).toBe("precision-v1");
+      expect(quality.policyVersion).toBe("review-v2");
       expect(quality.reasons.length).toBeGreaterThan(0);
       expect(mocks.createApplications).not.toHaveBeenCalled();
       expect(mocks.triggerAiWorkflowForApplication).not.toHaveBeenCalled();
