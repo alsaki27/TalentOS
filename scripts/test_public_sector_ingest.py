@@ -92,6 +92,14 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(ingest.can_take(citizen, "NY", "You must currently reside in New York."))
         self.assertFalse(ingest.can_take([], "NY", "Anything."))
 
+    def test_a_broken_list_keeps_what_was_read(self):
+        def stubs():
+            yield 1
+            raise ingest.FetchError("stopped")
+        got = list(ingest.until_it_fails(stubs()))
+        self.assertEqual(got[0], 1)
+        self.assertIsInstance(got[1], ingest.FetchError)
+
     def test_take_turns(self):
         self.assertEqual(ingest.take_turns([[1, 2, 3], [4], []]), [1, 4, 2, 3])
 

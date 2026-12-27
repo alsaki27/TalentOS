@@ -166,12 +166,12 @@ def pageup_list(source: Source) -> Iterator[Stub]:
     seen: set = set()
     total = 0
     for page in range(1, 500):
-        for attempt in (1, 2, 3):
+        for wait in (30, 120, 300, 0):
             html = fetch(source, f"{source['base']}/jobs/search?page={page}").text
             links = re.findall(r'<a id="link_job_title[^"]*"[^>]*?href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL)
             if links or len(seen) >= total * 0.95:
                 break
-            time.sleep(30)  # a page with no rows before the end has been seen on a busy board
+            time.sleep(wait)  # a busy board answers with no rows for a while
         count = re.search(r"Displaying.{0,80}?of\s*<b>([\d,]+)</b>", html, re.DOTALL)
         total = int(count.group(1).replace(",", "")) if count else total
         new = [(u, t) for u, t in links if u not in seen]
@@ -527,11 +527,23 @@ def take_turns(groups: List[list]) -> list:
     return out
 
 
+def until_it_fails(stubs: Iterator[Stub]) -> Iterator[Any]:
+    """The stubs, then the error if the list broke off, so what was read is still used."""
+    try:
+        yield from stubs
+    except Exception as exc:  # noqa: BLE001
+        yield exc
+
+
 def candidates(source: Source, args, profiles: List[Profile], keywords, seen: set, active: Dict[str, Any]) -> tuple:
-    """(postings listed, new postings worth reading in the order to read them)."""
+    """(postings listed, new ones worth reading in order, error if the list broke off)."""
     listed = 0
     by_field: Dict[str, list] = collections.defaultdict(list)
-    for stub in KINDS[source["kind"]][0](source):
+    cut_short = None
+    for stub in until_it_fails(KINDS[source["kind"]][0](source)):
+        if isinstance(stub, Exception):
+            cut_short = stub
+            break
         listed += 1
         if stub["id"].lower() in seen:
             continue
@@ -546,7 +558,7 @@ def candidates(source: Source, args, profiles: List[Profile], keywords, seen: se
         # Exact titles before broad ones, newest first within each.
         group.sort(key=lambda item: item[1].get("posted_at") or "", reverse=True)
         group.sort(key=lambda item: item[0])
-    return listed, [stub for _, stub in take_turns(list(by_field.values()))]
+    return listed, [stub for _, stub in take_turns(list(by_field.values()))], cut_short
 
 
 def collect(sources: List[Source], args, base_url: str, secret: str, active: Dict[str, Any]) -> tuple:
@@ -564,13 +576,16 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
             continue
         try:
             seen = fetch_seen_external_ids(base_url, secret or "unused-in-dry-run", f"publicsector-{sid}")
-            listed[sid], found = candidates(source, args, profiles, keywords, seen, active)
+            listed[sid], found, cut_short = candidates(source, args, profiles, keywords, seen, active)
         except Exception as exc:  # noqa: BLE001 — report it and go on to the next board
             print(f"::error::[publicsector-{sid}] {type(exc).__name__}: {exc}")
             failed.append(sid)
             continue
         print(f"[publicsector-{sid}] listed={listed[sid]}, worth reading={len(found)}", flush=True)
-        if listed[sid] == 0 and source["kind"] != "usajobs":
+        if cut_short:
+            print(f"::error::[publicsector-{sid}] {type(cut_short).__name__}: {cut_short}")
+            failed.append(sid)
+        elif listed[sid] == 0 and source["kind"] != "usajobs":
             print(f"::error::[publicsector-{sid}] the board listed no postings, so its page layout has probably changed")
             failed.append(sid)
         queues[sid] = [(source, stub) for stub in found]
