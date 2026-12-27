@@ -117,6 +117,11 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(got[0], 1)
         self.assertIsInstance(got[1], ingest.FetchError)
 
+    def test_a_slow_list_is_cut_off_but_kept(self):
+        got = list(ingest.until_it_fails(ingest.within(iter([1, 2, 3]), 0)))
+        self.assertEqual(got[0], 1)
+        self.assertIsInstance(got[1], ingest.ListTimeUp)
+
     def test_take_turns(self):
         self.assertEqual(ingest.take_turns([[1, 2, 3], [4], []]), [1, 4, 2, 3])
 
