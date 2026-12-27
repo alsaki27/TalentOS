@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,7 +36,9 @@ from .match import Profile, load_profiles, run_parallel
 SOURCE = "job_pool"
 FIELDS = Path(__file__).with_name("fields.json")
 PER_COMPANY = 5
-MAX_AGE_DAYS = 14
+MAX_AGE_DAYS = boards.MAX_AGE_DAYS
+# Boards not reached in this time come from the feed instead.
+BOARD_MINUTES = 30
 # Not roles anyone in the cohort is applying to; "(m/f/d)" marks a job in Germany.
 _NOT_FOR_US = re.compile(r"\b(intern|internship|co-?op|student|faculty|adjunct|instructor|professor)\b|\(\s*[mwfdx](\s*/\s*[mwfdx]){2}\s*\)", re.IGNORECASE)
 _SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company|limited|plc|group|holdings|the)\b")
@@ -137,14 +140,20 @@ def payload(posting: dict, match: dict) -> dict:
     }
 
 
-def read_boards(chosen: list[dict], profiles: list[Profile]) -> tuple[list[dict], set[str], collections.Counter]:
+def read_boards(chosen: list[dict], profiles: list[Profile], seen: set[str] = frozenset(),
+                minutes: float = BOARD_MINUTES) -> tuple[list[dict], set[str], collections.Counter]:
     """(postings, names of employers read, failures by board system and reason)."""
     def wanted(title: str) -> bool:
         return any(p.title_hit(title) for p in profiles)
 
+    deadline = time.monotonic() + minutes * 60
+
     def one(board: dict):
+        if time.monotonic() > deadline:  # most applied-to employers went first
+            return board, None, "not reached in time"
         try:
-            return board, boards.FETCHERS[board["ats"]](board, wanted), ""
+            extra = {"seen": frozenset(seen)} if board["ats"] == "workday" else {}
+            return board, boards.FETCHERS[board["ats"]](board, wanted, **extra), ""
         except Exception as exc:  # one broken board must not stop the rest
             status = getattr(getattr(exc, "response", None), "status_code", "")
             return board, None, f"{board['ats']} {type(exc).__name__} {status}".strip()
@@ -212,7 +221,7 @@ def main() -> int:
 
     profiles = load_profiles(FIELDS)
     direct_boards = pick_boards(companies, applied)
-    direct, read, failed = read_boards(direct_boards, profiles)
+    direct, read, failed = read_boards(direct_boards, profiles, seen)
     print(f"Employers with applications: {len(applied):,}. Own boards: {len(direct_boards):,} tried, "
           f"{len(read):,} employers read, {len(direct):,} postings. Failed: {dict(failed)}")
 

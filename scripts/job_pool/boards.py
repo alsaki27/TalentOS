@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -18,7 +19,12 @@ from .pool import CA_REGIONS, US_REGIONS, country_of
 
 USER_AGENT = "TalentOS-JobIngest/1.0 (+https://talent.skarion.com)"
 ATS = ("greenhouse", "lever", "ashbyhq", "workday")
-WORKDAY_PAGES = 10
+WORKDAY_PAGES = 3  # newest first; the run is daily
+MAX_AGE_DAYS = 14
+# Workday limits by caller across all its employers, so requests share one pace.
+WORKDAY_GAP_SECONDS = 0.4
+_workday_lock = threading.Lock()
+_workday_next = [0.0]
 _TAG = re.compile(r"<[^>]+>")
 _STATE_CODES = set(US_REGIONS.values()) | set(CA_REGIONS.values())
 
@@ -27,13 +33,36 @@ def _text(value: str) -> str:
     return html.unescape(_TAG.sub(" ", html.unescape(value or ""))).strip()
 
 
+def _pace_workday() -> None:
+    with _workday_lock:
+        now = time.monotonic()
+        wait = _workday_next[0] - now
+        _workday_next[0] = max(now, _workday_next[0]) + WORKDAY_GAP_SECONDS
+    if wait > 0:
+        time.sleep(wait)
+
+
+def _hold_workday(seconds: float) -> None:
+    with _workday_lock:
+        _workday_next[0] = max(_workday_next[0], time.monotonic() + seconds)
+
+
 def request_json(method: str, url: str, **kwargs):
-    for attempt in range(3):
+    on_workday = ".myworkdayjobs.com/" in url
+    attempts = 4 if on_workday else 3
+    for attempt in range(attempts):
+        if on_workday:
+            _pace_workday()
         response = requests.request(method, url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
                                     timeout=45, **kwargs)
-        if response.status_code not in (429, 500, 502, 503, 504) or attempt == 2:
+        if response.status_code not in (429, 500, 502, 503, 504) or attempt == attempts - 1:
             break
-        time.sleep(5 * (attempt + 1))
+        after = response.headers.get("Retry-After", "")
+        wait = min(int(after), 120) if after.isdigit() else 10 * (attempt + 1)
+        if on_workday and response.status_code == 429:
+            _hold_workday(wait)
+        else:
+            time.sleep(wait)
     response.raise_for_status()
     return response.json()
 
@@ -105,7 +134,13 @@ def ashbyhq(board: dict, wanted) -> list[dict]:
     return rows
 
 
-def workday(board: dict, wanted) -> list[dict]:
+def posted_long_ago(posted_on: str) -> bool:
+    """Workday says "Posted Today", "Posted 5 Days Ago" or "Posted 30+ Days Ago"."""
+    days = re.search(r"(\d+)\+? Days", posted_on or "")
+    return bool(days) and (int(days.group(1)) > MAX_AGE_DAYS or "+" in posted_on)
+
+
+def workday(board: dict, wanted, seen: frozenset = frozenset()) -> list[dict]:
     tenant_host, _, site = board["slug"].partition("/")
     host = f"https://{tenant_host}.myworkdayjobs.com"
     api = f"{host}/wday/cxs/{tenant_host.split('.')[0]}/{site}"
@@ -117,7 +152,10 @@ def workday(board: dict, wanted) -> list[dict]:
         postings = data.get("jobPostings", [])
         for job in postings:
             path, title = job.get("externalPath"), job.get("title", "")
-            if not path or "30+" in job.get("postedOn", "") or not wanted(title):
+            if not path or posted_long_ago(job.get("postedOn", "")) or not wanted(title):
+                continue
+            # Sent before: not worth another request.
+            if f"{board['ats']}:{board['slug']}/{path.rsplit('/', 1)[-1]}".lower() in seen:
                 continue
             try:
                 info = request_json("GET", f"{api}{path}").get("jobPostingInfo") or {}

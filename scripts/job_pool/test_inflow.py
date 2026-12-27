@@ -84,6 +84,24 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual((rows[0]["city"], rows[0]["description"], rows[0]["apply_url"]),
                          ("Tampa", "AutoCAD", "https://t.wd1.myworkdayjobs.com/careers/job/x/Drafter_R1"))
 
+    def test_workday_skips_old_and_already_sent_postings_without_a_request(self):
+        listing = {"total": 2, "jobPostings": [
+            {"title": "Drafter", "externalPath": "/job/x/Old_R1", "postedOn": "Posted 20 Days Ago"},
+            {"title": "Drafter", "externalPath": "/job/x/Sent_R2", "postedOn": "Posted Today"}]}
+        with mock.patch.object(boards, "request_json", return_value=listing) as request:
+            rows = boards.workday({"ats": "workday", "slug": "t.wd1/c", "name": "T"}, lambda t: True,
+                                  seen=frozenset({"workday:t.wd1/c/sent_r2"}))
+        self.assertEqual((rows, request.call_count), ([], 1))
+
+    def test_a_rate_limited_workday_request_is_tried_again(self):
+        limited = mock.Mock(status_code=429, headers={"Retry-After": "0"})
+        ok = mock.Mock(status_code=200, headers={})
+        ok.json.return_value = {"total": 0}
+        with mock.patch.object(boards.requests, "request", side_effect=[limited, ok]) as request, \
+                mock.patch.object(boards, "WORKDAY_GAP_SECONDS", 0):
+            self.assertEqual(boards.request_json("GET", "https://t.wd1.myworkdayjobs.com/x"), {"total": 0})
+        self.assertEqual(request.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
