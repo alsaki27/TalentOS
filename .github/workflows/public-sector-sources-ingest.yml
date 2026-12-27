@@ -1,0 +1,149 @@
+name: Public-Sector Job Sources Ingest
+
+# Daily ingest of the government job boards listed in
+# scripts/public_sector_sources.json into the Job CEO staging pipeline
+# (POST /api/job-ceo/ingest), the same way agency-sources-ingest.yml handles
+# Actalent. Runs at 23:30 UTC, after the agency run (21:00) and the job pool run (22:30).
+#
+# The USAJOBS source stays off until the USAJOBS_API_KEY and USAJOBS_EMAIL
+# secrets exist (free key: https://developer.usajobs.gov/apirequest/).
+
+on:
+  schedule:
+    - cron: "30 23 * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source id from scripts/public_sector_sources.json, or 'all'."
+        required: false
+        default: "all"
+      role_group:
+        description: "Role group id (A-R), or 'all' for every group. Single id only."
+        required: false
+        default: "all"
+      limit:
+        description: "Most postings to send per source (0 = no limit)."
+        required: false
+        default: "0"
+      dry_run:
+        description: "If true, fetch and filter but don't POST to TalentOS."
+        required: false
+        default: "false"
+
+concurrency:
+  group: public-sector-sources-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    # Virginia's board asks for 5 seconds between requests, so listing it alone
+    # takes about 20 minutes.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: neon-cloudflare-migration
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r scripts/requirements-public-sector.txt
+
+      # The script carries on past a failed board and exits non-zero at the end.
+      - name: Run public-sector ingest
+        env:
+          BASE_URL: ${{ vars.TALENTOS_BASE_URL || 'https://talent.skarion.com' }}
+          INGEST_SECRET: ${{ secrets.JOB_CEO_INGEST_SECRET }}
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+          SOURCE: ${{ github.event.inputs.source || 'all' }}
+          ROLE_GROUP: ${{ github.event.inputs.role_group || 'all' }}
+          LIMIT: ${{ github.event.inputs.limit || '0' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          ARGS=(--source "$SOURCE" --role-group "$ROLE_GROUP" --limit "$LIMIT")
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python scripts/public_sector_ingest.py "${ARGS[@]}"
+
+      - name: Drive Job CEO pipeline to completion
+        # Same pattern as openjobdata-nightly-ingest.yml's identically-named
+        # step: poll /api/job-ceo/dispatch in a tight loop until
+        # needsDispatch=false (both this run's staged jobs are fully
+        # processed) or the wall-clock budget below is spent, so newly
+        # staged jobs don't sit waiting for the separate */10 dispatch cron.
+        #
+        # always() so that when one board fails, the jobs the others staged are
+        # still processed.
+        if: always() && github.event.inputs.dry_run != 'true'
+        env:
+          BASE_URL: ${{ vars.TALENTOS_BASE_URL || 'https://talent.skarion.com' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          echo "Starting Job CEO dispatch loop — driving pipeline to completion..."
+          WALL_END=$((SECONDS + 3000))   # 50 minutes (leaves 10-minute buffer before the 60-minute step timeout budget)
+          CALLS=0
+          FAILURES=0
+          CONSECUTIVE_FAILURES=0
+          MAX_CONSECUTIVE_FAILURES=5
+
+          while [ $SECONDS -lt $WALL_END ]; do
+            CALLS=$((CALLS + 1))
+
+            CLEAN_BASE_URL=$(echo "${{ vars.TALENTOS_BASE_URL || 'https://talent.skarion.com' }}" | tr -d '[:space:]')
+
+            RESPONSE=$(curl -sS -w "\n%{http_code}" \
+              -X POST \
+              -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+              -H "Content-Type: application/json" \
+              --max-time 300 \
+              "$CLEAN_BASE_URL/api/job-ceo/dispatch" 2>&1 || echo -e "\n000")
+
+            HTTP_CODE=$(echo "$RESPONSE" | tail -n1 | tr -d '[:space:]')
+            BODY=$(echo "$RESPONSE" | sed '$d')
+
+            HTTP_CODE=$(echo "$HTTP_CODE" | tr -d '[:space:]')
+            if ! echo "$HTTP_CODE" | grep -qE '^[0-9]+$'; then
+              HTTP_CODE="000"
+            fi
+
+            if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
+              FAILURES=$((FAILURES + 1))
+              CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES + 1))
+              echo "::warning::Call $CALLS: HTTP $HTTP_CODE — $(echo "$BODY" | head -c 300)"
+              if [ "$CONSECUTIVE_FAILURES" -ge "$MAX_CONSECUTIVE_FAILURES" ]; then
+                echo "::error::$CONSECUTIVE_FAILURES consecutive failures — aborting dispatch loop."
+                exit 1
+              fi
+              sleep 10
+              continue
+            fi
+
+            CONSECUTIVE_FAILURES=0
+
+            NEEDS_DISPATCH=$(echo "$BODY" | grep -o '"needsDispatch":[^,}]*' | grep -o 'true\|false' | head -1)
+            NEEDS_DISPATCH="${NEEDS_DISPATCH:-true}"
+            STAGE=$(echo "$BODY" | grep -o '"stage":"[^"]*"' | grep -o '"[^"]*"$' | tr -d '"' | head -1)
+            STAGE="${STAGE:-unknown}"
+            COUNT=$(echo "$BODY" | grep -o '"count":[0-9]*' | grep -o '[0-9]*' | head -1)
+            COUNT="${COUNT:-0}"
+
+            echo "Call $CALLS: stage=$STAGE count=$COUNT needsDispatch=$NEEDS_DISPATCH (HTTP $HTTP_CODE)"
+
+            if [ "$NEEDS_DISPATCH" = "false" ]; then
+              echo "✓ Job CEO pipeline complete after $CALLS dispatch calls."
+              break
+            fi
+
+            sleep 5
+          done
+
+          echo "Dispatch loop finished: $CALLS calls, $FAILURES failures."
+          if [ "$CALLS" -gt 0 ] && [ "$FAILURES" -gt "$((CALLS / 2))" ]; then
+            echo "::error::$FAILURES of $CALLS dispatch calls failed"
+            exit 1
+          fi

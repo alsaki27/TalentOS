@@ -1,0 +1,84 @@
+"""Offline checks of the board parsers, on cut-down copies of each page layout.
+Run: python3 -m unittest scripts/test_public_sector_ingest.py
+"""
+
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import public_sector_ingest as ingest  # noqa: E402
+
+
+class Page:
+    def __init__(self, text):
+        self.text = text
+
+
+def pages(*texts):
+    return mock.patch.object(ingest, "fetch", side_effect=[Page(t) for t in texts])
+
+
+def successfactors_row(ident, total):
+    return (f'<tr class="data-row"><td><a href="/job/CLERK/{ident}/" class="jobTitle-link">Clerk</a>'
+            '<span class="jobLocation">\n TALLAHASSEE, FL, US </span></td></tr>'
+            f'<span class="paginationLabel">Results <b>1</b> of <b>{total}</b></span>')
+
+
+class ParserTests(unittest.TestCase):
+    def test_successfactors_reads_every_page(self):
+        with pages(successfactors_row(1, 2), successfactors_row(2, 2)):
+            stubs = list(ingest.successfactors_list({"base": "https://x.test"}))
+        self.assertEqual([s["id"] for s in stubs], ["1", "2"])
+        self.assertEqual(stubs[0]["location"], "TALLAHASSEE, FL, US")
+
+    def test_a_list_that_stops_early_fails(self):
+        with pages(successfactors_row(1, 500), "<p>try later</p>"):
+            with self.assertRaises(ingest.FetchError):
+                list(ingest.successfactors_list({"base": "https://x.test"}))
+
+    def test_successfactors_description_keeps_nested_spans(self):
+        html = ('<span class="jobdescription"><span>Posting Closing Date: 04/30/2027</span> <span>Must be a U.S. citizen.</span></span>'
+                '<span>footer</span>')
+        with pages(html):
+            full = ingest.successfactors_detail({}, {"url": "https://x.test/job/1/"})
+        self.assertIn("citizen", full["description"])
+        self.assertNotIn("footer", full["description"])
+        self.assertEqual(full["closing_date"], "2027-04-30")
+
+    def test_jobaps_skips_commented_rows(self):
+        row = '<tr><td><a href="https://x.test/CT/bulpreview.asp?b=&amp;R1={0}&amp;R2=B&amp;R3=1" class="JobTitle">Aide</a></td></tr>'
+        with pages(row.format("A") + "<!--" + row.format("OLD") + "-->"):
+            stubs = list(ingest.jobaps_list({"base": "https://x.test/CT/"}))
+        self.assertEqual([s["id"] for s in stubs], ["A-B-1"])
+
+    def test_county_pdfs_leave_out_descriptions_and_forms(self):
+        html = ('Job Postings</p><a href="/o/1/GIS%20Intern%2012.21.2026.pdf">GIS Intern 12.21.2026.pdf</a>'
+                '<a href="/o/1/Employment%20Application.pdf">Apply</a>'
+                'Job Descriptions</p><a href="/o/2/Cook.pdf">Cook</a>')
+        source = {"base": "https://x.test/page", "section": "Job Postings", "county": "Some County"}
+        with pages(html):
+            stubs = list(ingest.county_pdf_list(source))
+        self.assertEqual([s["title"] for s in stubs], ["GIS Intern"])
+
+    def test_payload(self):
+        source = {"id": "fl", "employer": "State of Florida", "state": "FL"}
+        stub = {"id": "1", "title": "Clerk", "url": "https://x.test/job/1/", "location": "TALLAHASSEE, FL, US, 32399",
+                "description": "Files papers. Applicants must be U.S. citizens."}
+        payload = ingest.build_payload(source, stub)
+        self.assertEqual(payload["location"], "TALLAHASSEE, FL, USA")
+        self.assertEqual(payload["raw"]["source"], "publicsector-fl")
+        self.assertEqual(payload["raw"]["eligibility_text"], ["Applicants must be U.S. citizens."])
+
+    def test_every_source_has_a_parser_and_a_safe_name(self):
+        with open(ingest.SOURCES_FILE, encoding="utf-8") as handle:
+            sources = json.load(handle)["sources"]
+        for source in sources:
+            self.assertIn(source["kind"], ingest.KINDS)
+            self.assertRegex(source["id"], r"^[a-z0-9-]+$")  # the seen-ids route accepts only these
+
+
+if __name__ == "__main__":
+    unittest.main()
