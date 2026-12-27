@@ -24,6 +24,10 @@ export interface ScheduledMatchQuality {
 }
 
 const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+// A quote must use the source's words in order. Punctuation, bullets and dashes
+// that a model tidies up do not make it a different quote.
+const quotable = (value: string) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N}+#%$]+/gu, " ").trim()} `;
+const quotes = (source: string, quote: string) => quotable(source).includes(quotable(quote));
 const invalid = (message: string): never => { throw new Error(`Invalid scheduled match evidence: ${message}`); };
 
 /** Quotes must be present in the exact redacted input supplied to the model. */
@@ -43,17 +47,17 @@ export function parseScheduledAssessment(value: unknown, description: string, re
     const r = item as Record<string, unknown>;
     if (typeof r.requirement !== "string" || !r.requirement.trim() || r.requirement.length > 160) return invalid("requirement label is invalid");
     if (!["met", "gap", "unknown"].includes(String(r.assessment))) return invalid("requirement assessment is invalid");
-    if (typeof r.jd_quote !== "string" || r.jd_quote.trim().length < 20 || r.jd_quote.length > 300 || !normalize(description).includes(normalize(r.jd_quote))) {
+    if (typeof r.jd_quote !== "string" || r.jd_quote.trim().length < 20 || r.jd_quote.length > 300 || !quotes(description, r.jd_quote)) {
       return invalid("job quote is missing or is not in the supplied description");
     }
     const key = normalize(r.jd_quote);
     if (seen.has(key)) return invalid("duplicate job requirement quote");
     seen.add(key);
     if (typeof r.resume_quote !== "string" || r.resume_quote.length > 300) return invalid("resume quote is invalid");
-    if (r.assessment === "met" && (r.resume_quote.trim().length < 20 || !normalize(resume).includes(normalize(r.resume_quote)))) {
+    if (r.assessment === "met" && (r.resume_quote.trim().length < 20 || !quotes(resume, r.resume_quote))) {
       return invalid("a met requirement has no supporting resume quote");
     }
-    if (r.resume_quote && !normalize(resume).includes(normalize(r.resume_quote))) return invalid("resume quote is not in the supplied resume");
+    if (r.resume_quote && !quotes(resume, r.resume_quote)) return invalid("resume quote is not in the supplied resume");
     return { requirement: r.requirement.trim(), assessment: r.assessment as MatchRequirementEvidence["assessment"], jd_quote: r.jd_quote.trim(), resume_quote: r.resume_quote.trim() };
   });
   // An attractive set of three easy duties must not hide an explicit mandatory
