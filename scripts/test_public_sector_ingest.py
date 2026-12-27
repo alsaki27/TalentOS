@@ -5,6 +5,7 @@ Run: python3 -m unittest scripts/test_public_sector_ingest.py
 import json
 import os
 import sys
+import argparse
 import unittest
 from unittest import mock
 
@@ -93,6 +94,20 @@ class ParserTests(unittest.TestCase):
                      "A security clearance is preferred.", "You must currently reside in New York.",
                      "Vertical clearance surveys of bridges."):
             self.assertFalse(ingest.ruled_out(text), text)
+
+    def test_sends_while_reading_and_stops_on_time(self):
+        source = {"id": "x", "kind": "fake", "employer": "State of X", "state": "VA"}
+        stubs = [{"id": str(n), "title": "Civil Engineer", "url": "https://x.test", "description": "d"} for n in range(30)]
+        args = argparse.Namespace(match="titles", limit=0, role_group="all")
+        sizes = []
+        with mock.patch.dict(ingest.KINDS, {"fake": (None, None)}), \
+                mock.patch.object(ingest, "fetch_effective_keywords", return_value=[]), \
+                mock.patch.object(ingest, "fetch_seen_external_ids", return_value=set()), \
+                mock.patch.object(ingest, "candidates", return_value=(30, stubs, None)):
+            ingest.collect([source], args, "", "", {}, send=lambda sid, batch: sizes.append(len(batch)))
+            self.assertEqual(sizes, [25, 5])
+            jobs, _ = ingest.collect([source], args, "", "", {}, stop_at=0)
+            self.assertFalse(jobs)
 
     def test_a_broken_list_keeps_what_was_read(self):
         def stubs():

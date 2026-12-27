@@ -63,6 +63,7 @@ SOURCES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public_
 FIELDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "job_pool", "fields.json")
 # Most postings read per posting wanted, so a run of poor matches cannot go on all day.
 READS_PER_SEND = 4
+SEND_EVERY = 25  # matches held back before they are sent
 
 Source = Dict[str, Any]
 Stub = Dict[str, Any]
@@ -570,8 +571,13 @@ def candidates(source: Source, args, profiles: List[Profile], keywords, seen: se
     return listed, [stub for _, stub in take_turns(list(by_field.values()))], cut_short
 
 
-def collect(sources: List[Source], args, base_url: str, secret: str, active: Dict[str, Any]) -> tuple:
-    """(payloads by source id, ids of sources that failed)."""
+def collect(sources: List[Source], args, base_url: str, secret: str, active: Dict[str, Any], send=None,
+            stop_at: Optional[float] = None) -> tuple:
+    """(payloads by source id, ids of sources that failed).
+
+    send(source id, payloads) is called every SEND_EVERY matches and once at the
+    end, so a run that is cut off keeps what it has sent. No posting is read
+    after stop_at (a time.monotonic() value)."""
     profiles = load_profiles(Path(FIELDS_FILE)) if args.match == "fields" else []
     keywords = None
     if args.match == "titles":
@@ -602,8 +608,12 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
     jobs: Dict[str, list] = collections.defaultdict(list)
     errors: collections.Counter = collections.Counter()
     sent = reads = 0
+    waiting: Dict[str, list] = collections.defaultdict(list)
     for source, stub in take_turns(list(queues.values())):
         if args.limit and (sent >= args.limit or reads >= args.limit * READS_PER_SEND):
+            break
+        if stop_at is not None and time.monotonic() >= stop_at:
+            print("::warning::[public-sector] out of time: the postings not read yet wait for the next run")
             break
         sid, detail = source["id"], KINDS[source["kind"]][1]
         try:
@@ -631,6 +641,12 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
             payload["raw"].update(prematched=True, field=fit[0], match_reason=fit[1])
         jobs[sid].append(payload)
         sent += 1
+        if send:
+            waiting[sid].append(payload)
+            if len(waiting[sid]) >= SEND_EVERY:
+                send(sid, waiting.pop(sid))
+    for sid, batch in waiting.items():
+        send(sid, batch)
 
     for sid, count in errors.items():
         if count and not jobs.get(sid):
@@ -649,6 +665,8 @@ def main() -> None:
     parser.add_argument("--role-group", default="all", choices=["all", *get_role_group_ids()],
                         help="Only with --match titles.")
     parser.add_argument("--limit", type=int, default=0, help="Most postings to send per run; 0 = no limit.")
+    parser.add_argument("--max-minutes", type=int, default=230,
+                        help="Stop reading postings after this long (the workflow is cut off at 300).")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--active-file", help="Dry runs only: read the active-fields totals from a file.")
     args = parser.parse_args()
@@ -675,11 +693,16 @@ def main() -> None:
             print("[publicsector-usajobs] skipped: USAJOBS_API_KEY and USAJOBS_EMAIL are not set")
         chosen = [s for s in chosen if s["kind"] != "usajobs"]
 
-    jobs, failed = collect(chosen, args, base_url, secret, active)
-    for sid, batch in jobs.items():
-        print(f"[publicsector-{sid}] to_send={len(batch)}")
+    refused = []
+
+    def send(sid: str, batch: list) -> None:
+        print(f"[publicsector-{sid}] to_send={len(batch)}", flush=True)
         if post_jobs_in_batches(batch, base_url=base_url, ingest_secret=secret, dry_run=args.dry_run)["failed_batches"]:
-            failed.append(sid)
+            refused.append(sid)
+
+    stop_at = time.monotonic() + args.max_minutes * 60
+    jobs, failed = collect(chosen, args, base_url, secret, active, send, stop_at)
+    failed += refused
     by_field = collections.Counter(j["raw"].get("field", "titles") for batch in jobs.values() for j in batch)
     print(f"[public-sector] total to_send={sum(by_field.values())} by field: {dict(by_field.most_common())}")
 
