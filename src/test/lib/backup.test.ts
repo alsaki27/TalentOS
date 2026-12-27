@@ -8,7 +8,11 @@ function fakeTables(tables: Record<string, { id: string; note?: string }[]>) {
   query.mockImplementation(async (sql: string, params: string[]) => {
     const [, table] = sql.match(/FROM (\w+)/)!;
     const limit = Number(sql.match(/LIMIT (\d+)/)![1]);
-    return (tables[table] ?? []).filter((row) => !params.length || row.id > params[0]).slice(0, limit);
+    expect(sql).toContain("row_to_json(t)::text AS json");
+    return (tables[table] ?? [])
+      .filter((row) => !params.length || row.id > params[0])
+      .slice(0, limit)
+      .map((row) => ({ id: row.id, json: JSON.stringify(row) }));
   });
 }
 
