@@ -250,6 +250,9 @@ export const DAILY_AI_CHECKS = 2000;
 // Decisions made before the matching rules last changed are made again while
 // the job is still fresh.
 export const MATCH_RULES_SINCE = "2026-12-27T19:50:00Z";
+// When nearly every check fails, something is broken for all of them: stop
+// spending, and try again an hour later.
+const checksAreFailing = (calls: number, failed: number) => failed >= 20 && failed >= calls * 0.8;
 const FINAL_STATUSES = ["existing_application","application_created","pending_review"];
 
 export async function enqueueArrivalMatching(now = new Date()) {
@@ -261,6 +264,11 @@ export async function enqueueArrivalMatching(now = new Date()) {
         AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days`,
     [MATCH_RULES_SINCE, MAX_EVENT_ATTEMPTS],
   );
+  const recent = await queryOne<{ calls: number; failed: number }>(
+    `SELECT COALESCE(SUM(ai_calls),0)::int AS calls, COALESCE(SUM(failed_count),0)::int AS failed
+       FROM scheduled_candidate_logging_runs WHERE finished_at > NOW() - INTERVAL '1 hour'`,
+  );
+  if (recent && checksAreFailing(recent.calls, recent.failed)) return { skipped:true as const,reason:"AI checks are failing; trying again within an hour." };
   const state = await queryOne<{ is_enabled: boolean; waiting: boolean; ai_left: number; review_left: number }>(
     `SELECT c.is_enabled,
         EXISTS (SELECT 1 FROM scheduled_job_ingestion_events e JOIN jobs j ON j.id=e.job_id
@@ -269,7 +277,7 @@ export async function enqueueArrivalMatching(now = new Date()) {
         ($2::int - COALESCE(used.ai_calls, 0))::int AS ai_left,
         ($3::int - COALESCE(used.applications, 0))::int AS review_left
        FROM scheduled_candidate_logging_config c,
-        (SELECT SUM(ai_calls) AS ai_calls, SUM(applications_created) AS applications
+        (SELECT SUM(ai_calls - failed_count) AS ai_calls, SUM(applications_created) AS applications
            FROM scheduled_candidate_logging_runs WHERE started_at > NOW() - INTERVAL '24 hours') used
       WHERE c.id = true`,
     [MAX_EVENT_ATTEMPTS, DAILY_AI_CHECKS, DAILY_REVIEW_LIMIT],
@@ -287,7 +295,7 @@ export async function enqueueArrivalMatching(now = new Date()) {
 async function logRunOutcome(run: LoggingRun, config: LoggingConfig, candidateCount: number) {
   try {
     const reasons = await query(
-      `SELECT status, left(regexp_replace(reason, '\\d+', 'N', 'g'), 90) AS reason, COUNT(*)::int AS pairs
+      `SELECT status, left(regexp_replace(reason, '\\d+', 'N', 'g'), 220) AS reason, COUNT(*)::int AS pairs
          FROM scheduled_candidate_logging_decisions WHERE run_id=$1 GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`, [run.id]);
     const queued = await query(
       `SELECT j.title, j.company, e.source, d.deterministic_score AS keyword_score, d.match_score
@@ -340,7 +348,7 @@ export async function continueScheduledCandidateLogging() {
     const candidates = await loadCandidates();
     const resumesByCandidate = await loadResumes(candidates.map(candidate => candidate.id));
     jobsLoop: for (const job of jobs) {
-      if (Date.now() >= deadline - 3_000) break;
+      if (Date.now() >= deadline - 3_000 || checksAreFailing(run.ai_calls, run.failed_count)) break;
       if (run.ai_calls >= config.ai_calls_per_run || run.applications_created >= config.max_applications_per_run) { capped=true;break; }
       state.currentEventId=job.event_id;
       await beat();
@@ -363,9 +371,12 @@ export async function continueScheduledCandidateLogging() {
         for (const candidate of candidates) {
           if (Date.now() >= deadline - 3_000) break jobsLoop;
           const resumes=(resumesByCandidate.get(candidate.id) ?? []).filter(resume => resume.status === "approved");
-          const prior=await queryOne<{status:string;updated_at:string}>(`SELECT status,updated_at FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
+          const prior=await queryOne<{status:string;updated_at:string;run_id:string}>(`SELECT status,updated_at,run_id FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
           if (prior && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
             && (FINAL_STATUSES.includes(prior.status) || new Date(prior.updated_at) >= new Date(MATCH_RULES_SINCE))) continue;
+          // Already failed in this run: a later run retries it. Trying again here
+          // would restart the job every chunk and never get past it.
+          if (prior?.status === "ai_failed" && prior.run_id === run.id) {aiFailed=true;continue;}
           const common={job,candidateId:candidate.id,priority:candidate.priority};
           if (!resumes.length) {await saveDecision(run,{...common,status:"no_approved_resume",reason:"No approved base resume is available."});run.skipped_count++;await beat();continue;}
           const [application,review]=await Promise.all([
@@ -401,7 +412,9 @@ export async function continueScheduledCandidateLogging() {
           if (stage2.status==="failed") {
             run.failed_count++; aiFailed=true;
             await saveDecision(run,{...decision,status:"ai_failed",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
+            console.warn(`[matching check failed] ${stage2.provider} ${stage2.model ?? ""}: ${stage2.failureReason.slice(0, 300)}`);
             if (stage2.retryAfterMs) { retryAfterMs=stage2.retryAfterMs; break jobsLoop; }
+            if (checksAreFailing(run.ai_calls, run.failed_count)) break jobsLoop;
             await beat();continue;
           }
           run.input_tokens+=stage2.inputTokens;run.output_tokens+=stage2.outputTokens;
@@ -430,7 +443,7 @@ export async function continueScheduledCandidateLogging() {
     if (currentEventId) await setEventState(run,currentEventId,"pending");
     // An empty load also covers events whose job has since been deleted.
     const finished=!jobs.length||state.completedEventIds.length>=state.eventIds.length;
-    const status=finished?"completed":capped?"partial":"running";
+    const status=finished?"completed":capped||checksAreFailing(run.ai_calls, run.failed_count)?"partial":"running";
     await checkpointLoggingRun(run,{...state,currentEventId:null,leaseToken:null,leaseUntil:null,
       phase:status!=="running"?"finished":retryAfterMs?"waiting":"queued",
       nextAttemptAt:retryAfterMs?new Date(Date.now()+retryAfterMs).toISOString():null},status);
