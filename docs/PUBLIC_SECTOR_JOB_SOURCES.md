@@ -4,9 +4,17 @@
 to Job CEO, the same way `actalent_ingest.py` does. The workflow
 `public-sector-sources-ingest.yml` runs it daily at 23:30 UTC.
 
-As for Actalent, only titles that pass the role-group keywords are sent.
-`--all-titles` turns that off, but Job CEO's keep-or-drop step only knows the
-OSP, fiber, GIS and CAD fields, and a dropped posting does not come back.
+## What gets sent
+
+Postings are matched against every field in `scripts/job_pool/fields.json`, the
+way the job pool does it (senior roles, internships, faculty posts and roles
+asking for more than 5 years are left out). They are marked `prematched`, so Job
+CEO keeps them without the QA Bouncer. At most 100 are sent a day, taking boards
+and fields in turn.
+
+- Actalent's fiber/CAD/GIS title filter instead: set the repository variable
+  `PUBLIC_SECTOR_MATCH` to `titles`.
+- Daily cap: repository variable `PUBLIC_SECTOR_LIMIT`.
 
 ## Sources
 

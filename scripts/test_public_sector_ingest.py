@@ -72,6 +72,17 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(payload["raw"]["source"], "publicsector-fl")
         self.assertEqual(payload["raw"]["eligibility_text"], ["Applicants must be U.S. citizens."])
 
+    def test_field_matching(self):
+        profiles = ingest.load_profiles(ingest.Path(ingest.FIELDS_FILE))
+        self.assertEqual(ingest.title_field(profiles, "Civil Engineer"), ("civil", False))
+        self.assertIsNone(ingest.title_field(profiles, "Civil Engineer Intern"))
+        stub = {"title": "Civil Engineer", "description": "Design stormwater systems in AutoCAD.", "state": "VA"}
+        self.assertEqual(ingest.field_match(profiles, stub)[0], "civil")
+        self.assertIsNone(ingest.field_match(profiles, {**stub, "description": "Requires 10 years of experience."}))
+
+    def test_take_turns(self):
+        self.assertEqual(ingest.take_turns([[1, 2, 3], [4], []]), [1, 4, 2, 3])
+
     def test_every_source_has_a_parser_and_a_safe_name(self):
         with open(ingest.SOURCES_FILE, encoding="utf-8") as handle:
             sources = json.load(handle)["sources"]

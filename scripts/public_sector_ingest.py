@@ -3,9 +3,15 @@
 
 The sources are listed in public_sector_sources.json. Each "kind" is one board
 platform with two steps: list(source) yields a stub per posting (id, title,
-url), and detail(source, stub) returns the full posting. As for Actalent, a
-posting's page is fetched only when its id is new and its title passes the
-shared role-group keywords.
+url), and detail(source, stub) returns the full posting. A posting's page is
+fetched only when its id is new and its title could fit.
+
+--match decides what fits:
+  fields (default)  every field in job_pool/fields.json, matched the way the job
+                    pool does it. These are marked prematched, so Job CEO's
+                    OSP/fiber/GIS/CAD check does not drop them.
+  titles            the role-group keywords only, as for Actalent.
+--limit caps a run across all sources, taking sources and fields in turn.
 
 Each source posts under its own raw.source, "publicsector-<id>".
 The USAJOBS source needs USAJOBS_API_KEY and USAJOBS_EMAIL (the address the key
@@ -17,6 +23,7 @@ Environment: INGEST_SECRET (required unless --dry-run), BASE_URL.
 from __future__ import annotations
 
 import argparse
+import collections
 import io
 import json
 import os
@@ -24,6 +31,7 @@ import re
 import sys
 import time
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -44,8 +52,13 @@ from agency_sources_common import (  # noqa: E402
     post_jobs_in_batches,
     resolve_base_url,
 )
+from job_pool.inflow import _NOT_FOR_US  # noqa: E402  (internships, faculty posts)
+from job_pool.match import Profile, evaluate, load_profiles  # noqa: E402
 
 SOURCES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public_sector_sources.json")
+FIELDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "job_pool", "fields.json")
+# Most postings read per posting wanted, so a run of poor matches cannot go on all day.
+READS_PER_SEND = 4
 
 Source = Dict[str, Any]
 Stub = Dict[str, Any]
@@ -418,45 +431,129 @@ def build_payload(source: Source, stub: Stub) -> Dict[str, Any]:
     }
 
 
-def run_source(source: Source, args, base_url: str, secret: str) -> bool:
-    """Returns False when the source failed. One source never stops another."""
-    name = f"publicsector-{source['id']}"
-    list_jobs, detail = KINDS[source["kind"]]
-    keywords = fetch_effective_keywords(base_url, secret or "unused-in-dry-run", args.role_group)
-    seen = fetch_seen_external_ids(base_url, secret or "unused-in-dry-run", name)
+def title_field(profiles: List[Profile], title: str) -> Optional[tuple]:
+    """(field, is_general) the title could fit, before the description is read."""
+    if _NOT_FOR_US.search(title):
+        return None
+    general = None
+    for profile in profiles:
+        if profile.excluded(title):
+            continue
+        if profile.title_hit(title):
+            return profile.id, False
+        # A broad title counts only if the description then shows the skills.
+        if general is None and profile._general and profile._general.search(title):
+            general = profile.id, True
+    return general
 
-    listed, errors, jobs = 0, 0, []
-    for stub in list_jobs(source):
+
+def field_match(profiles: List[Profile], stub: Stub) -> Optional[tuple]:
+    """(field, reason) for the best field the whole posting fits, or None."""
+    posting = {"title": stub["title"], "description": stub["description"], "country": "US",
+               "region": stub.get("state"), "city": stub.get("city"), "location_text": stub.get("location")}
+    cache: dict = {}
+    review = None
+    for profile in profiles:
+        verdict, reason = evaluate(profile, posting, cache)
+        # Skills without a fitting title are too often another job altogether.
+        if verdict == "no" or not reason.startswith(("title", "general title")):
+            continue
+        if verdict == "match":
+            return profile.id, reason
+        review = review or (profile.id, reason)
+    return review
+
+
+def take_turns(groups: List[list]) -> list:
+    """One item from each group in turn, so a big board or field cannot take the whole cap."""
+    queues = [collections.deque(g) for g in groups if g]
+    out = []
+    while queues:
+        out.extend(q.popleft() for q in queues)
+        queues = [q for q in queues if q]
+    return out
+
+
+def candidates(source: Source, args, profiles: List[Profile], keywords, seen: set) -> tuple:
+    """(postings listed, new postings worth reading in the order to read them)."""
+    listed = 0
+    by_field: Dict[str, list] = collections.defaultdict(list)
+    for stub in KINDS[source["kind"]][0](source):
         listed += 1
-        if stub["id"].lower() in seen or not (args.all_titles or job_title_matches(stub["title"], keywords)):
+        if stub["id"].lower() in seen:
             continue
-        if args.limit and len(jobs) >= args.limit:
-            continue
+        if args.match == "titles":
+            fit = ("titles", False) if job_title_matches(stub["title"], keywords) else None
+        else:
+            fit = title_field(profiles, stub["title"])
+        if fit:
+            by_field[fit[0]].append((fit[1], stub))
+    for group in by_field.values():
+        # Exact titles before broad ones, newest first within each.
+        group.sort(key=lambda item: item[1].get("posted_at") or "", reverse=True)
+        group.sort(key=lambda item: item[0])
+    return listed, [stub for _, stub in take_turns(list(by_field.values()))]
+
+
+def collect(sources: List[Source], args, base_url: str, secret: str) -> tuple:
+    """(payloads by source id, ids of sources that failed)."""
+    profiles = load_profiles(Path(FIELDS_FILE)) if args.match == "fields" else []
+    keywords = None
+    if args.match == "titles":
+        keywords = fetch_effective_keywords(base_url, secret or "unused-in-dry-run", args.role_group)
+    failed, listed, queues = [], {}, {}
+    for source in sources:
+        sid = source["id"]
         try:
-            full = detail(source, stub) if detail else stub
-        except FetchError as exc:
-            errors += 1
-            print(f"  [error] {name} {stub['id']}: {exc}")
+            seen = fetch_seen_external_ids(base_url, secret or "unused-in-dry-run", f"publicsector-{sid}")
+            listed[sid], found = candidates(source, args, profiles, keywords, seen)
+        except Exception as exc:  # noqa: BLE001 — report it and go on to the next board
+            print(f"::error::[publicsector-{sid}] {type(exc).__name__}: {exc}")
+            failed.append(sid)
+            continue
+        print(f"[publicsector-{sid}] listed={listed[sid]}, worth reading={len(found)}", flush=True)
+        if listed[sid] == 0 and source["kind"] != "usajobs":
+            print(f"::error::[publicsector-{sid}] the board listed no postings, so its page layout has probably changed")
+            failed.append(sid)
+        queues[sid] = [(source, stub) for stub in found]
+
+    jobs: Dict[str, list] = collections.defaultdict(list)
+    errors: collections.Counter = collections.Counter()
+    sent = reads = 0
+    for source, stub in take_turns(list(queues.values())):
+        if args.limit and (sent >= args.limit or reads >= args.limit * READS_PER_SEND):
+            break
+        sid, detail = source["id"], KINDS[source["kind"]][1]
+        try:
+            if detail:
+                reads += 1
+                full = detail(source, stub)
+            else:
+                full = stub
+        except Exception as exc:  # noqa: BLE001 — one bad posting never stops the run
+            errors[sid] += 1
+            print(f"  [error] publicsector-{sid} {stub['id']}: {exc}")
             continue
         if full.get("closing_date") and full["closing_date"] < date.today().isoformat():
             continue
         if not full.get("description"):
-            errors += 1
-            print(f"  [error] {name} {stub['id']}: empty description")
+            errors[sid] += 1
+            print(f"  [error] publicsector-{sid} {stub['id']}: empty description")
             continue
-        jobs.append(build_payload(source, full))
+        payload = build_payload(source, {**full, "state": full.get("state") or source["state"]})
+        if args.match == "fields":
+            fit = field_match(profiles, {**full, "state": full.get("state") or source["state"]})
+            if not fit:
+                continue
+            payload["raw"].update(prematched=True, field=fit[0], match_reason=fit[1])
+        jobs[sid].append(payload)
+        sent += 1
 
-    print(f"[{name}] listed={listed}, to_send={len(jobs)}, errors={errors}")
-    if listed == 0 and source["kind"] != "usajobs":
-        print(f"::error::[{name}] the board listed no postings, so its page layout has probably changed")
-        return False
-    if errors and not jobs:
-        print(f"::error::[{name}] every posting that was tried failed")
-        return False
-    if not jobs:
-        return True
-    result = post_jobs_in_batches(jobs, base_url=base_url, ingest_secret=secret, dry_run=args.dry_run)
-    return not result["failed_batches"]
+    for sid, count in errors.items():
+        if count and not jobs.get(sid):
+            print(f"::error::[publicsector-{sid}] {count} postings failed and none worked")
+            failed.append(sid)
+    return jobs, failed
 
 
 def main() -> None:
@@ -465,9 +562,10 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", default="all", choices=["all", *[s["id"] for s in sources]])
-    parser.add_argument("--role-group", default="all", choices=["all", *get_role_group_ids()])
-    parser.add_argument("--all-titles", action="store_true", help="Skip the title keyword filter.")
-    parser.add_argument("--limit", type=int, default=0, help="Most postings to send per source.")
+    parser.add_argument("--match", default="fields", choices=["fields", "titles"])
+    parser.add_argument("--role-group", default="all", choices=["all", *get_role_group_ids()],
+                        help="Only with --match titles.")
+    parser.add_argument("--limit", type=int, default=100, help="Most postings to send per run; 0 = no limit.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -476,22 +574,22 @@ def main() -> None:
         sys.exit("ERROR: INGEST_SECRET is required unless --dry-run is set.")
     base_url = resolve_base_url()
 
-    failed = []
-    for source in sources:
-        if args.source not in ("all", source["id"]):
-            continue
-        if source["kind"] == "usajobs" and not (os.environ.get("USAJOBS_API_KEY") and os.environ.get("USAJOBS_EMAIL")):
+    chosen = [s for s in sources if args.source in ("all", s["id"])]
+    if not (os.environ.get("USAJOBS_API_KEY") and os.environ.get("USAJOBS_EMAIL")):
+        if any(s["kind"] == "usajobs" for s in chosen):
             print("[publicsector-usajobs] skipped: USAJOBS_API_KEY and USAJOBS_EMAIL are not set")
-            continue
-        try:
-            if not run_source(source, args, base_url, secret):
-                failed.append(source["id"])
-        except Exception as exc:  # noqa: BLE001 — report it and go on to the next board
-            print(f"::error::[publicsector-{source['id']}] {type(exc).__name__}: {exc}")
-            failed.append(source["id"])
+        chosen = [s for s in chosen if s["kind"] != "usajobs"]
+
+    jobs, failed = collect(chosen, args, base_url, secret)
+    for sid, batch in jobs.items():
+        print(f"[publicsector-{sid}] to_send={len(batch)}")
+        if post_jobs_in_batches(batch, base_url=base_url, ingest_secret=secret, dry_run=args.dry_run)["failed_batches"]:
+            failed.append(sid)
+    by_field = collections.Counter(j["raw"].get("field", "titles") for batch in jobs.values() for j in batch)
+    print(f"[public-sector] total to_send={sum(by_field.values())} by field: {dict(by_field.most_common())}")
 
     if failed:
-        sys.exit(f"Failed sources: {', '.join(failed)}")
+        sys.exit(f"Failed sources: {', '.join(sorted(set(failed)))}")
 
 
 if __name__ == "__main__":
