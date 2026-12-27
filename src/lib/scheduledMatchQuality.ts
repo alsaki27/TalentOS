@@ -1,7 +1,7 @@
 import { needsClearanceOrCitizenship } from "@/lib/candidateJobMatcher";
 /** Admission policy for automated suggestions. Manual extension captures keep their review flow. */
-export const SCHEDULED_MATCH_POLICY_VERSION = "precision-v1";
-export const SCHEDULED_MATCH_MIN_SCORE = 85;
+export const SCHEDULED_MATCH_POLICY_VERSION = "review-v2";
+export const SCHEDULED_MATCH_MIN_SCORE = 70;
 
 export interface MatchRequirementEvidence {
   requirement: string;
@@ -84,25 +84,33 @@ export function parseScheduledAssessment(value: unknown, description: string, re
   };
 }
 
+// What reaches a recruiter's review queue: a close match, not a proven one.
+// Missing skills, location preferences and the model's own cautions are shown to
+// the recruiter; the wrong role, too senior or short on experience are not
+// queued. A person still approves before anything becomes an application.
 export function scheduledSuggestionQuality(input: {
   tier: string; score: number; hardGates: string[]; assessment?: ScheduledMatchAssessment;
   inputHashes?: ScheduledMatchQuality["inputHashes"];
 }): ScheduledMatchQuality {
   const reasons: string[] = [];
-  if (input.tier !== "strong") reasons.push(`AI tier is ${input.tier}; automated suggestions require Strong.`);
+  if (input.tier === "reject") reasons.push("AI tier is reject.");
   if (!Number.isInteger(input.score) || input.score < SCHEDULED_MATCH_MIN_SCORE || input.score > 100) reasons.push(`AI score must be an integer from ${SCHEDULED_MATCH_MIN_SCORE} to 100.`);
-  reasons.push(...input.hardGates);
   const a = input.assessment;
   if (!a) reasons.push("Structured job-to-resume evidence is missing.");
   else {
     if (a.requirements.length < 3) reasons.push("At least three core requirements need evidence.");
-    if (a.role_fit !== "aligned") reasons.push(`Role family is ${a.role_fit}.`);
-    if (a.seniority_fit !== "aligned") reasons.push(`Seniority is ${a.seniority_fit}.`);
-    if (!["meets", "not_stated"].includes(a.experience_fit)) reasons.push(`Required experience is ${a.experience_fit}.`);
-    if (a.preferences_fit !== "compatible") reasons.push(`Candidate preferences are ${a.preferences_fit}.`);
-    for (const r of a.requirements) if (r.assessment !== "met") reasons.push(`${r.requirement}: ${r.assessment}.`);
+    if (a.role_fit === "mismatch") reasons.push("Role family is mismatch.");
+    if (a.seniority_fit === "mismatch") reasons.push("Seniority is mismatch.");
+    if (a.experience_fit === "shortfall") reasons.push("Required experience is shortfall.");
   }
   return { policyVersion: SCHEDULED_MATCH_POLICY_VERSION, assessment: a, reasons: [...new Set(reasons)], inputHashes: input.inputHashes };
+}
+
+/** What a recruiter should check on a queued match. */
+export function reviewCautions(hardGates: string[], assessment?: ScheduledMatchAssessment): string[] {
+  const unmet = (assessment?.requirements ?? []).filter((r) => r.assessment !== "met").map((r) => `${r.requirement}: ${r.assessment}.`);
+  if (assessment?.preferences_fit === "conflict") unmet.push("Candidate preferences conflict.");
+  return [...new Set([...hardGates, ...unmet])].slice(0, 12);
 }
 
 export function scheduledJobQualityReasons(job: { title: string; company: string | null; posted_at: string | null }, description: string, freshnessDays: number, now = new Date()): string[] {
