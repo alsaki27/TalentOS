@@ -182,3 +182,17 @@ describe("leased stuck step service", () => {
     expect(mocks.withLease).not.toHaveBeenCalled();
   });
 });
+
+describe("stop records", () => {
+  const stop = { reason: "filled_value_not_verified", phase: "filling", control: "text", position: 2, count: 5,
+    line: 120, worker: "0.0.1+abc", asked: ["text:2"] };
+
+  it("takes the file and job site newer workers name, and nothing else", () => {
+    for (const sent of [stop, { ...stop, file: "page-form", site: "pinpoint" }]) {
+      expect(parseStuckRequest({ step: "observe", stop: sent })).toEqual({ step: "observe", stop: sent });
+    }
+    for (const extra of [{ file: "C:\\Users\\Someone" }, { site: "Jane Doe" }, { site: 3 }, { question: "Name" }]) {
+      expect(parseStuckRequest({ step: "observe", stop: { ...stop, ...extra } })).toBeNull();
+    }
+  });
+});

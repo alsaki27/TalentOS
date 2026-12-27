@@ -14,7 +14,7 @@ const MAX_GROUPS = 10;
 const NO_BRIEF = new Set(["recovered", "not_actionable"]);
 
 interface Group {
-  portal: string; reason: string; phase: string; control: string; line: number;
+  portal: string; reason: string; phase: string; control: string; line: number; file: string | null;
   tickets: number; candidates: number; boards: number; workers: string[];
 }
 
@@ -22,16 +22,17 @@ interface Group {
 const FOR_PEOPLE = ["missing_required_answers", "missing_verified_contact", "invalid_approved_answer", "approved_answers_changed",
   "captcha_required", "employer_sign_in_required", "references_required", "resume_unavailable", "final_review_ready", "cancelled"];
 
-export const gapKey = (group: Pick<Group, "portal" | "reason" | "phase" | "control" | "line">) =>
-  [group.portal, group.reason, group.phase, group.control, group.line].join("|");
+/** Older workers name no file: their line is in ats-preparation.cjs. */
+export const gapKey = (group: Pick<Group, "portal" | "reason" | "phase" | "control" | "line"> & { file?: string | null }) =>
+  [group.portal, group.reason, group.phase, group.control, group.file ? `${group.file}:${group.line}` : group.line].join("|");
 
 /** The brief is written by code, so nothing the model says reaches an engineer as fact. */
-export function gapBrief(input: GapInput, kind: string): string {
+export function gapBrief(input: GapInput, kind: string, file?: string | null): string {
   const tried = input.recoveries.length
     ? input.recoveries.map(row => `${row.remedy} cleared ${row.cleared} of ${row.cleared + row.failed}`).join("; ") : "none";
   return [
     `${kind.replace(/_/g, " ")}: ${input.reason} on ${input.portal}, ${input.control} control, while ${input.phase.replace(/_/g, " ")}.`,
-    `Worker source line ${input.sourceLine}.`,
+    file ? `Worker source ${file}.cjs line ${input.sourceLine}.` : `Worker source line ${input.sourceLine}.`,
     `${input.tickets7d} tickets and ${input.candidates7d} candidates on ${input.boards7d} employer board${input.boards7d === 1 ? "" : "s"} in 7 days.`,
     `Recoveries tried: ${tried}.`,
   ].join(" ");
@@ -45,7 +46,8 @@ async function openGroups(limit: number, mode: string): Promise<Array<{ group: G
       WHERE prompt_version='freefall-observe-v1' AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 1`);
   const groups = await query<Group>(
     `WITH stops AS (
-       SELECT r.application_id, r.candidate_id, r.summary->>'portal' AS portal, r.summary->>'reason' AS reason,
+       SELECT r.application_id, r.candidate_id, COALESCE(r.summary->>'site', r.summary->>'portal') AS portal,
+              r.summary->>'reason' AS reason, r.summary->>'file' AS file,
               r.summary->>'phase' AS phase, r.summary->>'control' AS control, (r.summary->>'line')::int AS line,
               r.summary->>'worker' AS worker,
               lower(regexp_replace(COALESCE(NULLIF(j.apply_url,''),j.source_url,''), '^(https?://[^/?#]+(/[^/?#]+)?).*$', '\\1')) AS board
@@ -55,21 +57,21 @@ async function openGroups(limit: number, mode: string): Promise<Array<{ group: G
         WHERE r.prompt_version='freefall-observe-v1' AND r.created_at >= now()-interval '7 days'
           AND r.summary->>'reason' <> ALL($3::text[])
      )
-     SELECT portal,reason,phase,control,line,count(DISTINCT application_id)::int AS tickets,
+     SELECT portal,reason,phase,control,line,file,count(DISTINCT application_id)::int AS tickets,
             count(DISTINCT candidate_id)::int AS candidates,count(DISTINCT board)::int AS boards,
             array_agg(DISTINCT worker) AS workers
        FROM stops s
       WHERE NOT EXISTS (
               SELECT 1 FROM ai_apply_agent_suggestions g
-               WHERE g.automation_id=$1 AND g.payload->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,s.line::text)
+               WHERE g.automation_id=$1 AND g.payload->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,concat_ws(':',s.file,s.line::text))
                  AND (g.status='proposed' OR g.created_at >= now()-interval '14 days'))
         AND NOT EXISTS (
               SELECT 1 FROM ai_apply_agent_runs done
-               WHERE done.automation_id=$1 AND done.summary->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,s.line::text)
+               WHERE done.automation_id=$1 AND done.summary->>'groupKey'=concat_ws('|',s.portal,s.reason,s.phase,s.control,concat_ws(':',s.file,s.line::text))
                  AND done.created_at >= now()-interval '20 hours'
                  -- A Shadow run writes no brief, so it does not count once staff switch to Suggest.
                  AND done.mode=$4)
-      GROUP BY portal,reason,phase,control,line
+      GROUP BY portal,reason,phase,control,line,file
      HAVING count(DISTINCT application_id) >= 3
       ORDER BY count(DISTINCT application_id) DESC,count(DISTINCT candidate_id) DESC
       LIMIT $2`, [GAP_FINDER_ID, limit, FOR_PEOPLE, mode]);
@@ -114,7 +116,7 @@ export async function runGapFinder() {
     // No ticket or candidate: this is for engineering, never for an AE's desk.
     await recordAiApplyAgentSuggestion({ runId: run.runId, automationId: GAP_FINDER_ID, kind: "adapter_gap",
       payload: { groupKey, class: run.output.class, tickets: input.tickets7d, candidates: input.candidates7d,
-        brief: gapBrief(input, run.output.class) },
+        brief: gapBrief(input, run.output.class, group.file) },
       evidence: { confidence: run.output.confidence } });
   }
   return { checked: groups.length };

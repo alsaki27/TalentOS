@@ -303,7 +303,8 @@ describe.skipIf(!url)("ATS-only public pickup in PostgreSQL", () => {
         if (header) request.headers.set("X-TalentOS-Stop-Sites", header);
         const response = await publicClaim(request);
         expect(response.status).toBe(200);
-        expect((await response.json()).stopSites).toBe(expected);
+        const offer = await response.json();
+        expect([offer.stopSites, offer.stopSiteDetail]).toEqual([expected, expected]);
       }));
     });
     it.each([[undefined, false], ["2", true]])("lists remedies only for a worker that asked: header %s", async (header, listed) => {
