@@ -1,3 +1,4 @@
+import time
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
@@ -101,6 +102,24 @@ class BoardsTest(unittest.TestCase):
                 mock.patch.object(boards, "WORKDAY_GAP_SECONDS", 0):
             self.assertEqual(boards.request_json("GET", "https://t.wd1.myworkdayjobs.com/x"), {"total": 0})
         self.assertEqual(request.call_count, 2)
+
+    def test_slow_workday_boards_do_not_hold_up_the_others(self):
+        order = []
+
+        def slow(board, wanted, seen=frozenset()):
+            time.sleep(0.05)
+            order.append("workday")
+            return []
+
+        def quick(board, wanted):
+            order.append("lever")
+            return []
+
+        chosen_boards = [{"ats": "workday", "slug": str(n), "name": f"W{n}"} for n in range(10)]
+        chosen_boards.append({"ats": "lever", "slug": "l", "name": "L"})
+        with mock.patch.dict(boards.FETCHERS, {"workday": slow, "lever": quick}):
+            _, read, _ = inflow.read_boards(chosen_boards, [])
+        self.assertEqual((order[0], len(read)), ("lever", 11))
 
 
 if __name__ == "__main__":

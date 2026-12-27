@@ -19,10 +19,11 @@ from .pool import CA_REGIONS, US_REGIONS, country_of
 
 USER_AGENT = "TalentOS-JobIngest/1.0 (+https://talent.skarion.com)"
 ATS = ("greenhouse", "lever", "ashbyhq", "workday")
-WORKDAY_PAGES = 3  # newest first; the run is daily
+WORKDAY_PAGES = 1  # the 20 newest; the run is daily and the feed covers the rest
+WORKDAY_MAX_AGE_DAYS = 3
 MAX_AGE_DAYS = 14
 # Workday limits by caller across all its employers, so requests share one pace.
-WORKDAY_GAP_SECONDS = 0.4
+WORKDAY_GAP_SECONDS = 1.0
 _workday_lock = threading.Lock()
 _workday_next = [0.0]
 _TAG = re.compile(r"<[^>]+>")
@@ -58,7 +59,7 @@ def request_json(method: str, url: str, **kwargs):
         if response.status_code not in (429, 500, 502, 503, 504) or attempt == attempts - 1:
             break
         after = response.headers.get("Retry-After", "")
-        wait = min(int(after), 120) if after.isdigit() else 10 * (attempt + 1)
+        wait = min(int(after), 60) if after.isdigit() else 10 * (attempt + 1)
         if on_workday and response.status_code == 429:
             _hold_workday(wait)
         else:
@@ -137,7 +138,7 @@ def ashbyhq(board: dict, wanted) -> list[dict]:
 def posted_long_ago(posted_on: str) -> bool:
     """Workday says "Posted Today", "Posted 5 Days Ago" or "Posted 30+ Days Ago"."""
     days = re.search(r"(\d+)\+? Days", posted_on or "")
-    return bool(days) and (int(days.group(1)) > MAX_AGE_DAYS or "+" in posted_on)
+    return bool(days) and (int(days.group(1)) > WORKDAY_MAX_AGE_DAYS or "+" in posted_on)
 
 
 def workday(board: dict, wanted, seen: frozenset = frozenset()) -> list[dict]:
