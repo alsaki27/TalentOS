@@ -6,7 +6,7 @@ name: Job Pool Ingest (field-matched postings)
 # agency (21:00 UTC) runs.
 #
 # Off switch: set the repository variable JOB_POOL_INFLOW to "off".
-# Size: JOB_POOL_LIMIT (default 300) postings a day.
+# Size: JOB_POOL_LIMIT (default 1000) postings a day.
 
 on:
   schedule:
@@ -49,7 +49,7 @@ jobs:
           BASE_URL: ${{ vars.TALENTOS_BASE_URL || 'https://talent.skarion.com' }}
           INGEST_SECRET: ${{ secrets.JOB_CEO_INGEST_SECRET }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          LIMIT: ${{ github.event.inputs.limit || vars.JOB_POOL_LIMIT || '300' }}
+          LIMIT: ${{ github.event.inputs.limit || vars.JOB_POOL_LIMIT || '1000' }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           ARGS=(--limit "$LIMIT")
