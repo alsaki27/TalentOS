@@ -77,3 +77,5 @@ graphify-out/.graphify_*
 # throwaway debug output and one-off scripts (may hold keys or candidate data)
 /scratch/
 /.dbg/
+
+__pycache__/
