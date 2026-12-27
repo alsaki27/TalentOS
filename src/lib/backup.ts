@@ -5,7 +5,7 @@
 // for next time that isn't down to luck.
 
 import { query } from "@/server/db/neon";
-import { uploadFile, downloadFile } from "@/server/storage/storageApi";
+import { uploadFileInParts, downloadFile } from "@/server/storage/storageApi";
 
 const BACKUP_TABLES = ["candidates", "jobs", "applications", "resumes"] as const;
 const RESTORE_TABLES = ["candidates", "jobs", "resumes", "applications"] as const;
@@ -16,23 +16,41 @@ export interface BackupSnapshot {
   counts: Record<string, number>;
 }
 
-export async function buildBackupSnapshot(): Promise<BackupSnapshot> {
-  const tables: Record<string, unknown[]> = {};
-  const counts: Record<string, number> = {};
+// Rows are read and written in batches: these tables no longer fit in a
+// Worker's 128 MB at once, which failed every scheduled backup.
+const BATCH_ROWS = 200;
 
-  for (const table of BACKUP_TABLES) {
-    const rows = await query(`SELECT * FROM ${table}`, []);
-    tables[table] = rows ?? [];
-    counts[table] = rows?.length ?? 0;
+// The snapshot as JSON text, a piece at a time, one row per line. `counts` is
+// filled in as rows are read and written last.
+export async function* backupSnapshotJson(takenAt: string, counts: Record<string, number>) {
+  yield `{"takenAt":${JSON.stringify(takenAt)},"tables":{`;
+  for (const [index, table] of BACKUP_TABLES.entries()) {
+    yield `${index ? "," : ""}${JSON.stringify(table)}:[`;
+    let after: unknown = null;
+    counts[table] = 0;
+    for (;;) {
+      const rows: Record<string, unknown>[] =
+        (await query<Record<string, unknown>>(
+          `SELECT * FROM ${table}${after === null ? "" : " WHERE id > $1"} ORDER BY id LIMIT ${BATCH_ROWS}`,
+          after === null ? [] : [after]
+        )) ?? [];
+      if (!rows.length) break;
+      yield `${counts[table] ? "," : ""}\n${rows.map((row) => JSON.stringify(row)).join(",\n")}`;
+      counts[table] += rows.length;
+      if (rows.length < BATCH_ROWS) break;
+      after = rows[rows.length - 1].id;
+    }
+    yield "]";
   }
-
-  return { takenAt: new Date().toISOString(), tables, counts };
+  yield `},"counts":${JSON.stringify(counts)}}`;
 }
 
-export async function storeBackupSnapshot(snapshot: BackupSnapshot): Promise<string> {
-  const path = `backups/${snapshot.takenAt.replace(/[:.]/g, "-")}.json`;
-  await uploadFile(path, new TextEncoder().encode(JSON.stringify(snapshot)), "application/json");
-  return path;
+export async function storeBackupSnapshot() {
+  const takenAt = new Date().toISOString();
+  const counts: Record<string, number> = {};
+  const path = `backups/${takenAt.replace(/[:.]/g, "-")}.json`;
+  await uploadFileInParts(path, backupSnapshotJson(takenAt, counts), "application/json");
+  return { path, takenAt, counts };
 }
 
 export function parseBackupSnapshot(input: unknown): BackupSnapshot {

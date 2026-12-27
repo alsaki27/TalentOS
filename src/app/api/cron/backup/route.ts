@@ -1,10 +1,10 @@
 // src/app/api/cron/backup/route.ts
-// GET -> daily snapshot of candidates/jobs/applications/resumes to Supabase Storage
+// GET -> daily snapshot of candidates/jobs/applications/resumes to R2
 // (see vercel.json for the schedule). Gated by CRON_SECRET, same pattern as
 // /api/cron/import-sources — src/middleware.ts's /api/cron bypass covers this too.
 
 import { NextRequest, NextResponse } from "next/server";
-import { buildBackupSnapshot, storeBackupSnapshot } from "@/lib/backup";
+import { storeBackupSnapshot } from "@/lib/backup";
 import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
 import { recordJobAttempt, recordJobSuccess, recordJobFailure } from "@/server/services/scheduledJobService";
 
@@ -36,18 +36,17 @@ export async function GET(req: NextRequest) {
   await recordJobAttempt("backup");
 
   try {
-    const snapshot = await buildBackupSnapshot();
-    const path = await storeBackupSnapshot(snapshot);
+    const { path, counts } = await storeBackupSnapshot();
     await logBackupAttempt("backup.created", {
       storedAt: new Date().toISOString(),
       startedAt,
       path,
-      counts: snapshot.counts,
+      counts,
     });
     const durationMs = Date.now() - startedMs;
-    const summary = JSON.stringify({ path, counts: snapshot.counts, startedAt });
+    const summary = JSON.stringify({ path, counts, startedAt });
     await recordJobSuccess("backup", durationMs, summary);
-    return NextResponse.json({ path, counts: snapshot.counts });
+    return NextResponse.json({ path, counts });
   } catch (err: any) {
     const durationMs = Date.now() - startedMs;
     const errMsg = err.message ?? "backup failed";

@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { requireCurrentUser } from "@/lib/auth";
-import { buildBackupSnapshot } from "@/lib/backup";
+import { backupSnapshotJson } from "@/lib/backup";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +12,22 @@ export async function GET() {
   const { response } = await requireCurrentUser();
   if (response) return response;
 
-  const snapshot = await buildBackupSnapshot();
-  const filename = `skarion-backup-${snapshot.takenAt.replace(/[:.]/g, "-")}.json`;
+  const takenAt = new Date().toISOString();
+  const filename = `skarion-backup-${takenAt.replace(/[:.]/g, "-")}.json`;
+  const pieces = backupSnapshotJson(takenAt, {});
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await pieces.next();
+      if (done) controller.close();
+      else controller.enqueue(encoder.encode(value));
+    },
+    async cancel() {
+      await pieces.return();
+    },
+  });
 
-  return new NextResponse(JSON.stringify(snapshot), {
+  return new NextResponse(body, {
     headers: {
       "Content-Type": "application/json",
       "Content-Disposition": `attachment; filename="${filename}"`,
