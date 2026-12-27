@@ -30,7 +30,7 @@ jobs:
   ingest:
     if: vars.JOB_POOL_INFLOW != 'off'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v4
         with:
