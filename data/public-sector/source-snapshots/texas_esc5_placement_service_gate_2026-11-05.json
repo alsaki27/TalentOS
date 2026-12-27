@@ -1,0 +1,36 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:00:07+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-05",
+    "region": "ESC05 Region 5 - Beaumont",
+    "label": "Employment Page",
+    "host": "www.esc5.net"
+  },
+  "official_employment_overview_url": "https://www.esc5.net/page/employment-opportunities",
+  "employment_overview_http_status": 200,
+  "employment_overview_sha256": "1AF8F7407A558316A638ABEBC2B0CED8FBE62D08A42573F4B0BA6DE9FB0AB6F5",
+  "employment_overview_page_bytes": 1447989,
+  "official_career_portal_info_url": "https://www.esc5.net/page/career-portal",
+  "official_district_directory_url": "https://www.esc5.net/page/districts",
+  "official_service_scope_source_url": "https://www.esc5.net/page/executive-director-welcome",
+  "reported_region5_scope": {
+    "school_districts": 39,
+    "charter_schools": 5,
+    "source_statement": "ESC5 executive director welcome states Region 5 consists of 39 school districts and 5 charter schools."
+  },
+  "placement_service_description": "ESC5 says its online application database is for school districts participating in the Region 5 Educators' Placement Service, searchable only by member districts. Registered users can search available positions; the public page directs applicants to create a profile and register.",
+  "career_portal_target_status": "No direct external portal target or tenant identity was confirmed from the reviewed official overview link; no application page or registration route was followed.",
+  "robots_url": "https://www.esc5.net/robots.txt",
+  "robots_http_status": 200,
+  "robots_review": "User-agent: * allows / and disallows /api/; no crawl delay specified.",
+  "terms_review": "No applicable terms authorizing automated collection or redistribution identified. The official page describes candidate registration but no registration or candidate portal access was performed.",
+  "member_employer_denominator": null,
+  "coverage_limit": "Publisher-reported regional scope of 39 districts and 5 charter schools is not the member-employer denominator for the Educators' Placement Service. Member districts, active postings, job families, and completeness are unknown.",
+  "employment_overview_requested": true,
+  "career_portal_requested": false,
+  "personal_registration_or_contact": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "access_status": "Do not register or access the placement database without explicit user authorization and applicable terms review. No portal or job listing page was requested; no posting content retained."
+}

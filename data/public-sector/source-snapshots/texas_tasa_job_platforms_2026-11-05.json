@@ -1,0 +1,58 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:26:42+00:00",
+  "review_date": "2026-11-05",
+  "official_tea_job_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "official_tasa_job_search_url": "https://www.tasanet.org/job-search/",
+  "official_scope_statement": "TASA distinguishes its broad non-superintendent Career Center from the separate superintendent-search Super Search platform.",
+  "career_center_posting_access": "TASA states that a district superintendent (or private/charter school superintendent/CEO) must be a TASA member for the organization to post; the workflow also requires a legacy account. This is a posting rule, not a participant denominator.",
+  "career_center_robots_url": "https://careercenter.tasanet.org/robots.txt",
+  "career_center_robots_http_status": 200,
+  "career_center_robots_review": "User-agent: *; Disallow: (empty).",
+  "tasa_site_robots_url": "https://tasanet.org/robots.txt",
+  "tasa_site_robots_http_status": 200,
+  "tasa_site_robots_review": "User-agent: * disallows /wp-admin/ and allows /wp-admin/admin-ajax.php; Crawl-delay: 10 seconds.",
+  "super_search_robots_urls": [
+    "https://www.tasasupersearch.org/robots.txt",
+    "https://tasasupersearch.org/robots.txt"
+  ],
+  "super_search_robots_http_statuses": [
+    404,
+    404
+  ],
+  "super_search_robots_review": "Both host variants returned HTTP 404; no access permission inferred.",
+  "routes": [
+    {
+      "source_id": "texas_tasa_career_center",
+      "test_id": "PSJ-0219",
+      "name": "TASA Career Center",
+      "scope": "texas_tasa_non_superintendent_education_jobs",
+      "source_type": "statewide_education_association_job_board",
+      "url": "https://careercenter.tasanet.org/",
+      "employer": "Texas public education employers posting through TASA; participant roster unknown",
+      "vendor": "TASA Career Center, careercenter.tasanet.org",
+      "access": "TASA's current Job Search page identifies this as its broad non-superintendent board for school districts, ESCs, TEA, charter and private schools, and other education organizations. The current posting workflow requires the appropriate superintendent/CEO membership and a legacy posting account; this is a publisher access condition, not a coverage count.",
+      "robots": "Career Center robots.txt returned HTTP 200 with User-agent: * and an empty Disallow directive. No listing page was requested.",
+      "limit": "The employer roster and distinct participating-employer denominator are unknown. No job listing, terms page, or feed was inspected; reuse permission is not established."
+    },
+    {
+      "source_id": "texas_tasa_superintendent_super_search",
+      "test_id": "PSJ-0220",
+      "name": "TASA Super Search",
+      "scope": "texas_tasa_superintendent_search",
+      "source_type": "statewide_education_association_job_board",
+      "url": "https://www.tasasupersearch.org/",
+      "employer": "Texas district, search-firm, law-firm, and consultant superintendent postings; participants unknown",
+      "vendor": "TASA Super Search, tasasupersearch.org",
+      "access": "TASA's current Job Search page describes a separate superintendent-search platform and says districts and search firms can share current superintendent openings. TASA directs posting organizations to create an account; no account or board page was accessed.",
+      "robots": "Robots requests for both www.tasasupersearch.org and tasasupersearch.org returned HTTP 404; no access permission inferred and no destination page requested.",
+      "limit": "A new platform route lead only. Participating hiring organizations, current vacancies, terms, and reuse permission remain unknown."
+    }
+  ],
+  "participating_employer_denominator": null,
+  "career_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "terms_or_reuse_authorization": "No job-board terms or reuse licence reviewed or established. Robots findings do not grant permission to reuse listings.",
+  "access_status": "Official TASA Job Search overview confirms two distinct career platform routes. No destination board page or job listing was requested; retain only source and denominator metadata."
+}

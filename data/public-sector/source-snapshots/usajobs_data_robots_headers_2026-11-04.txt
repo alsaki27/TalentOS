@@ -1,0 +1,10 @@
+HTTP/1.1 200 OK
+Content-Type: text/plain
+x-azure-ref: 20261030T161724Z-er16cb5f4fbnvxvzhC1IAD0zqn000000038g000000004qef
+Content-Length: 25
+Cache-Control: max-age=86400
+Date: Thu, 05 Nov 2026 03:43:27 GMT
+Connection: keep-alive
+Set-Cookie: akavpau_DATA_USAJ=1793850507~id=eefb1ad824420c0eb44e691995445968; Domain=data.usajobs.gov; Path=/; Secure; SameSite=None
+Strict-Transport-Security: max-age=31536000 ; includeSubDomains
+

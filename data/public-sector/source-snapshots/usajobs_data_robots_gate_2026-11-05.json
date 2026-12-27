@@ -1,0 +1,24 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:46:25+00:00",
+  "review_date": "2026-11-05",
+  "source_id": "usajobs_data_host_robots_gate",
+  "robots_url": "https://data.usajobs.gov/robots.txt",
+  "http_status": 200,
+  "content_type": "text/plain",
+  "body": "User-agent: *\nDisallow: /\n",
+  "body_sha256": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1",
+  "policy": "User-agent: * Disallow: /",
+  "affected_routes": [
+    "https://data.usajobs.gov/api/Search",
+    "https://data.usajobs.gov/api/AnnouncementText",
+    "https://data.usajobs.gov/api/codelist/agencysubelements"
+  ],
+  "api_credentials_present_in_isolated_worktree": {
+    "USAJOBS_API_KEY": false,
+    "USAJOBS_USER_AGENT": false
+  },
+  "api_routes_requested": false,
+  "job_payload_requested_or_retained": false,
+  "interpretation": "The API hostname robots policy disallows all paths. No endpoint was called; API documentation and public-data terms do not override this access gate.",
+  "next_action": "Use an OPM-authorized alternative or obtain an authoritative policy clarification before making any request to the data host. Retest the Search API only with approved credentials and an allowed access route."
+}

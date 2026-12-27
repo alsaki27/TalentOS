@@ -1,0 +1,30 @@
+{
+  "source_id": "texas_esc17_regional_district_job_board",
+  "retrieved_at_utc": "2026-11-05T16:25:55+00:00",
+  "directory_url": "https://jobboardhq.esc17.net/employers",
+  "http_status": 200,
+  "response_bytes": 30369,
+  "response_sha256": "874760383d706a1f46755026a584d61d02b10f6d7ea428d2c07347235a08c9f0",
+  "last_modified": "",
+  "etag": "",
+  "robots_url": "https://jobboardhq.esc17.net/robots.txt",
+  "robots_http_status": 200,
+  "robots_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "robots_body_empty": true,
+  "active_employer_profile_count": 20,
+  "profiles_with_school_district_suffix": 18,
+  "other_or_unclassified_profiles": 2,
+  "directory_displayed_job_count_sum": 44,
+  "school_district_name_crosswalk_candidates": {
+    "one_candidate": 18,
+    "ambiguous": 0,
+    "none": 0
+  },
+  "accepted_employer_matches": 0,
+  "terms_review": "Board /page/terms is a privacy and account-use notice; no content-reuse licence or explicit automated-read permission identified. /page/privacy reviewed. No job details requested.",
+  "official_directory_lead": "ESC17's official Region 17 Employment Opportunities page describes a directory of job-posting sites for ESC Region 17 and member school districts. The JobBoardHQ subdomain is branded Region 17 ESC.",
+  "job_details_retained": 0,
+  "individual_employer_profiles_requested": 0,
+  "individual_job_postings_requested": 0,
+  "use_status": "One active-employer directory snapshot for source discovery only. No individual profile or posting content collected; recurring job-content collection or redistribution requires a documented reuse basis."
+}

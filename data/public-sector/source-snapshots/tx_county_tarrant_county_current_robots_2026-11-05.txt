@@ -1,0 +1,8 @@
+URL: https://www.tarrantcountytx.gov/robots.txt
+Final URL: https://www.tarrantcountytx.gov/robots.txt
+HTTP: 200
+Content-Type: text/plain;charset=iso-8859-1
+
+User-Agent: *
+Disallow: /en/search.html
+Crawl-delay: 30

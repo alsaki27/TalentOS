@@ -1,0 +1,5 @@
+﻿source,url,http_status,result,destination_page_fetched,source_date
+Georgia Municipal Association member-city source,https://www.gacities.com/robots.txt,200,User-agent:* Allow:/; no crawl delay stated,no,2026-11-05
+Georgia Department of Community Affairs source,https://dca.georgia.gov/robots.txt,200,Admin/login/system paths disallowed; no crawl delay stated; source catalog/PDF obtained via official linked source,no,2026-11-05
+Association County Commissioners of Georgia discovery source,https://www.accg.org/robots.txt,404,HTTP 404; no rules inferred,no,2026-11-05
+Georgia Local Government Access Marketplace career-board discovery lead,https://www.glga.org/robots.txt,404,HTTP 404; no rules inferred; board root and postings not fetched,no,2026-11-05

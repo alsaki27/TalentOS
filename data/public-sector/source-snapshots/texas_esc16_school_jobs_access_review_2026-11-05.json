@@ -1,0 +1,57 @@
+{
+  "source_id": "texas_esc16_school_district_jobs",
+  "review_date": "2026-11-05",
+  "official_employment_page": "https://www.esc16.net/employment",
+  "official_employment_page_http_status": 200,
+  "official_employment_page_response_bytes": 104516,
+  "official_robots_url": "https://www.esc16.net/robots.txt",
+  "official_robots_http_status": 200,
+  "official_robots_response_bytes": 131,
+  "official_robots_summary": "User-agent * disallows only HubSpot preview and preference-management paths; /employment is not disallowed.",
+  "current_page_job_links": [
+    {
+      "label": "School District Job Openings",
+      "url": "https://texasesc16.schoolspring.com/",
+      "requested": false
+    },
+    {
+      "label": "Region 16 Job Openings",
+      "url": "https://texasesc16.schoolspring.com/",
+      "requested": false
+    },
+    {
+      "label": "Post a Job",
+      "url": "https://employer.schoolspring.com/services/emppost.cfm",
+      "requested": false,
+      "note": "Employer posting route; not a job-seeker source."
+    }
+  ],
+  "reported_service_region": {
+    "public_school_districts": 60,
+    "charter_schools": 3,
+    "total_reported_units": 63,
+    "counties": 26,
+    "board_participation_count": null
+  },
+  "school_spring_tenant": {
+    "url": "https://texasesc16.schoolspring.com/",
+    "robots_http_status": 200,
+    "robots_response_bytes": 67,
+    "robots_summary": "User-agent * with blank Disallow.",
+    "terms_review": "Official SchoolSpring terms reviewed for www.schoolspring.com and legacy esc16.schoolspring.com state personal/non-commercial use and prohibit redistribution without written approval; tenant-specific terms for texasesc16 were not available at the expected path.",
+    "written_reuse_authorization": false
+  },
+  "tea_index_host": "https://esc16.schoolspring.com/",
+  "current_employment_page_host": "https://texasesc16.schoolspring.com/",
+  "host_equivalence_or_redirect_tested": false,
+  "legacy_district_list_url": "https://www.esc16.net/apps/pages/index.jsp?uREC_ID=2759412&type=d&pREC_ID=2664408",
+  "legacy_district_list_http_status": 404,
+  "legacy_indexed_roster_not_adopted": {
+    "district_name_entries": 61,
+    "charter_or_academy_entries": 5,
+    "reason": "Cached/indexed page conflicts with current service-region totals and live page is 404."
+  },
+  "job_search_or_listing_requested": false,
+  "job_records_retained": 0,
+  "next_gate": "Resolve tenant host and current terms; obtain written reuse authorization before any SchoolSpring board request or integration."
+}

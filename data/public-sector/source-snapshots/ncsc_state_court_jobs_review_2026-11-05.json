@@ -1,0 +1,28 @@
+{
+  "source_id": "ncsc_state_court_job_postings",
+  "review_date": "2026-11-05",
+  "official_url": "https://www.ncsc.org/resources-courts/state-court-job-postings",
+  "robots_url": "https://www.ncsc.org/robots.txt",
+  "robots_status": 200,
+  "robots_body_sha256": "f18e4d9b3753c9877c2971ecf9fd67e14faebe79a5f688959c08e3bb30099a29",
+  "disallow_exact_path_found": false,
+  "crawl_delay_seconds": 10,
+  "delay_waited_seconds": 10,
+  "page_status": 200,
+  "page_final_url": "https://www.ncsc.org/resources-courts/state-court-job-postings",
+  "page_body_bytes": 56734,
+  "page_body_sha256": "5bf8d0af94d9b63e2c6979f53836078e13188e1fe4e54b6521394ce22078463b",
+  "page_title": "State court job postings | National Center for State Courts",
+  "page_observations": [
+    "Email a URL",
+    "There is no fee",
+    "within 48 hours",
+    "30 days",
+    "CORA"
+  ],
+  "posting_records_retained": false,
+  "interactive_map_or_api_requested": false,
+  "terms_or_reuse_permission": "not_established",
+  "scope": "NCSC state court job-postings page; employer-submitted URLs to court-hosted or recruitment-site vacancy notices; coverage is not claimed complete",
+  "status": "manual_page_review_only; no listing data or ingestion"
+}

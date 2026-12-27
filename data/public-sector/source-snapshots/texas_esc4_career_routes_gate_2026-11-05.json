@@ -1,0 +1,109 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:02:17+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-04",
+    "region": "ESC04 Region 4 - Houston",
+    "label": "Employment Page",
+    "host": "www.esc4.net"
+  },
+  "official_career_landing_url": "https://esc4.net/careers/",
+  "career_landing_http_status": 200,
+  "career_landing_sha256": "407BD2383B1C1C5AC3BC286C29D3A63C7BE0441AAC262D78000C7FFF6FEBF790",
+  "career_landing_page_bytes": 396339,
+  "landing_page_links": [
+    {
+      "label": "Explore Region 4 Career Opportunities",
+      "url": "https://esc4.schoolspring.com/"
+    },
+    {
+      "label": "View District Jobs",
+      "url": "https://esc4.net/districtjobs/"
+    },
+    {
+      "label": "Special Education District Recruitment",
+      "url": "https://esc4.net/sped-career/"
+    },
+    {
+      "label": "Career",
+      "url": "https://region4dev.ntc-us.com/career-page/"
+    }
+  ],
+  "esc4_robots_url": "https://esc4.net/robots.txt",
+  "esc4_robots_http_status": 200,
+  "esc4_robots_review": "User-agent: * Disallow: is empty; no crawl delay specified.",
+  "schoolspring_robots_url": "https://esc4.schoolspring.com/robots.txt",
+  "schoolspring_robots_http_status": 200,
+  "schoolspring_robots_body": "User-agent: *\\nDisallow: (empty)",
+  "ntc_robots_url": "https://region4dev.ntc-us.com/robots.txt",
+  "ntc_robots_result": "Request timed out after 8 seconds; no rules or permission inferred.",
+  "terms_review": "No route-specific automated collection or redistribution authorization established. Published SchoolSpring terms are not treated as a reuse grant. Terms for ESC4's first-party job aggregation/recruitment pages and the NTC host remain unresolved.",
+  "routes": [
+    {
+      "source_id": "texas_esc4_region_schoolspring_board",
+      "test_id": "PSJ-0197",
+      "scope": "texas_region_4_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "Region 4 ESC employment opportunities via SchoolSpring",
+      "official_url": "https://esc4.net/careers/",
+      "board_url": "https://esc4.schoolspring.com/",
+      "vendor": "SchoolSpring tenant esc4.schoolspring.com",
+      "employer": "Education Service Center Region 4",
+      "coverage": "Official ESC4 career page links its SchoolSpring Career Opportunities route. No employer roster or board completeness count is published in reviewed evidence.",
+      "status": "Official landing-page link confirmed; SchoolSpring robots HTTP 200 allows wildcard paths. No SchoolSpring job board or posting page requested; reuse authorization unresolved.",
+      "limits": "One ESC4 career route, not a district participant denominator. Do not infer board coverage from listings indexed in search results."
+    },
+    {
+      "source_id": "texas_esc4_district_jobs_aggregation",
+      "test_id": "PSJ-0198",
+      "scope": "texas_region_4_district_job_aggregation",
+      "source_type": "regional_public_school_district_job_aggregation_lead",
+      "name": "ESC Region 4 District Jobs",
+      "official_url": "https://esc4.net/careers/",
+      "board_url": "https://esc4.net/districtjobs/",
+      "vendor": "ESC4 first-party site; underlying employer posting systems vary or are unknown",
+      "employer": "District and education employers linked through ESC4; participating cohort unknown",
+      "coverage": "The official career page links a District Jobs route. The route is a candidate regional job aggregation page; no organization list or job content was requested or retained.",
+      "status": "Official landing-page link confirmed; District Jobs page not requested. Reuse authorization and employer coverage unresolved.",
+      "limits": "Do not count job categories, indexed pages, or advertised organizations as distinct participating employers without a reconciled roster."
+    },
+    {
+      "source_id": "texas_esc4_special_education_district_recruitment",
+      "test_id": "PSJ-0199",
+      "scope": "texas_region_4_special_education_district_recruitment",
+      "source_type": "regional_public_school_specialized_recruitment_lead",
+      "name": "Region 4 Special Education District Recruitment",
+      "official_url": "https://esc4.net/careers/",
+      "board_url": "https://esc4.net/sped-career/",
+      "vendor": "ESC4 first-party recruitment route; provider not reviewed",
+      "employer": "Participating school districts; count and roster unknown",
+      "coverage": "The official ESC4 career page links Special Education District Recruitment. No participant names, position postings, or job detail were requested or retained.",
+      "status": "Official landing-page link confirmed; specialized recruitment route not requested. Reuse authorization unresolved.",
+      "limits": "Specialized recruitment is a separate candidate source lead, not confirmed coverage of all Region 4 districts or job families."
+    },
+    {
+      "source_id": "texas_esc4_ntc_career_page_candidate",
+      "test_id": "PSJ-0200",
+      "scope": "texas_region_4_career_page_host_candidate",
+      "source_type": "officially_linked_third_party_career_host_candidate",
+      "name": "Region 4 linked NTC career-page candidate",
+      "official_url": "https://esc4.net/careers/",
+      "board_url": "https://region4dev.ntc-us.com/career-page/",
+      "vendor": "NTC US hostname; provider and source role not confirmed",
+      "employer": "Unresolved; employer and coverage not identified",
+      "coverage": "ESC4 career landing page contains a link labeled Career to region4dev.ntc-us.com/career-page. No destination page or employer identity was requested.",
+      "status": "Official outbound candidate link confirmed; robots.txt request to the linked host timed out. Destination not requested; no access permission inferred.",
+      "limits": "Candidate link only; no confirmed job board, employer, coverage, or relationship to SchoolSpring or District Jobs."
+    }
+  ],
+  "denominator_limit": "No unique participating-employer roster or denominator established for any Region 4 route. The SchoolSpring tenant appears to be one ESC4 path; District Jobs and special-education recruitment are separate candidate sources. Search-indexed posting text was not used as an employer count or retained.",
+  "career_landing_requested": true,
+  "board_pages_requested": false,
+  "district_jobs_page_requested": false,
+  "special_education_recruitment_page_requested": false,
+  "ntc_destination_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No job board or posting page requested. Hold automated collection until route-specific terms or explicit authorization establish a compatible basis. The NTC candidate also requires a successful robots review."
+}

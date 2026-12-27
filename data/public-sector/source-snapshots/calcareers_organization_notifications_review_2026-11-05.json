@@ -1,0 +1,16 @@
+{
+  "source_id": "california_calcareers",
+  "review_date": "2026-11-05",
+  "official_homepage": "https://calcareers.ca.gov/",
+  "conditions_of_use": "https://www.calhr.ca.gov/conditions-of-use/",
+  "official_evidence": [
+    "CalCareers says third-party representatives from colleges, career centers, recruiters, or similar organizations can register for notifications about new state job vacancies.",
+    "The same page directs organizations to sign up and identify the types of notifications they want."
+  ],
+  "access_model": "First-party notification after organization registration; not a public API or permission to scrape search pages.",
+  "registration_submitted": false,
+  "notification_received": false,
+  "posting_records_retained": 0,
+  "current_terms_verified": false,
+  "next_gate": "Confirm current Conditions of Use and notification terms; authorize organizational registration; inspect a received notification before adapter design."
+}

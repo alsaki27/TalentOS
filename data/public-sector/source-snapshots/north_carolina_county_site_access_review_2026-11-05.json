@@ -1,0 +1,32 @@
+{
+  "retrieved_at_utc": "2026-11-05T05:20:15+00:00",
+  "user_agent": "TalentOSPublicSectorInventory/1.0 (read-only source verification)",
+  "scope": "robots.txt only; no homepage, careers page, or job feed fetched by this script",
+  "requests": [
+    {
+      "county": "Beaufort",
+      "robots_url": "https://www.beaufortcountync.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\nc_county_beaufort_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Clay",
+      "robots_url": "https://www.clayconc.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 490,
+      "body_sha256": "eb105a65f1acb45fe62dc140d0dbf14dfa834782c73a45fb4916143a06527b2f",
+      "snapshot": "data\\public-sector\\source-snapshots\\nc_county_clay_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Tyrrell",
+      "robots_url": "https://tyrrellcounty.org/robots.txt",
+      "http_status": null,
+      "body_bytes": 107,
+      "body_sha256": "f9b5e760868444099dbe2e2ce39acd1e8b0688195d362f427323058a8c58af0e",
+      "snapshot": "data\\public-sector\\source-snapshots\\nc_county_tyrrell_robots_2026-11-05.txt"
+    }
+  ],
+  "permissions_note": "Robots rules do not grant permission. Terms or explicit automation authorization remain unresolved for feed collection."
+}

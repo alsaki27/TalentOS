@@ -1,0 +1,42 @@
+{
+  "review_date": "2026-11-05",
+  "reviewed_at_utc": "2026-11-05T17:53:49+00:00",
+  "source_id": "cuyahoga_local_hr_directory",
+  "source_url": "https://www.cuyahogacounty.gov/psjs/careers/local-job-postings",
+  "source_final_url": "https://www.cuyahogacounty.gov/psjs/careers/local-job-postings",
+  "source_http_status": 200,
+  "source_content_type": "text/html; charset=utf-8",
+  "source_body_bytes": 52043,
+  "source_body_sha256": "e187566e399a498ec6d37de9ea30fae05b673e4bb119de9156a90344f9bb4125",
+  "publisher_scope_statement": "The county page says it lists HR sites for 59 municipalities within Cuyahoga County and the county itself; it notes that not all cities have dedicated hiring websites and some may post jobs on their homepages.",
+  "robots_url": "https://www.cuyahogacounty.gov/robots.txt",
+  "robots_final_url": "https://www.cuyahogacounty.gov/robots.txt",
+  "robots_http_status": 200,
+  "robots_content_type": "text/plain",
+  "robots_body_sha256": "1f6a15e8e25b9c492277ccf4cdfbec80e2fea751b06250719e426a73355f895b",
+  "robots_policy_summary": "User-agent: * has blank Disallow; the directory path is allowed. No crawl delay specified.",
+  "disclaimer_url": "https://cuyahogacounty.gov/disclaimer",
+  "disclaimer_review": "Official disclaimer describes the site as a public service and says external sites are not owned or maintained by the County; no explicit automated reuse grant or prohibition was identified. Destination policies remain separate.",
+  "observed_counts": {
+    "directory_link_rows": 60,
+    "county_self_route_rows": 1,
+    "noncounty_local_unit_rows": 59,
+    "noncounty_municipality_rows": 57,
+    "noncounty_township_rows": 2,
+    "exact_census_crosswalks": 60
+  },
+  "crosswalk_method": "Label and Census entity-type match within Ohio FIPS county 035; one county, 57 municipal, and two township rows matched uniquely by Census unit ID.",
+  "target_urls_requested": false,
+  "job_pages_or_payloads_requested": false,
+  "automated_collection_authorized": false,
+  "retained_fields": [
+    "directory row number",
+    "published unit label",
+    "Census unit ID/name/type",
+    "county area",
+    "published HR website URL",
+    "route scope/status"
+  ],
+  "personal_data_retained": false,
+  "csv_path": "data/public-sector-coverage/staging/cuyahoga_local_hr_directory_crosswalk_2026-11-05.csv"
+}

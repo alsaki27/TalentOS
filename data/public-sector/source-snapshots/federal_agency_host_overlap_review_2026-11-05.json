@@ -1,0 +1,26 @@
+{
+  "review_date": "2026-11-05",
+  "usagov_node_count": 431,
+  "federal_register_record_count": 473,
+  "shared_exact_hostname_count_including_ambiguous": 153,
+  "one_to_one_hostname_candidate_count": 120,
+  "one_to_one_hostname_candidates_also_in_exact_name_file": 12,
+  "unique_candidate_pairs_across_exact_name_and_hostname_methods": 140,
+  "one_to_one_hostname_candidates_with_name_difference": 108,
+  "directory_site_lead_concordances": 14,
+  "exact_name_and_url_path_concordances": 13,
+  "unique_pairs_remaining_for_manual_review": 126,
+  "ambiguous_shared_hosts_excluded": 33,
+  "exact_employer_matches": 0,
+  "merged_records": 0,
+  "automated_career_access": false,
+  "output_file": "data/public-sector/public_sector_federal_agency_host_overlap_candidates.csv",
+  "site_concordance_file": "data/public-sector/public_sector_federal_agency_site_concordance_candidates.csv",
+  "limits": [
+    "URL hostname equality is a candidate-generation signal, not an entity identity assertion.",
+    "Federal Register parent/child relationships remain source taxonomy, not hiring authority.",
+    "Shared and many-to-many hostnames are excluded from this one-to-one candidate output.",
+    "The two directories have different scope and may include agencies, offices, commissions, or historical entities.",
+    "No linked agency site or career page was fetched, and no employer or career-board records were merged."
+  ]
+}

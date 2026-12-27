@@ -1,0 +1,35 @@
+{
+  "source_id": "uscourts_judiciary_job_search",
+  "careers_homepage_url": "https://www.uscourts.gov/careers",
+  "job_board_url": "https://www.uscourts.gov/careers/search-judiciary-jobs",
+  "reviewed_on": "2026-11-05",
+  "page_last_updated": "2026-11-05",
+  "published_vacancy_total": 430,
+  "coverage_scope_as_described_by_source": "Federal courts, probation and pretrial services, public defender organizations, and other judicial branch agencies.",
+  "separate_application_or_job_paths": [
+    "Law clerk and appellate staff attorney positions are directed to OSCAR; this source does not cover them through the same search path."
+  ],
+  "robots": {
+    "url": "https://www.uscourts.gov/robots.txt",
+    "http_status": 200,
+    "body_file": "data/public-sector/source-snapshots/uscourts_robots_2026-11-05.txt",
+    "body_sha256": "dd78ae768f8e45be2ccd2cca4b73563611960b26650abe007cb75841c031ec8e",
+    "path_access": {
+      "/careers": true,
+      "/careers/search-judiciary-jobs": true
+    },
+    "crawl_delay_seconds": null
+  },
+  "terms_review": {
+    "terms_page_found": false,
+    "privacy_security_policy_reviewed": "https://www.uscourts.gov/privacy-security-policy",
+    "finding": "The policy contains a security notice describing the system as restricted to official judiciary business and barring unauthorized uploads or changes. It does not clearly resolve automated read access to public careers pages."
+  },
+  "fetch_method": "Official robots file plus manual review of the public Careers page and linked Judiciary jobs search page; no page/API/query-based search or individual job detail request.",
+  "page_observation": "The search page displayed a total of 430 job vacancies and a last-updated date of November 5, 2026. Individual posting details were not retained.",
+  "automated_reuse_authorized": false,
+  "automated_feed_tested": false,
+  "job_details_retained": false,
+  "record_level_crosswalk_to_307_court_directory_leads": "Not performed; central board scope overlaps the lead frame but does not prove coverage of every listed court or related judiciary organization.",
+  "status": "manual_discovery_only; automated_access_permission_unresolved; no_ingestion"
+}

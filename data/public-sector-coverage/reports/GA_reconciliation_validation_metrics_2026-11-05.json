@@ -1,0 +1,127 @@
+{
+  "census_total": 689,
+  "census_county": 152,
+  "census_municipal": 537,
+  "census_active": 689,
+  "census_inactive": 0,
+  "census_townships": 0,
+  "dca_total": 689,
+  "dca_counties": 151,
+  "dca_municipalities": 530,
+  "dca_consolidated": 8,
+  "dca_exact_or_expected_crosswalks": 686,
+  "dca_fips_conflicts": 1,
+  "dca_source_only": 2,
+  "gma_total": 536,
+  "gma_exact_fips": 535,
+  "gma_fips_conflicts": 1,
+  "gma_source_only": 0,
+  "county_site_review_rows": 22,
+  "county_existing_career_urls": 13,
+  "county_robots_200": 18,
+  "county_robots_404": 4,
+  "output_rows": 691,
+  "dca_conflict_details": [
+    [
+      "1377625",
+      "Tucker City",
+      "same_name_fips_conflict_candidate",
+      "CITY OF TUCKER"
+    ]
+  ],
+  "dca_unmatched": [
+    [
+      "1363560",
+      "Ranger Town"
+    ],
+    [
+      "1374572",
+      "Sunny Side City"
+    ]
+  ],
+  "gma_conflicts": [
+    [
+      "03440",
+      "Athens-Clarke County",
+      "same_name_fips_conflict_candidate",
+      "UNIFIED GOVERNMENT OF ATHENS-CLARKE COUNTY"
+    ]
+  ],
+  "gma_no_census_by_code": [],
+  "gul_municipal_no_dca_exact": [
+    [
+      "102163",
+      "COUNTY OF MACON-BIBB",
+      "49008",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "161828",
+      "UNIFIED GOVERNMENT OF CUSSETA-CHATTAHOOCHEE COUNTY",
+      "21017",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "161834",
+      "UNIFIED GOVERNMENT OF ATHENS-CLARKE COUNTY",
+      "03436",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "251616",
+      "CITY OF MABLETON",
+      "48288",
+      "no DCA link"
+    ],
+    [
+      "245195",
+      "CITY OF TUCKER",
+      "77652",
+      "same_name_fips_conflict_candidate"
+    ],
+    [
+      "252769",
+      "CITY OF MULBERRY",
+      "53706",
+      "no DCA link"
+    ],
+    [
+      "161944",
+      "CONSOLIDATED GOVERNMENT OF COLUMBUS",
+      "19000",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "161958",
+      "UNIFIED GOVERNMENT OF GEORGETOWN AND QUITMAN COUNTY",
+      "32528",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "194679",
+      "CONSOLIDATED GOVERNMENT OF AUGUSTA-RICHMOND COUNTY",
+      "04204",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ],
+    [
+      "201573",
+      "UNIFIED GOVERNMENT OF WEBSTER COUNTY",
+      "81128",
+      "consolidated_government_name_alias_preconsolidation_fips"
+    ]
+  ],
+  "gul_municipal_no_gma_exact": [
+    [
+      "161834",
+      "UNIFIED GOVERNMENT OF ATHENS-CLARKE COUNTY",
+      "03436",
+      "same_name_fips_conflict_candidate"
+    ],
+    [
+      "201573",
+      "UNIFIED GOVERNMENT OF WEBSTER COUNTY",
+      "81128",
+      "not on GMA list"
+    ]
+  ]
+}

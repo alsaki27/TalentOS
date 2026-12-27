@@ -1,0 +1,77 @@
+{
+  "review_date": "2026-11-05",
+  "scope": "robots-first manual homepage discovery sample from official Michigan county-published township links; no postings or application forms fetched",
+  "robots_reviews": [
+    {
+      "township": "Moffatt Township",
+      "census_unit_id": "166863",
+      "county": "Arenac",
+      "robots_urls": [
+        "https://www.moffatttownship.gov/robots.txt",
+        "https://moffatttownship.gov/robots.txt"
+      ],
+      "status": 200,
+      "root_allowed": true,
+      "disallowed_paths": [
+        "/wp-admin/"
+      ],
+      "crawl_delay_seconds": null,
+      "homepage_url": "https://moffatttownship.gov/",
+      "homepage_status": 200,
+      "redirect_note": "www hostname permanently redirects to the bare .gov hostname",
+      "homepage_identity": "Official Moffatt Township page title confirmed",
+      "employment_route": "General Job Application PDF link found; no vacancy board/listing identified on the reviewed homepage",
+      "application_form_fetched": false,
+      "terms_reviewed": false,
+      "automated_reuse_authorized": false
+    },
+    {
+      "township": "Cambridge Township",
+      "census_unit_id": "167105",
+      "county": "Lenawee",
+      "robots_url": "https://www.cambridgetownship.net/robots.txt",
+      "status": 200,
+      "root_allowed": true,
+      "crawl_delay_seconds": null,
+      "homepage_url": "https://www.cambridgetownship.net/",
+      "review_tool_final_url": "https://africanconservationleaders.org/acln-about",
+      "homepage_identity": "Final page is an unrelated gambling site; township identity/control unresolved",
+      "career_route_reviewed": false,
+      "terms_reviewed": false,
+      "automated_reuse_authorized": false,
+      "site_integrity_status": "hold"
+    },
+    {
+      "township": "Northville Township",
+      "robots_url": "https://www.twp.northville.mi.us/robots.txt",
+      "status": 403,
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    },
+    {
+      "township": "Green Lake Township",
+      "robots_url": "https://www.greenlaketownship.com/robots.txt",
+      "error": "hostname could not be resolved by direct review request",
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    },
+    {
+      "township": "Fawn River Township",
+      "robots_url": "https://fawnrivertownship.org/robots.txt",
+      "error": "review request failed before an HTTP status was obtained",
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    }
+  ],
+  "counts": {
+    "destinations_selected": 5,
+    "robots_http_200": 2,
+    "homepages_reviewed": 2,
+    "verified_township_homepages": 1,
+    "site_identity_holds": 1,
+    "career_boards_confirmed": 0,
+    "career_application_forms_found_not_fetched": 1,
+    "postings_or_job_details_fetched": 0
+  },
+  "access_note": "Robots is access guidance, not permission to reuse job content. Source terms remain unreviewed; no automated collection or ingestion authorized."
+}

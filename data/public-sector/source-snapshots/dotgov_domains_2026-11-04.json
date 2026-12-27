@@ -1,0 +1,70 @@
+{
+  "source_id": "cisa_dotgov_domain_registry",
+  "official_publisher": "Cybersecurity and Infrastructure Security Agency (.gov registry)",
+  "official_data_page": "https://get.gov/about/data/",
+  "source_url": "https://raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv",
+  "retrieved_at_utc": "2026-11-05T04:16:18+00:00",
+  "source_data_sha256": "ef687a985fab8cd38851199d244b1101e253783e3bf881b31ac93c26ecc35092",
+  "http_etag": "\"249757b80baba0b6562269d30310f22f3f17d6b19484043f0bed260eae55fd3c\"",
+  "http_last_modified": "",
+  "http_content_length": "1442750",
+  "robots": {
+    "get_gov_status": 200,
+    "data_page_allowed": true,
+    "raw_githubusercontent_status": 404,
+    "raw_csv_allowed": true,
+    "github_com_status": 200,
+    "github_crawl_delay_observed_seconds": 1.1
+  },
+  "domain_count": 17009,
+  "domain_type_counts": {
+    "City": 9589,
+    "County": 3057,
+    "Federal": 2,
+    "Federal - Executive": 1172,
+    "Federal - Judicial": 24,
+    "Federal - Legislative": 121,
+    "Interstate": 29,
+    "School district": 77,
+    "Special district": 1157,
+    "State or territory": 1488,
+    "Tribal": 293
+  },
+  "security_contact_email_retained": false,
+  "census_active_queue_rows": 96969,
+  "exact_name_state_candidates": 7587,
+  "distinct_census_units_with_candidates": 7146,
+  "distinct_domains_with_census_candidates": 7337,
+  "census_units_with_multiple_domain_candidates": 353,
+  "domains_matching_multiple_census_units": 122,
+  "name_state_collision_groups_with_one_city_aligned_candidate": 97,
+  "candidate_class_alignment_counts": {
+    "domain_type_consistent_with_census_class": 7564,
+    "domain_type_differs_from_census_class": 17,
+    "no_direct_census_class_mapping": 6
+  },
+  "candidates_by_domain_type": {
+    "City": 6845,
+    "County": 226,
+    "Interstate": 2,
+    "School district": 18,
+    "Special district": 492,
+    "State or territory": 3,
+    "Tribal": 1
+  },
+  "federal_exact_name_candidates": 945,
+  "federal_candidates_by_domain_type": {
+    "Federal": 4,
+    "Federal - Executive": 791,
+    "Federal - Judicial": 10,
+    "Federal - Legislative": 140
+  },
+  "distinct_federal_inventory_records_with_candidates": 181,
+  "candidate_semantics": "Exact normalized registrant organization name and state only; all rows are review candidates, not identity merges or career/feed verification.",
+  "federal_candidate_semantics": "Exact normalized domain registrant organization or suborganization name only; all rows are review candidates, not identity merges or career/feed verification.",
+  "outputs": [
+    "data\\public-sector\\public_sector_dotgov_domain_seed.csv",
+    "data\\public-sector\\public_sector_dotgov_census_crosswalk_candidates.csv",
+    "data\\public-sector\\public_sector_dotgov_federal_crosswalk_candidates.csv"
+  ]
+}

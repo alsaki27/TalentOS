@@ -1,0 +1,75 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:16:25+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-17",
+    "region": "ESC15 Region 15 - San Angelo",
+    "label": "Employment Page",
+    "host": "www.esc15.net"
+  },
+  "official_employment_page_url": "https://www.esc15.net/about-us/employment-opportunities",
+  "employment_page_http_status": 200,
+  "employment_page_sha256": "A4F282DE0DB2DE6172BD36DC5AAD289744EB247251BD6488073105B5DE402526",
+  "employment_page_bytes": 74567,
+  "official_outbound_routes": [
+    {
+      "label": "Regional District Job Board",
+      "url": "https://esc15jobboard.goodbyetopaper.com/"
+    },
+    {
+      "label": "ESC Region 15 Job Opportunities",
+      "url": "https://portals15.ascendertx.com/CareerPortal/home?distid=226950"
+    }
+  ],
+  "district_board_description": "One central location for districts to post open positions; pooled applicant tracking permits applicants to select participating districts. Participant names/count were not published in reviewed evidence.",
+  "legacy_search_result_candidate": {
+    "url": "https://jobs.esc15.net/",
+    "status": "Older indexed result, crawled 1.2 years ago; not linked from current official employment page and not accepted as current route."
+  },
+  "esc15_robots_url": "https://www.esc15.net/robots.txt",
+  "esc15_robots_http_status": 200,
+  "esc15_robots_review": "User-agent: * specifies Crawl-delay: 5 seconds. Official employment path is not disallowed.",
+  "district_board_robots_url": "https://esc15jobboard.goodbyetopaper.com/robots.txt",
+  "district_board_robots_http_status": 404,
+  "district_board_robots_review": "HTTP 404; no access permission inferred.",
+  "ascender_robots_url": "https://portals15.ascendertx.com/robots.txt",
+  "ascender_robots_http_status": 404,
+  "ascender_robots_review": "HTTP 404; no access permission inferred.",
+  "old_jobs_host_robots_url": "https://jobs.esc15.net/robots.txt",
+  "old_jobs_host_robots_result": "HTTP 200 returned text/html document rather than a robots file; not treated as usable robots rules or current route evidence.",
+  "terms_review": "No route-specific automated access or content-reuse authorization established.",
+  "routes": [
+    {
+      "source_id": "texas_esc15_regional_goodbyetopaper_job_board",
+      "test_id": "PSJ-0212",
+      "scope": "texas_region_15_district_pooled_applicant_tracking",
+      "source_type": "regional_public_school_district_job_board_lead",
+      "name": "ESC Region 15 Regional District Job Board",
+      "board_url": "https://esc15jobboard.goodbyetopaper.com/",
+      "vendor": "GoodbyeToPaper, per official ESC15 page",
+      "employer": "Participating Region 15 school districts; names and count not published in reviewed evidence",
+      "coverage": "ESC15's official employment page links the Regional District Job Board and describes one common application for districts participating in its pooled applicant tracking system.",
+      "status": "Official link confirmed. Destination robots returned HTTP 404; no board page requested and no access permission inferred.",
+      "limits": "No participating district roster or denominator established. Official service area and pooled-system participation are distinct frames."
+    },
+    {
+      "source_id": "texas_esc15_esc_ascender_career_portal",
+      "test_id": "PSJ-0213",
+      "scope": "texas_region_15_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "ESC Region 15 Job Opportunities via Ascender CareerPortal",
+      "board_url": "https://portals15.ascendertx.com/CareerPortal/home?distid=226950",
+      "vendor": "Ascender CareerPortal; official ESC15 link and tenant query parameter",
+      "employer": "Education Service Center Region 15",
+      "coverage": "ESC15's official employment page links a separate ESC Region 15 Job Opportunities CareerPortal route.",
+      "status": "Official link confirmed. Ascender host robots returned HTTP 404; portal not requested and no access permission inferred.",
+      "limits": "One ESC employer path, separate from the participating-district GoodByeToPaper pool."
+    }
+  ],
+  "current_district_participant_denominator": null,
+  "job_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No board or career portal page requested. Both current destination robots endpoints returned HTTP 404; no access permission inferred. Hold automated listing collection pending valid robots, terms, and permission review."
+}

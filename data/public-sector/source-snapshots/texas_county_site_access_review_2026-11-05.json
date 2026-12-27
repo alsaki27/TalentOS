@@ -1,0 +1,1366 @@
+{
+  "reviewed_at_utc": "2026-11-05T20:21:54.512872+00:00",
+  "scope": "robots.txt only; no county pages, job pages, or feeds fetched",
+  "results": [
+    {
+      "county": "Atascosa",
+      "robots_url": "https://co.atascosa.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 118,
+      "body_sha256": "ef25561cada112bd575b41188e767620edb3afb7795f1ad231a272e2bb974d77",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_atascosa_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bailey",
+      "robots_url": "https://www.co.bailey.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bailey_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bandera",
+      "robots_url": "https://www.banderacounty.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 50091,
+      "body_sha256": "4609fb396404022fe19b329452f7a106cf47adb0035fa97172c919e00fabd758",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bandera_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Baylor",
+      "robots_url": "https://www.co.baylor.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_baylor_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Borden",
+      "robots_url": "https://www.co.borden.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_borden_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Brooks",
+      "robots_url": "https://www.co.brooks.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_brooks_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Caldwell",
+      "robots_url": "https://www.co.caldwell.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 49629,
+      "body_sha256": "c1ef044f9689b39154b9d6456a955e80e81f12efda2379601d27bec1a38b77fb",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_caldwell_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Callahan",
+      "robots_url": "https://www.callahancounty.org/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_callahan_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cass",
+      "robots_url": "https://www.co.cass.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cass_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Collingsworth",
+      "robots_url": "https://www.co.collingsworth.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_collingsworth_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Comanche",
+      "robots_url": "https://www.comanchecountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_comanche_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Concho",
+      "robots_url": "https://www.co.concho.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_concho_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Tac_Directory",
+      "robots_url": "https://texascountiesdeliver.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 148,
+      "body_sha256": "16ed11a082893e688e95d567c6f6fb993ea77b1632d27c06d64293aa08d14434",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_tac_directory_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Tac_Job_Roundup",
+      "robots_url": "https://imis.county.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2676,
+      "body_sha256": "3073d1e371afb3271c7666148766fedc5145f7d8440f7114062db79b7bd58add",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_tac_job_roundup_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cottle",
+      "robots_url": "https://www.cottlecountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cottle_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Crockett",
+      "robots_url": "https://www.co.crockett.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_crockett_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Crosby",
+      "robots_url": "https://www.co.crosby.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_crosby_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Culberson",
+      "robots_url": "https://www.co.culberson.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_culberson_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dawson",
+      "robots_url": "https://www.co.dawson.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dawson_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Deaf_Smith",
+      "robots_url": "https://www.co.deaf-smith.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_deaf_smith_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Delta",
+      "robots_url": "https://www.deltacountytx.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2005,
+      "body_sha256": "17f7b0b22f4a02e7b9d4b252bf47b78870c738d7f35dcfdb043b02470e347603",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_delta_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dewitt",
+      "robots_url": "https://www.co.dewitt.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dewitt_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dimmit",
+      "robots_url": "https://www.dimmitcounty.org/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dimmit_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Donley",
+      "robots_url": "https://www.co.donley.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 57810,
+      "body_sha256": "d1a98951b65a51a735e8fa5061abbdced14719119ced4c837aa1d163979ec3ad",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_donley_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Duval",
+      "robots_url": "https://www.co.duval.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_duval_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Erath",
+      "robots_url": "https://www.co.erath.tx.us/robots.txt",
+      "http_status": 403,
+      "body_bytes": 4548,
+      "body_sha256": "01c1634afd1560dbdb0e05e0781886b8b991cf68481672ebe5d3981b7d188d9a",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_erath_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Falls",
+      "robots_url": "https://www.co.falls.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_falls_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fisher",
+      "robots_url": "https://www.fishercounty.org/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_fisher_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Floyd",
+      "robots_url": "https://www.co.floyd.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_floyd_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Foard",
+      "robots_url": "https://www.foardcounty.texas.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_foard_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Franklin",
+      "robots_url": "https://www.co.franklin.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_franklin_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Freestone",
+      "robots_url": "https://www.co.freestone.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_freestone_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Gaines",
+      "robots_url": "https://www.co.gaines.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_gaines_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Gonzales",
+      "robots_url": "https://www.co.gonzales.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_gonzales_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hall",
+      "robots_url": "https://www.co.hall.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hall_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hansford",
+      "robots_url": "https://www.co.hansford.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 56658,
+      "body_sha256": "8c9d8d00c092eba55a27dad3822a0d194e729f114e772c7fd8c332d171fecd34",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hansford_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hardeman",
+      "robots_url": "https://www.co.hardeman.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hardeman_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hartley",
+      "robots_url": "https://www.co.hartley.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hartley_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Haskell",
+      "robots_url": "https://www.haskellcountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_haskell_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hill",
+      "robots_url": "https://www.co.hill.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hill_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hopkins",
+      "robots_url": "https://www.hopkinscountytx.org/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hopkins_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hudspeth",
+      "robots_url": "https://www.co.hudspeth.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hudspeth_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jeff_Davis",
+      "robots_url": "https://www.jeffdaviscounty.texas.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jeff_davis_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kenedy",
+      "robots_url": "https://www.kenedycountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kenedy_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kent",
+      "robots_url": "https://www.co.kent.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kent_robots_2026-11-05.txt"
+    },
+    {
+      "county": "King",
+      "robots_url": "https://www.co.king.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_king_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kinney",
+      "robots_url": "https://www.co.kinney.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kinney_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lamar",
+      "robots_url": "https://www.lamarcountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lamar_robots_2026-11-05.txt"
+    },
+    {
+      "county": "La_Salle",
+      "robots_url": "https://www.co.la-salle.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 865,
+      "body_sha256": "4d508a7340a4cedc3b3f893e245a412adc6e861b37562762ab5c6ed43144c6ee",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_la_salle_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Anderson_County",
+      "robots_url": "https://www.andersoncountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 57759,
+      "body_sha256": "11942b5c4a91e84010148c504ed96ef01c858bd2b6e92b0e5456240bc198c21c",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_anderson_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Andrews_County",
+      "robots_url": "https://www.co.andrews.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_andrews_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Angelina_County",
+      "robots_url": "https://www.angelinacounty.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 279,
+      "body_sha256": "f20c1386cbe5c42acb186ca17f4a59e6efe7e107480475b0d338e96a93a51990",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_angelina_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Archer_County",
+      "robots_url": "https://www.co.archer.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_archer_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Armstrong_County",
+      "robots_url": "https://www.co.armstrong.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_armstrong_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Austin_County",
+      "robots_url": "https://www.austincounty.com/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_austin_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bastrop_County_Current",
+      "robots_url": "https://www.bastropcounty.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 60216,
+      "body_sha256": "f8118c53348ca532f6ccb453d7615d7e7c618b2fd378bf99c14c404403ea1ccd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bastrop_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bee_County",
+      "robots_url": "https://www.beecounty.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bee_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Blanco_County",
+      "robots_url": "https://www.blancocountytexas.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 56406,
+      "body_sha256": "c875e37b7eb006d2fcfb8f68bdb39da97f7a3e2351404c45ee9c62c82d286b75",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_blanco_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bexar_County",
+      "robots_url": "https://www.bexar.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bexar_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bosque_County",
+      "robots_url": "https://www.bosquecounty.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bosque_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bowie_County",
+      "robots_url": "https://www.co.bowie.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bowie_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Brazos_County_Current",
+      "robots_url": "https://brazoscountytx.gov/robots.txt",
+      "http_status": 403,
+      "body_bytes": 1390,
+      "body_sha256": "bd2c5f150f7071fa2916b6ce270fd7b5598dcde86c980e907e376bde4325359c",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_brazos_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Brewster_County_Current",
+      "robots_url": "https://www.brewstercounty.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 51656,
+      "body_sha256": "5e462afaa04f63fe6a6e126fc611bc9708c34c2a1d92e417ceba4b61e49b96f9",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_brewster_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Briscoe_County",
+      "robots_url": "https://www.co.briscoe.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_briscoe_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Brown_County_Tx",
+      "robots_url": "https://www.browncountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_brown_county_tx_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Burleson_County",
+      "robots_url": "https://www.co.burleson.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 108213,
+      "body_sha256": "8ec3e21d749a887bd80603ba978f809294c20ea414f0f3a7f10bc39239f41613",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_burleson_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Burnet_County_Current",
+      "robots_url": "https://www.burnetcountytexas.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_burnet_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Calhoun_County",
+      "robots_url": "https://www.calhouncotx.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 539,
+      "body_sha256": "83b60f453bbe44c36aa734cd41a0ee12e89cf57f5eb542d70953d91283c7b207",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_calhoun_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cameron_County_Current",
+      "robots_url": "https://www.cameroncountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 337,
+      "body_sha256": "2a5a6e63198b4041820f1d46533df0fd872fcecb43aa08f8a3f1750332168a12",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cameron_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Camp_County",
+      "robots_url": "https://www.co.camp.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_camp_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Carson_County",
+      "robots_url": "https://www.co.carson.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_carson_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Castro_County",
+      "robots_url": "https://www.co.castro.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_castro_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Chambers_County",
+      "robots_url": "https://www.co.chambers.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_chambers_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cherokee_County",
+      "robots_url": "https://www.co.cherokee.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 146,
+      "body_sha256": "55f7d9e99b8e2d4e0e193b2f0275501e6d9c1ebd29cadbea6a0da48a8587e3e0",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cherokee_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cochran_County",
+      "robots_url": "https://www.co.cochran.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cochran_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Coke_County",
+      "robots_url": "https://www.co.coke.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_coke_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Coleman_County",
+      "robots_url": "https://www.co.coleman.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 61441,
+      "body_sha256": "8b0a44b38444a83755ffbdd500a4546a861f089d5ed65bd26ed6d114499f1841",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_coleman_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Collin_County_Current",
+      "robots_url": "https://www.collincountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 103,
+      "body_sha256": "90b2d35cd5e08370ed20db81197dd9da1a4dbb421f71293fd5733ea49eb7b3e1",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_collin_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Colorado_County",
+      "robots_url": "https://www.co.colorado.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_colorado_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Comal_County",
+      "robots_url": "https://www.co.comal.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 124347,
+      "body_sha256": "f82faf61e0590887a2bd9c7e800de2ec655aa25dfd8ee0bee7302d02d13046da",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_comal_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Cooke_County",
+      "robots_url": "https://www.co.cooke.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_cooke_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Coryell_County_Current",
+      "robots_url": "https://www.co.coryell.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_coryell_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dallam_County_Current",
+      "robots_url": "https://www.dallam.org/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1251,
+      "body_sha256": "4c13d452dd5d49671bd93ca32f2b4f85c78e39b6ab0ad1f38d98ed267f8fd896",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dallam_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dallas_County_Current",
+      "robots_url": "https://www.dallascounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 58,
+      "body_sha256": "14defc64d8f1a83f8b84d64e3369aaa1cfc07e42a9c06b11bb9668528997849d",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dallas_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Denton_County_Current",
+      "robots_url": "https://www.dentoncounty.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_denton_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Dickens_County",
+      "robots_url": "https://www.co.dickens.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_dickens_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Eastland_County_Current",
+      "robots_url": "https://www.eastlandcountytexas.com/robots.txt",
+      "http_status": 404,
+      "body_bytes": 3024,
+      "body_sha256": "0b79fe44989025ad1a9615331ae23909fba01216aadbe992e8f2b68605cec212",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_eastland_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Ector_County",
+      "robots_url": "https://www.co.ector.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2676,
+      "body_sha256": "3073d1e371afb3271c7666148766fedc5145f7d8440f7114062db79b7bd58add",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_ector_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Childress_County_Current",
+      "robots_url": "https://www.childresstx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 99,
+      "body_sha256": "2f15987e4606501202b9d337085439339e53a374e3d194847192c12f85ba78f8",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_childress_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Clay_County_Current",
+      "robots_url": "https://www.claycountytx.net/robots.txt",
+      "http_status": 200,
+      "body_bytes": 494,
+      "body_sha256": "7c85c540ca30f08aedf27c83cc989df4b9b8382834951ae705a73827ad163c17",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_clay_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Crane_County",
+      "robots_url": "https://www.co.crane.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_crane_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Edwards_County_Current",
+      "robots_url": "https://www.co.edwards.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_edwards_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Ellis_County_Current",
+      "robots_url": "https://www.elliscountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_ellis_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "El_Paso_County_Current",
+      "robots_url": "https://www.epcounty.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_el_paso_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fannin_County",
+      "robots_url": "https://www.co.fannin.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_fannin_county_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bell_County_Current",
+      "robots_url": "https://www.bellcountytx.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 210,
+      "body_sha256": "32eadb82fa51cea6c899a6f8834aa8ab0ca144437d964b3391d5ce4881dab833",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bell_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Bell_County_Iapplicants",
+      "robots_url": "https://bellcounty.iapplicants.com/robots.txt",
+      "http_status": 521,
+      "body_bytes": 16,
+      "body_sha256": "4558ae09802e147610ebdb88e4472fe625c897af9a18b04d47dfcdb6b563a138",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_bell_county_iapplicants_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fayette_County_Current",
+      "robots_url": "https://www.co.fayette.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_fayette_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fort_Bend_County_Current",
+      "robots_url": "https://www.fortbendcountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2089,
+      "body_sha256": "88689eff645427ee6426b4a562dbfe6af21d4aa9af65e3fe24bf3edeb3199991",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_fort_bend_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Fort_Bend_Jobs",
+      "robots_url": "https://www.fortbendcounty.jobs/robots.txt",
+      "http_status": 404,
+      "body_bytes": 29503,
+      "body_sha256": "82b0caee484538b9608e7df24c0d9dac67540bb53d9252aaf3c8e5d777c05713",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_fort_bend_jobs_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Frio_County_Current",
+      "robots_url": "https://www.co.frio.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 49383,
+      "body_sha256": "15ad846cd806f0e9c491634564d4a3858ac2b2ab8ac58d255999deae7f815661",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_frio_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Galveston_County_Current",
+      "robots_url": "https://www.galvestoncountytx.gov/robots.txt",
+      "http_status": 403,
+      "body_bytes": 427,
+      "body_sha256": "08bfae6e29c628433300eed0bf0f79401ab70bda4986c8137c31fc0efd04f949",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_galveston_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Galveston_Workday",
+      "robots_url": "https://galvestoncountytx.wd503.myworkdayjobs.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 169,
+      "body_sha256": "8580d18cd94699a45cf1996f59bb3d14a1c229e930270ebd5b563ac6b06d8f31",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_galveston_workday_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Garza_County_Current",
+      "robots_url": "https://www.garzacounty.net/robots.txt",
+      "http_status": 200,
+      "body_bytes": 74694,
+      "body_sha256": "5e17379cc79b2045bf7b6b2dd595718bbda451b1cea56ccede5bcc1eda1ded2f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_garza_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Gillespie_County_Current",
+      "robots_url": "https://www.gillespiecounty.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_gillespie_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Glasscock_County_Current",
+      "robots_url": "https://www.co.glasscock.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_glasscock_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Goliad_County_Current",
+      "robots_url": "https://www.co.goliad.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_goliad_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Gray_County_Current",
+      "robots_url": "https://www.co.gray.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_gray_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Grayson_County_Current",
+      "robots_url": "https://www.co.grayson.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 50526,
+      "body_sha256": "a9c03b8becb76911525ceef575a9ff6b20b8a08e9a50ae8fc272f83cf5689f3c",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_grayson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Gregg_County_Current",
+      "robots_url": "https://greggcounty.texas.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 24,
+      "body_sha256": "e5c4b84484ee4216e9373be99380320c25dd94805f99f0a805846f087636553f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_gregg_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Grimes_County_Current",
+      "robots_url": "https://grimescountytexas.gov/robots.txt",
+      "http_status": null,
+      "body_bytes": 128,
+      "body_sha256": "443c6ee072dd2d7446c23236738be4767d8943ff88bb3572b2083c4867723545",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_grimes_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Guadalupe_County_Current",
+      "robots_url": "https://www.guadalupetx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 50887,
+      "body_sha256": "fd025bf2d7193de21165859ad0b0ff556134897243fe38c7a6fe84ae78653b1d",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_guadalupe_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hale_County_Current",
+      "robots_url": "https://www.halecounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 210,
+      "body_sha256": "32eadb82fa51cea6c899a6f8834aa8ab0ca144437d964b3391d5ce4881dab833",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hale_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hamilton_County_Current",
+      "robots_url": "https://www.hamiltoncountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 1248,
+      "body_sha256": "8fa3036c68bfcbd32365f6225d24333264093b7cd38d306e106b4dbdc934fd5b",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hamilton_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hardin_County_Current",
+      "robots_url": "https://www.hardincountytx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hardin_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Harris_County_Current",
+      "robots_url": "https://www.harriscountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4556,
+      "body_sha256": "b254c595f8136b932b6b41e381bc2be6f4db83aec58c237030f510d9f4bc5ffa",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_harris_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Harris_County_Hrrm",
+      "robots_url": "https://hrrm.harriscountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 4556,
+      "body_sha256": "b254c595f8136b932b6b41e381bc2be6f4db83aec58c237030f510d9f4bc5ffa",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_harris_county_hrrm_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Harris_County_Neogov",
+      "robots_url": "https://www.governmentjobs.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 332,
+      "body_sha256": "0e42f1d493d2911feb981a33c003f9caea3d64c903b216f419d56f090ed0cce7",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_harris_county_neogov_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Harrison_County_Current",
+      "robots_url": "https://www.harrisoncountytexas.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_harrison_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hays_County_Current",
+      "robots_url": "https://www.hayscountytx.gov/robots.txt",
+      "http_status": 403,
+      "body_bytes": 4548,
+      "body_sha256": "6604994a570c4562e9503e54926a7b34060efd8ad010bd03bfcc82efb92ce7be",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hays_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hays_County_Neogov",
+      "robots_url": "https://www.governmentjobs.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 332,
+      "body_sha256": "0e42f1d493d2911feb981a33c003f9caea3d64c903b216f419d56f090ed0cce7",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hays_county_neogov_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hemphill_County_Current",
+      "robots_url": "https://www.co.hemphill.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hemphill_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Henderson_County_Current",
+      "robots_url": "https://www.henderson-county.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_henderson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hidalgo_County_Current",
+      "robots_url": "https://www.hidalgocounty.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hidalgo_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hidalgo_County_Neogov",
+      "robots_url": "https://www.governmentjobs.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 332,
+      "body_sha256": "0e42f1d493d2911feb981a33c003f9caea3d64c903b216f419d56f090ed0cce7",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hidalgo_county_neogov_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hockley_County_Current",
+      "robots_url": "https://www.co.hockley.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hockley_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hood_County_Current",
+      "robots_url": "https://hoodcounty.texas.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hood_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Houston_County_Current",
+      "robots_url": "https://www.co.houston.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_houston_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Howard_County_Current",
+      "robots_url": "https://www.co.howard.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_howard_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hunt_County_Current",
+      "robots_url": "https://www.huntcounty.net/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hunt_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Hutchinson_County_Current",
+      "robots_url": "https://www.co.hutchinson.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 185,
+      "body_sha256": "a71ec151bf3510ddc8edff0b99beab1ec8a2d83c743cfc57c9f78b21cfc9f513",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_hutchinson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Irion_County_Current",
+      "robots_url": "https://www.co.irion.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_irion_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jack_County_Current",
+      "robots_url": "https://www.jackcounty.texas.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2005,
+      "body_sha256": "17f7b0b22f4a02e7b9d4b252bf47b78870c738d7f35dcfdb043b02470e347603",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jack_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jack_County_Sheriff",
+      "robots_url": "https://www.jackcountysheriff.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 334,
+      "body_sha256": "7a75415aaf0133f4afd7a8e888d5243e350dbf179d28ed25274915b3caad1f8d",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jack_county_sheriff_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jackson_County_Current",
+      "robots_url": "https://www.co.jackson.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jackson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jasper_County_Current",
+      "robots_url": "https://www.co.jasper.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jasper_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jefferson_County_Current",
+      "robots_url": "https://jeffersoncountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 396,
+      "body_sha256": "0ac58701070a48a5d95e7a63a2da6f6fa78575ce1999ec5c306ebf7efad4b4af",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jefferson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jefferson_County_Neogov",
+      "robots_url": "https://www.governmentjobs.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 332,
+      "body_sha256": "0e42f1d493d2911feb981a33c003f9caea3d64c903b216f419d56f090ed0cce7",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jefferson_county_neogov_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jim_Hogg_County_Current",
+      "robots_url": "https://www.co.jim-hogg.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jim_hogg_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jim_Wells_County_Current",
+      "robots_url": "https://www.co.jim-wells.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 71963,
+      "body_sha256": "e725c1e5f09172c56b028cd4ec73fa0c652eccde1636727a2cd5f0e537d2bdb2",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jim_wells_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Johnson_County_Current",
+      "robots_url": "https://www.johnsoncountytx.org/robots.txt",
+      "http_status": 403,
+      "body_bytes": 389,
+      "body_sha256": "c5bf94f0a410f2a6fda11c92cb5a25caa90b80e8b902bd01dcffbe8ae705db4c",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_johnson_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Jones_County_Current",
+      "robots_url": "https://www.co.jones.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_jones_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Karnes_County_Current",
+      "robots_url": "https://www.co.karnes.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_karnes_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kaufman_County_Current",
+      "robots_url": "https://www.kaufmancounty.net/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2901,
+      "body_sha256": "5b62a1edb7fa94b783cd675a6c9aebb3c155136845b36c14eb49d5e420646311",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kaufman_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kendall_County_Current",
+      "robots_url": "https://www.kendallcountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kendall_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kendall_County_Jobs_Legacy",
+      "robots_url": "https://www.co.kendall.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "9340481a0af59414fd114f3a9e8048f4ba2b91d3c6ee20dcfec607beed7b3892",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kendall_county_jobs_legacy_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kerr_County_Current",
+      "robots_url": "https://kerrcountytx.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 56,
+      "body_sha256": "5840ab38d58142c4451d3e010977abeab674860fea24af5fe0fffd912bb38474",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kerr_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Kimble_County_Current",
+      "robots_url": "https://www.co.kimble.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_kimble_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Knox_County_Current",
+      "robots_url": "https://www.knoxcountytexas.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2676,
+      "body_sha256": "3073d1e371afb3271c7666148766fedc5145f7d8440f7114062db79b7bd58add",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_knox_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lamb_County_Current",
+      "robots_url": "https://www.co.lamb.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 58001,
+      "body_sha256": "48b90fac785b6d2cf1d1f78508911c3d0b7c87c52c4fb4a313d54d1964f7a215",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lamb_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lampasas_County_Current",
+      "robots_url": "https://www.co.lampasas.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lampasas_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lavaca_County_Current",
+      "robots_url": "https://www.co.lavaca.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 50132,
+      "body_sha256": "fd06868e783077ecd3608b1f9c8278cf9e6feba8dfbfa10de3f4c08d12a77cd4",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lavaca_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lee_County_Current",
+      "robots_url": "https://www.co.lee.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lee_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Leon_County_Current",
+      "robots_url": "https://www.co.leon.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_leon_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Liberty_County_Current",
+      "robots_url": "https://www.co.liberty.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_liberty_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Limestone_County_Current",
+      "robots_url": "https://www.co.limestone.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_limestone_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lipscomb_County_Current",
+      "robots_url": "https://www.co.lipscomb.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lipscomb_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Live_Oak_County_Current",
+      "robots_url": "https://www.co.live-oak.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_live_oak_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Loving_County_Current",
+      "robots_url": "https://www.co.loving.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_loving_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lubbock_County_Current",
+      "robots_url": "https://www.lubbockcounty.gov/robots.txt",
+      "http_status": 200,
+      "body_bytes": 1750,
+      "body_sha256": "660f2f25ff7afc4b15fef3875288a45d8c2b78a3caf0fdfbd3a1274d45c445fd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lubbock_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Lynn_County_Current",
+      "robots_url": "https://www.co.lynn.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 56913,
+      "body_sha256": "511f8dbc31a09fa477e34b321c27c505b5196c3bd1319eaa81a50e871490414d",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_lynn_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mcculloch_County_Current",
+      "robots_url": "https://www.co.mcculloch.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_mcculloch_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mclennan_County_Current",
+      "robots_url": "https://www.mclennan.gov/robots.txt",
+      "http_status": 403,
+      "body_bytes": 4548,
+      "body_sha256": "0f9a845cdffc66073da3bd77abcf979681a2a44ce5f2cefecf2739e296dc3f59",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_mclennan_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mcmullen_County_Current",
+      "robots_url": "https://mcmullencounty.org/robots.txt",
+      "http_status": 200,
+      "body_bytes": 119,
+      "body_sha256": "e8123295142e88889081eb9369eaf62a2f0261133a214f442a445326a888889b",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_mcmullen_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Madison_County_Current",
+      "robots_url": "https://www.co.madison.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_madison_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Marion_County_Current",
+      "robots_url": "https://www.co.marion.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_marion_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Martin_County_Current",
+      "robots_url": "https://www.martincountytx.com/robots.txt",
+      "http_status": 200,
+      "body_bytes": 2643,
+      "body_sha256": "576d4083c2e0d024abc0fd0f2888043cc3d6bb6d1c11fd0c028ec42509cb7d58",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_martin_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Mason_County_Current",
+      "robots_url": "https://www.co.mason.tx.us/robots.txt",
+      "http_status": 404,
+      "body_bytes": 776,
+      "body_sha256": "f67fc72af6821a0fd2461c9336df4c49fbb8ed1b8f5caedf85baf2648594ecdd",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_mason_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Matagorda_County_Current",
+      "robots_url": "https://www.matagordatx.gov/robots.txt",
+      "http_status": 404,
+      "body_bytes": 1245,
+      "body_sha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_matagorda_county_current_robots_2026-11-05.txt"
+    },
+    {
+      "county": "Maverick_County_Current",
+      "robots_url": "https://co.maverick.tx.us/robots.txt",
+      "http_status": 200,
+      "body_bytes": 104,
+      "body_sha256": "484b31d6489336f3c9da44b849048fa2ecad6e3457f55393321ab5ed371aadf7",
+      "snapshot": "data\\public-sector\\source-snapshots\\tx_county_maverick_county_current_robots_2026-11-05.txt"
+    }
+  ]
+}

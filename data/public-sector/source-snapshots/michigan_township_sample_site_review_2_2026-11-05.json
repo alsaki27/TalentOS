@@ -1,0 +1,90 @@
+{
+  "review_date": "2026-11-05",
+  "scope": "Second robots-first sample of official county-published Michigan township links; homepage requests only after root access was not disallowed; no job postings, application forms, or linked career pages fetched.",
+  "robots_reviews": [
+    {
+      "township": "Clayton Township",
+      "census_unit_id": "166860",
+      "county": "Arenac",
+      "robots_url": "https://www.claytontownship.com/robots.txt",
+      "status": 200,
+      "root_allowed": true,
+      "disallowed_paths": [
+        "*?lightbox="
+      ],
+      "crawl_delays_by_user_agent": {
+        "dotbot": 10,
+        "AhrefsBot": 10
+      },
+      "homepage_url": "https://www.claytontownship.com/",
+      "homepage_request_error": "socket access error before HTTP response",
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    },
+    {
+      "township": "Bath Township",
+      "census_unit_id": "166941",
+      "county": "Clinton",
+      "robots_url": "https://www.bathtownship.us/robots.txt",
+      "status": 403,
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    },
+    {
+      "township": "Peninsula Township",
+      "census_unit_id": "201935",
+      "county": "Grand Traverse",
+      "robots_url": "https://www.peninsulatownship.com/robots.txt",
+      "status": 406,
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    },
+    {
+      "township": "Macon Township",
+      "census_unit_id": "185948",
+      "county": "Lenawee",
+      "robots_urls": [
+        "https://www.macontwp.com/robots.txt",
+        "https://macontwp.com/robots.txt"
+      ],
+      "robots_statuses": [
+        200,
+        200
+      ],
+      "generic_user_agent_rules": "none specified",
+      "msnbot_crawl_delay_seconds": 10,
+      "published_homepage_url": "https://www.macontwp.com/",
+      "initial_homepage_status": 301,
+      "redirect_to": "https://macontwp.com/",
+      "target_robots_checked_before_following": true,
+      "homepage_status": 200,
+      "homepage_title": "Macon, Township (Lenawee, MI)",
+      "employment_link_found_on_reviewed_homepage": false,
+      "career_pages_opened": false,
+      "terms_reviewed": false,
+      "automated_reuse_authorized": false
+    },
+    {
+      "township": "Mendon Township",
+      "census_unit_id": "167290",
+      "county": "St. Joseph",
+      "robots_url": "https://mendontwp.com/robots.txt",
+      "status": 403,
+      "homepage_fetched": false,
+      "no_outage_inferred": true
+    }
+  ],
+  "counts": {
+    "destinations_selected": 5,
+    "robots_http_200_destinations": 2,
+    "robots_http_403_destinations": 2,
+    "robots_http_406_destinations": 1,
+    "homepages_reviewed": 1,
+    "verified_township_homepages": 1,
+    "homepage_requests_without_http_status": 1,
+    "homepages_not_fetched_after_robots_errors": 3,
+    "vacancy_boards_confirmed": 0,
+    "postings_or_job_details_fetched": 0
+  },
+  "access_note": "Robots is access guidance, not permission to reuse job content. Terms remain unreviewed; automated collection and ingestion are not authorized."
+}

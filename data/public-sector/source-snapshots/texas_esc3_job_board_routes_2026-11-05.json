@@ -1,0 +1,74 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:03:43+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-03",
+    "region": "ESC03 Region 3 - Victoria",
+    "label": "Employment Page",
+    "host": "www.esc3.net"
+  },
+  "official_employment_page_url": "https://www.esc3.net/221669_2",
+  "employment_page_http_status": 200,
+  "employment_page_sha256": "E959119CDA2FB9B7F3A30E14F23C48473DE865DF24DE5F445AF39FB12CD1EBEA",
+  "employment_page_bytes": 169426,
+  "employment_page_links": [
+    {
+      "label": "ESC3 Employment Opportunities",
+      "url": "https://esc3.schoolspring.com/"
+    },
+    {
+      "label": "Region 3 District Employment Opportunities",
+      "url": "https://jobs.esc3.net/"
+    },
+    {
+      "label": "SchoolSpring Job Search",
+      "url": "https://www.schoolspring.com/"
+    }
+  ],
+  "personnel_services_info_url": "https://esc3.net/261209_2",
+  "personnel_service_scope_evidence": "Official ESC3 Personnel Services page describes a regional consortium job board with unlimited vacancy postings as a service to participating districts and points to ConTracks+ for full service details. Participant names/count not publicly established in this review.",
+  "esc3_robots_url": "https://www.esc3.net/robots.txt",
+  "esc3_robots_http_status": 200,
+  "esc3_robots_review": "User-agent: * disallows /admin, /*lesson_plan, /userFiles and specifies Crawl-delay: 5 seconds. Employment home path is not disallowed.",
+  "esc3_schoolspring_robots_url": "https://esc3.schoolspring.com/robots.txt",
+  "esc3_schoolspring_robots_http_status": 200,
+  "esc3_schoolspring_robots_body": "No user-agent or disallow directives.",
+  "district_board_robots_url": "https://jobs.esc3.net/robots.txt",
+  "district_board_robots_http_status": 200,
+  "district_board_robots_body": "Robots documentation comment only; no user-agent or disallow directives.",
+  "terms_review": "No route-specific terms or automated reuse authorization established. Robots rules do not provide content-reuse permission.",
+  "routes": [
+    {
+      "source_id": "texas_esc3_esc_schoolspring_board",
+      "test_id": "PSJ-0201",
+      "scope": "texas_region_3_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "ESC3 Employment Opportunities via SchoolSpring",
+      "board_url": "https://esc3.schoolspring.com/",
+      "vendor": "SchoolSpring tenant esc3.schoolspring.com",
+      "employer": "Education Service Center Region 3",
+      "coverage": "Official ESC3 Employment Home links this separate ESC employment route. No vacancy, participating-employer roster, or board completeness data was requested or retained.",
+      "status": "Official employment-page anchor confirmed; tenant robots HTTP 200 has no disallow directives. No board page requested; reuse authorization remains unresolved.",
+      "limits": "One ESC3 employer route, separate from the Region 3 District Employment board. No participant count implied."
+    },
+    {
+      "source_id": "texas_esc3_regional_district_job_board",
+      "test_id": "PSJ-0202",
+      "scope": "texas_region_3_school_district_jobs",
+      "source_type": "regional_public_school_district_job_board_lead",
+      "name": "Region 3 District Employment Opportunities job board",
+      "board_url": "https://jobs.esc3.net/",
+      "vendor": "jobs.esc3.net; underlying technology not confirmed",
+      "employer": "School districts and education employers hiring through the Region 3 district board; participant roster/count unknown",
+      "coverage": "Official ESC3 Employment Home links the Region 3 District Employment Opportunities board. ESC3's public Personnel Services page says participating districts may post vacancies; complete service details require ConTracks+ login.",
+      "status": "Official board anchor confirmed; jobs.esc3.net robots HTTP 200 returned no disallow directives. No board or posting page requested; reuse authorization unresolved.",
+      "limits": "No participating-district roster or count established. Do not treat search-indexed postings or locked ConTracks+ details as a completeness denominator."
+    }
+  ],
+  "participant_denominator": null,
+  "job_board_pages_requested": false,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "Hold automated collection pending applicable terms or explicit reuse permission; honor ESC3's five-second robots crawl delay for any later authorized first-party page request. No board listings or job details requested."
+}

@@ -1,0 +1,1053 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="shortcut icon" href="/runtime/images/favicon.ico" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/runtime/styles/aos.css?v=11" type="text/css" media="screen" />
+    <link rel="stylesheet" href="/common/styles/ezpopup.css" type="text/css" media="screen" />
+    <link rel="stylesheet" href="/runtime/styles/main.css?v=5.5.2018" type="text/css" media="screen" />
+    
+    <title>Garza County Texas</title>
+
+    <link rel="stylesheet" href="/runtime/styles/normalize.min.css" />
+    <link rel="stylesheet" href="/runtime/styles/layout.css" type="text/css" media="screen" />
+    <link rel="stylesheet" href="/runtime/styles/ionicons.min.css" />
+    <link type="text/css" rel="stylesheet" href="/runtime/skins/Menu/Menu.ezSilk.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/skins/PanelBar/PanelBar.ezMetro.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/skins/DropDownList/DropDownList.ezMetro.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/styles/ezGallery.css?v=5.14.3.24c" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/styles/ezrss.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/styles/calendarfeed.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/styles/calendarControl.css?v=5.14.3.7" media="screen" />
+<link type="text/css" rel="stylesheet" href="/runtime/styles/docManager.css?v=5.14.3.7" media="screen" />
+
+    <link rel="stylesheet" href="/runtime/styles/custom.css" />
+    <link rel="stylesheet" href="/common/styles/ezlightbox.css?v5" />
+    
+
+
+</head>
+
+<body class="show-alert">
+    <a id="skip-navigation" href="#contentwrapper" tab-index="0" alt="Press enter to skip the Navigation" title="Press enter to skip to the Navigation">Skip Navigation</a>
+    <form method="post" action="./" id="nseForm">
+<input type="hidden" name="ContentPlaceHolder1_RadScriptManager1_TSM" id="ContentPlaceHolder1_RadScriptManager1_TSM" value="" />
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="/wEPDwUKMTUwMTE4MDcxMA9kFgJmD2QWBAIDD2QWEAIBD2QWFgIBDxQrAAI8KwAEAQAPFgIeB1Zpc2libGVoZGRkAgIPFCsABA8WCh4SUmVzb2x2ZWRSZW5kZXJNb2RlCylzVGVsZXJpay5XZWIuVUkuUmVuZGVyTW9kZSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNAEeDkxvYWRpbmdQYW5lbElEBTdjdGwwMF9Db250ZW50UGxhY2VIb2xkZXIxX0RvY3VtZW50TGlnaHRCb3hfTG9hZGluZ1BhbmVsHhdFbmFibGVBamF4U2tpblJlbmRlcmluZ2geFUVuYWJsZUVtYmVkZGVkU2NyaXB0c2ceHEVuYWJsZUVtYmVkZGVkQmFzZVN0eWxlc2hlZXRnFgIeBXN0eWxlBUNwb3NpdGlvbjogZml4ZWQ7IGxlZnQ6IDUwJTsgdG9wOiA1MCU7IGRpc3BsYXk6bm9uZTsgei1pbmRleDogMTAwMDAxFCsAA2RkPCsABQAQFgFmFgEUKwABZA8WAWYWAQV4VGVsZXJpay5XZWIuVUkuUmFkTGlnaHRCb3hJdGVtLCBUZWxlcmlrLldlYi5VSSwgVmVyc2lvbj0yMDI2LjMuODEyLjQ2MiwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj0xMjFmYWU3ODE2NWJhM2Q0FCsAABYEZg9kFgQCBA8PFgIeEVVzZVN1Ym1pdEJlaGF2aW9yZ2RkAgUPDxYCHwdnZGQCAQ8PFggeBFNraW4FB0RlZmF1bHQfA2gfBGcfBWdkZAIDDxYCHwBoZAIEDxQrAAQPFgQfAGgfAgU2Y3RsMDBfQ29udGVudFBsYWNlSG9sZGVyMV9Db25maXJtTGlnaHRCb3hfTG9hZGluZ1BhbmVsZBQrAANkZDwrAAUAEBYBZhYBFCsAAWQPFgFmFgEFeFRlbGVyaWsuV2ViLlVJLlJhZExpZ2h0Qm94SXRlbSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNBQrAAAWAgIBDw8WAh8IBQdEZWZhdWx0ZGQCBQ8UKwAEDxYEHwBoHwIFOGN0bDAwX0NvbnRlbnRQbGFjZUhvbGRlcjFfU2VuZEVtYWlsTGlnaHRCb3hfTG9hZGluZ1BhbmVsZBQrAANkZDwrAAUAEBYBZhYBFCsAAWQPFgFmFgEFeFRlbGVyaWsuV2ViLlVJLlJhZExpZ2h0Qm94SXRlbSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNBQrAAAWAgIBDw8WAh8IBQdEZWZhdWx0ZGQCBw8WAh8AaGQCCA8WAh8AaGQCCQ8WAh8AaGQCCw8WAh8AaBYCZg8UKwAEDxYCHwIFO2N0bDAwX0NvbnRlbnRQbGFjZUhvbGRlcjFfU3Vic2NyaXB0aW9uTGlnaHRCb3hfTG9hZGluZ1BhbmVsZBQrAANkZDwrAAUAEBYBZhYBFCsAAWQPFgFmFgEFeFRlbGVyaWsuV2ViLlVJLlJhZExpZ2h0Qm94SXRlbSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNBQrAAAWAgIBDw8WAh8IBQdEZWZhdWx0ZGQCDA8PFgIfAGhkFgRmDxYCHwBoZAICDxYCHwBoZAINDxYCHgtfIUl0ZW1Db3VudAIBFgJmD2QWAgIBDxYEHgVjbGFzcwUgd2lkZ2V0aXRlbSB2ZXJ0aWNhbC1hbGlnbi1sYXlvdXQfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7FgJmD2QWAmYPZBYEAgEPFgIfBgUKd2lkdGg6NzclOxYCAgEPFgIfCQIBFgJmD2QWAgIBDxYEHwoFEXdpZGdldGl0ZW0gdG9wbmF2HwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCAw8WAh8GBQp3aWR0aDoyMyU7FgICAQ8WAh8JAgEWAmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAIDD2QWAgIBDxYCHwkCARYCZg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjBweDttYXJnaW4tYm90dG9tOjBweDsWAmYPZBYCZg9kFgQCAQ8WAh8GBQp3aWR0aDo2MyU7FgICAQ8WAh8JAgIWBGYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDowcHg7bWFyZ2luLWJvdHRvbTowcHg7ZAIBD2QWAgIBDxYEHwoFFXdpZGdldGl0ZW0gaGVhZGVybG9nbx8GBSJtYXJnaW4tdG9wOjMwcHg7bWFyZ2luLWJvdHRvbTowcHg7FgJmD2QWAmYPZBYCZg8WAh8KBQ9pbWFnZXNpemVpdExlZnQWAgIBDxYCHgRocmVmBQ4vcGFnZS9ob21lcGFnZWQCAw8WAh8GBQp3aWR0aDozNyU7FgICAQ8WAh8JAgEWAmYPZBYCAgEPFgQfCgUYd2lkZ2V0aXRlbSBoZWFkZXItc2xvZ2FuHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCBQ9kFgICAQ8WAh8JAgEWAmYPZBYCAgEPFgQfCgUwd2lkZ2V0aXRlbSBwcmltYXJ5Y29sb3ItdGV4dCBuby1tYXJnaW4gbm8tYm9yZGVyHwYFIW1hcmdpbi10b3A6MHB4O21hcmdpbi1ib3R0b206MHB4OxYCZg9kFgJmD2QWBgIBDxQrAAIUKwACDxYOHwRnHwELKwQCHwgFBmV6U2lsax8FZx8DaB4TRW5hYmxlRW1iZWRkZWRTa2luc2geBEZsb3cLKXFUZWxlcmlrLldlYi5VSS5JdGVtRmxvdywgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNAFkEBYHZgIBAgICAwIEAgUCBhYHFCsAAg8WBB4EVGV4dAUESm9icx4LTmF2aWdhdGVVcmwFCi9wYWdlL2pvYnNkZBQrAAIPFgQfDgUJRWxlY3Rpb25zHw8FDy9wYWdlL2VsZWN0aW9uc2RkFCsAAg8WBB8OBQ5NYXJrcyAmIEJyYW5kcx8PBRgvcGFnZS9jbGVyay5tYXJrcy5icmFuZHNkZBQrAAIPFgQfDgUUSnVzdGljZSBvZiB0aGUgUGVhY2UfD2VkEBYCZgIBFgIUKwACDxYEHw4FIEp1c3RpY2Ugb2YgdGhlIFBlYWNlLCBQcmVjaW5jdCAxHw8FEi9wYWdlL2pwLnByZWNpbmN0MWRkFCsAAg8WBB8OBSBKdXN0aWNlIG9mIHRoZSBQZWFjZSwgUHJlY2luY3QgMh8PBRIvcGFnZS9qcC5wcmVjaW5jdDJkZA8WAmZmFgEFdFRlbGVyaWsuV2ViLlVJLlJhZE1lbnVJdGVtLCBUZWxlcmlrLldlYi5VSSwgVmVyc2lvbj0yMDI2LjMuODEyLjQ2MiwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj0xMjFmYWU3ODE2NWJhM2Q0FCsAAg8WBB8OBQtEZXBhcnRtZW50cx8PZWQQFhFmAgECAgIDAgQCBQIGAgcCCAIJAgoCCwIMAg0CDgIPAhAWERQrAAIPFgQfDgUUQ291bnR5IENvbW1pc3Npb25lcnMfDwUWL3BhZ2UvY2MuY29tbWlzc2lvbmVyc2RkFCsAAg8WBB8OBQ9Db3VudHkgQXR0b3JuZXkfDwUVL3BhZ2UvY291bnR5LmF0dG9ybmV5ZGQUKwACDxYEHw4FDENvdW50eSBKdWRnZR8PBRIvcGFnZS9jb3VudHkuanVkZ2VkZBQrAAIPFgQfDgUMQ291bnR5IENsZXJrHw8FEC9wYWdlL2NsZXJrLmhvbWVkZBQrAAIPFgQfDgUTQ291bnR5IFRheCBBc3Nlc3Nvch8PBRIvcGFnZS90YXguYXNzZXNzb3JkZBQrAAIPFgQfDgUQQ291bnR5IFRyZWFzdXJlch8PBQ0vcGFnZS9jdC5ob21lZGQUKwACDxYEHw4FEENvdW50eSBFeHRlbnNpb24fDwUWL3BhZ2UvY291bnR5LmV4dGVuc2lvbmRkFCsAAg8WBB8OBRFEaXN0cmljdCBBdHRvcm5leR8PBRcvcGFnZS9kaXN0cmljdC5hdHRvcm5leWRkFCsAAg8WBB8OBQ5EaXN0cmljdCBKdWRnZR8PBRQvcGFnZS9kaXN0cmljdC5qdWRnZWRkFCsAAg8WBB8OBQ5EaXN0cmljdCBDbGVyax8PBRkvcGFnZS9kaXN0cmljdC5jbGVyay5ob21lZGQUKwACDxYEHw4FFkVsZWN0aW9ucyAoRWxlY2Npb25lcykfDwUPL3BhZ2UvZWxlY3Rpb25zZGQUKwACDxYEHw4FFEVtZXJnZW5jeSBNYW5hZ2VtZW50Hw8FGi9wYWdlL2VtZXJnZW1jeS5tYW5hZ2VtZW50ZGQUKwACDxYEHw4FH0ZhbWlseSAmIENvbW11bml0eSBIZWFsdGggQWdlbnQfDwUPL3BhZ2UvZmNoYS5ob21lZGQUKwACDxYEHw4FGkpvaW50IEVsZWN0aW9ucyBDb21taXNzaW9uHw8FIC9wYWdlL2pvaW50LmVsZWN0aW9ucy5jb21taXNzaW9uZGQUKwACDxYEHw4FHExvY2FsIEdvdmVybm1lbnQgQ29ycG9yYXRpb24fDwUXL3BhZ2UvbG9jYWxnb3Zjb3JwLmhvbWVkZBQrAAIPFgQfDgUXUHVibGljIEZhY2lsaXRpZXMgQ29ycC4fDwUXL3BhZ2UvcHVibGljLmZhY2lsaXRpZXNkZBQrAAIPFgQfDgUnVW5kZXJncm91bmQgV2F0ZXIgQ29uc2VydmF0aW9uIERpc3RyaWN0Hw8FGi9wYWdlL3V3Y2QuY291bnR5LnByb2dyYW1zZGQPFhFmZmZmZmZmZmZmZmZmZmZmZhYBBXRUZWxlcmlrLldlYi5VSS5SYWRNZW51SXRlbSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNBQrAAIPFgQfDgUNUHVibGljIFNhZmV0eR8PZWQQFgRmAgECAgIDFgQUKwACDxYEHw4FIVRleGFzIERlcGFydG1lbnQgb2YgUHVibGljIFNhZmV0eR8PBSEvcGFnZS9wcy50ZXhhcy5kZXB0LnB1YmxpYy5zYWZldHlkZBQrAAIPFgQfDgUQU2hlcmlmZidzIE9mZmljZR8PBRAvcGFnZS9wcy5zaGVyaWZmZGQUKwACDxYEHw4FCkNvbnN0YWJsZXMfDwUTL3BhZ2UvcHMuY29uc3RhYmxlc2RkFCsAAg8WBB8OBRpBZHVsdCAmIEp1dmVuaWxlIFByb2JhdGlvbh8PBRIvcGFnZS9wcy5wcm9iYXRpb25kZA8WBGZmZmYWAQV0VGVsZXJpay5XZWIuVUkuUmFkTWVudUl0ZW0sIFRlbGVyaWsuV2ViLlVJLCBWZXJzaW9uPTIwMjYuMy44MTIuNDYyLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPTEyMWZhZTc4MTY1YmEzZDQUKwACDxYEHw4FC0hvdyBEbyBJLi4uHw9lZBAWA2YCAQICFgMUKwACDxYEHw4FC0dldCBQZXJtaXRzHw8FEy9wYWdlL2NsZXJrLnBlcm1pdHNkZBQrAAIPFgQfDgUUU3VwcG9ydCBEYWxieSBQcmlzb24fDwUML3BhZ2UvbGV0dGVyZGQUKwACDxYGHgZUYXJnZXQFBl9ibGFuax8OBRxGaW5kIE1lbnRhbCBIZWFsdGggUmVzb3VyY2VzHw8FGGh0dHBzOi8vd3d3Lnd0Y21obXIub3JnL2RkDxYDZmZmFgEFdFRlbGVyaWsuV2ViLlVJLlJhZE1lbnVJdGVtLCBUZWxlcmlrLldlYi5VSSwgVmVyc2lvbj0yMDI2LjMuODEyLjQ2MiwgQ3VsdHVyZT1uZXV0cmFsLCBQdWJsaWNLZXlUb2tlbj0xMjFmYWU3ODE2NWJhM2Q0DxYHZmZmZmZmZhYBBXRUZWxlcmlrLldlYi5VSS5SYWRNZW51SXRlbSwgVGVsZXJpay5XZWIuVUksIFZlcnNpb249MjAyNi4zLjgxMi40NjIsIEN1bHR1cmU9bmV1dHJhbCwgUHVibGljS2V5VG9rZW49MTIxZmFlNzgxNjViYTNkNGQWDmYPDxYEHw4FBEpvYnMfDwUKL3BhZ2Uvam9ic2RkAgEPDxYEHw4FCUVsZWN0aW9ucx8PBQ8vcGFnZS9lbGVjdGlvbnNkZAICDw8WBB8OBQ5NYXJrcyAmIEJyYW5kcx8PBRgvcGFnZS9jbGVyay5tYXJrcy5icmFuZHNkZAIDDw8WBB8OBRRKdXN0aWNlIG9mIHRoZSBQZWFjZR8PZWQWBGYPDxYEHw4FIEp1c3RpY2Ugb2YgdGhlIFBlYWNlLCBQcmVjaW5jdCAxHw8FEi9wYWdlL2pwLnByZWNpbmN0MWRkAgEPDxYEHw4FIEp1c3RpY2Ugb2YgdGhlIFBlYWNlLCBQcmVjaW5jdCAyHw8FEi9wYWdlL2pwLnByZWNpbmN0MmRkAgQPDxYEHw4FC0RlcGFydG1lbnRzHw9lZBYiZg8PFgQfDgUUQ291bnR5IENvbW1pc3Npb25lcnMfDwUWL3BhZ2UvY2MuY29tbWlzc2lvbmVyc2RkAgEPDxYEHw4FD0NvdW50eSBBdHRvcm5leR8PBRUvcGFnZS9jb3VudHkuYXR0b3JuZXlkZAICDw8WBB8OBQxDb3VudHkgSnVkZ2UfDwUSL3BhZ2UvY291bnR5Lmp1ZGdlZGQCAw8PFgQfDgUMQ291bnR5IENsZXJrHw8FEC9wYWdlL2NsZXJrLmhvbWVkZAIEDw8WBB8OBRNDb3VudHkgVGF4IEFzc2Vzc29yHw8FEi9wYWdlL3RheC5hc3Nlc3NvcmRkAgUPDxYEHw4FEENvdW50eSBUcmVhc3VyZXIfDwUNL3BhZ2UvY3QuaG9tZWRkAgYPDxYEHw4FEENvdW50eSBFeHRlbnNpb24fDwUWL3BhZ2UvY291bnR5LmV4dGVuc2lvbmRkAgcPDxYEHw4FEURpc3RyaWN0IEF0dG9ybmV5Hw8FFy9wYWdlL2Rpc3RyaWN0LmF0dG9ybmV5ZGQCCA8PFgQfDgUORGlzdHJpY3QgSnVkZ2UfDwUUL3BhZ2UvZGlzdHJpY3QuanVkZ2VkZAIJDw8WBB8OBQ5EaXN0cmljdCBDbGVyax8PBRkvcGFnZS9kaXN0cmljdC5jbGVyay5ob21lZGQCCg8PFgQfDgUWRWxlY3Rpb25zIChFbGVjY2lvbmVzKR8PBQ8vcGFnZS9lbGVjdGlvbnNkZAILDw8WBB8OBRRFbWVyZ2VuY3kgTWFuYWdlbWVudB8PBRovcGFnZS9lbWVyZ2VtY3kubWFuYWdlbWVudGRkAgwPDxYEHw4FH0ZhbWlseSAmIENvbW11bml0eSBIZWFsdGggQWdlbnQfDwUPL3BhZ2UvZmNoYS5ob21lZGQCDQ8PFgQfDgUaSm9pbnQgRWxlY3Rpb25zIENvbW1pc3Npb24fDwUgL3BhZ2Uvam9pbnQuZWxlY3Rpb25zLmNvbW1pc3Npb25kZAIODw8WBB8OBRxMb2NhbCBHb3Zlcm5tZW50IENvcnBvcmF0aW9uHw8FFy9wYWdlL2xvY2FsZ292Y29ycC5ob21lZGQCDw8PFgQfDgUXUHVibGljIEZhY2lsaXRpZXMgQ29ycC4fDwUXL3BhZ2UvcHVibGljLmZhY2lsaXRpZXNkZAIQDw8WBB8OBSdVbmRlcmdyb3VuZCBXYXRlciBDb25zZXJ2YXRpb24gRGlzdHJpY3QfDwUaL3BhZ2UvdXdjZC5jb3VudHkucHJvZ3JhbXNkZAIFDw8WBB8OBQ1QdWJsaWMgU2FmZXR5Hw9lZBYIZg8PFgQfDgUhVGV4YXMgRGVwYXJ0bWVudCBvZiBQdWJsaWMgU2FmZXR5Hw8FIS9wYWdlL3BzLnRleGFzLmRlcHQucHVibGljLnNhZmV0eWRkAgEPDxYEHw4FEFNoZXJpZmYncyBPZmZpY2UfDwUQL3BhZ2UvcHMuc2hlcmlmZmRkAgIPDxYEHw4FCkNvbnN0YWJsZXMfDwUTL3BhZ2UvcHMuY29uc3RhYmxlc2RkAgMPDxYEHw4FGkFkdWx0ICYgSnV2ZW5pbGUgUHJvYmF0aW9uHw8FEi9wYWdlL3BzLnByb2JhdGlvbmRkAgYPDxYEHw4FC0hvdyBEbyBJLi4uHw9lZBYGZg8PFgQfDgULR2V0IFBlcm1pdHMfDwUTL3BhZ2UvY2xlcmsucGVybWl0c2RkAgEPDxYEHw4FFFN1cHBvcnQgRGFsYnkgUHJpc29uHw8FDC9wYWdlL2xldHRlcmRkAgIPDxYGHxAFBl9ibGFuax8OBRxGaW5kIE1lbnRhbCBIZWFsdGggUmVzb3VyY2VzHw8FGGh0dHBzOi8vd3d3Lnd0Y21obXIub3JnL2RkAgMPFCsAAhQrAAJkZGRkAgUPFCsAAmRkZAIHD2QWAgIBDxYCHwkCARYCZg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDsWAmYPZBYCZg9kFgJmD2QWAmYPFgIfCQIMFhhmD2QWAgIBDxYEHglkYXRhLWxhenkFQC91cGxvYWQvcGFnZS8wMDUyL3dpZGdldHMvZ2FsbGVyeS8wMDA3MTQvZ2FyemFfMDAwMF9MYXllciAxMC5qcGceCGRhdGEtYWx0BQpjb3VydGhvdXNlFgQCAg8WAh4JaW5uZXJodG1sZWQCBA8WAh8TZWQCAQ9kFgICAQ8WBB8RBUAvdXBsb2FkL3BhZ2UvMDA1Mi93aWRnZXRzL2dhbGxlcnkvMDAwNzE0L2dhcnphXzAwMDBfTGF5ZXIgMTEuanBnHxIFEUhpc3RvcmljYWwgY2VudGVyFgQCAg8WAh8TZWQCBA8WAh8TZWQCAg9kFgICAQ8WBB8RBT8vdXBsb2FkL3BhZ2UvMDA1Mi93aWRnZXRzL2dhbGxlcnkvMDAwNzE0L2dhcnphXzAwMDFfTGF5ZXIgOS5qcGcfEgURSGlzdG9yaWNhbCBjZW50ZXIWBAICDxYCHxNlZAIEDxYCHxNlZAIDD2QWAgIBDxYEHxEFPy91cGxvYWQvcGFnZS8wMDUyL3dpZGdldHMvZ2FsbGVyeS8wMDA3MTQvZ2FyemFfMDAwMl9MYXllciA4LmpwZx8SBQh3aW5kbWlsbBYEAgIPFgIfE2VkAgQPFgIfE2VkAgQPZBYCAgEPFgQfEQU/L3VwbG9hZC9wYWdlLzAwNTIvd2lkZ2V0cy9nYWxsZXJ5LzAwMDcxNC9nYXJ6YV8wMDAzX0xheWVyIDcuanBnHxIFD3Bvc3QgdGV4YXMgc2lnbhYEAgIPFgIfE2VkAgQPFgIfE2VkAgUPZBYCAgEPFgQfEQU/L3VwbG9hZC9wYWdlLzAwNTIvd2lkZ2V0cy9nYWxsZXJ5LzAwMDcxNC9nYXJ6YV8wMDA1X0xheWVyIDUuanBnHxIFBWZsYWcxFgQCAg8WAh8TZWQCBA8WAh8TZWQCBg9kFgICAQ8WBB8RBT8vdXBsb2FkL3BhZ2UvMDA1Mi93aWRnZXRzL2dhbGxlcnkvMDAwNzE0L2dhcnphXzAwMDZfTGF5ZXIgNC5qcGcfEgUFZmxhZzIWBAICDxYCHxNlZAIEDxYCHxNlZAIHD2QWAgIBDxYEHxEFPy91cGxvYWQvcGFnZS8wMDUyL3dpZGdldHMvZ2FsbGVyeS8wMDA3MTQvZ2FyemFfMDAwN19MYXllciAzLmpwZx8SBQVkZXBvdBYEAgIPFgIfE2VkAgQPFgIfE2VkAggPZBYCAgEPFgQfEQU/L3VwbG9hZC9wYWdlLzAwNTIvd2lkZ2V0cy9nYWxsZXJ5LzAwMDcxNC9nYXJ6YV8wMDA4X0xheWVyIDIuanBnHxIFCmVzY2FycG1lbnQWBAICDxYCHxNlZAIEDxYCHxNlZAIJD2QWAgIBDxYEHxEFPy91cGxvYWQvcGFnZS8wMDUyL3dpZGdldHMvZ2FsbGVyeS8wMDA3MTQvZ2FyemFfMDAwOV9MYXllciAxLmpwZx8SBQRmYXJtFgQCAg8WAh8TZWQCBA8WAh8TZWQCCg9kFgICAQ8WBB8RBTMvdXBsb2FkL3BhZ2UvMDA1Mi93aWRnZXRzL2dhbGxlcnkvMDAwNzE0L3N0ZWVyMS5qcGcfEgUIbG9uZ2hvcm4WBAICDxYCHxNlZAIEDxYCHxNlZAILD2QWAgIBDxYEHxEFNC91cGxvYWQvcGFnZS8wMDUyL3dpZGdldHMvZ2FsbGVyeS8wMDA3MTQvc3Vuc2V0MS5qcGcfEgUGc3Vuc2V0FgQCAg8WAh8TZWQCBA8WAh8TZWQCCQ9kFgICAQ8WAh8JAgEWAmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAILD2QWAgIBDxYCHwkCARYCZg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDsWAmYPZBYCZg9kFgQCAQ8WAh8GBQp3aWR0aDo2NiU7FgICAQ8WAh8JAgcWDmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAIBD2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCAg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDsWAmYPZBYCZg9kFgQCAQ8WAh8GBQp3aWR0aDozOCU7FgICAQ8WAh8JAgEWAmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7FgJmD2QWAmYPZBYCZg8WAh8KBQtpbWFnZXNpemVpdBYCAgEPFgQfCwUpL3VwbG9hZC9wYWdlLzAwNTIvZG9jcy9Qcm9iYXRpb24gV2Vlay5wZGYeBnRhcmdldAUGX2JsYW5rZAIDDxYCHwYFCndpZHRoOjYyJTsWAgIBDxYCHwkCARYCZg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDtkAgMPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAIED2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4OxYCZg9kFgJmD2QWAmYPZBYCAgEPFCsAAhQrAAIUKwACDxYEHh5PbkNsaWVudENvbnRleHRNZW51SXRlbUNsaWNrZWQFXkNsaWVudENvbnRleHRNZW51SXRlbTFfQ29udGVudFBsYWNlSG9sZGVyNl9Db250ZW50UmVwZWF0ZXI2X2N0bDAwXzBfQ29udGVudFJlcGVhdGVyMV8wX2N0bDAwXzQfAGhkZGQQFgFmFgEUKwADFCsAAhQrAAIUKwACZBAWAWYWARQrAAJkZA8WAWYWAQV0VGVsZXJpay5XZWIuVUkuUmFkTWVudUl0ZW0sIFRlbGVyaWsuV2ViLlVJLCBWZXJzaW9uPTIwMjYuMy44MTIuNDYyLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPTEyMWZhZTc4MTY1YmEzZDRkZBAWAWYWARQrAAJkZA8WAWYWAQV0VGVsZXJpay5XZWIuVUkuUmFkTWVudUl0ZW0sIFRlbGVyaWsuV2ViLlVJLCBWZXJzaW9uPTIwMjYuMy44MTIuNDYyLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPTEyMWZhZTc4MTY1YmEzZDQFEFJhZFRyZWVWaWV3MU1lbnUPFgFmFgEFf1RlbGVyaWsuV2ViLlVJLlJhZFRyZWVWaWV3Q29udGV4dE1lbnUsIFRlbGVyaWsuV2ViLlVJLCBWZXJzaW9uPTIwMjYuMy44MTIuNDYyLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPTEyMWZhZTc4MTY1YmEzZDQWAmYPFCsAAhQrAAIUKwACZBAWAWYWARQrAAJkZA8WAWYWAQV0VGVsZXJpay5XZWIuVUkuUmFkTWVudUl0ZW0sIFRlbGVyaWsuV2ViLlVJLCBWZXJzaW9uPTIwMjYuMy44MTIuNDYyLCBDdWx0dXJlPW5ldXRyYWwsIFB1YmxpY0tleVRva2VuPTEyMWZhZTc4MTY1YmEzZDRkZGQCBQ9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDsWAmYPZBYCZg9kFgJmDxYCHxNlZAIGD2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCAw8WAh8GBQp3aWR0aDozNCU7FgICAQ8WAh8JAgMWBmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAIBD2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCAg9kFgICAQ8WAh8GBSFtYXJnaW4tdG9wOjVweDttYXJnaW4tYm90dG9tOjVweDtkAg0PZBYCAgEPFgIfCQIBFgJmD2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCDw9kFgICAQ8WAh8JAgEWAmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7FgJmD2QWAmYPZBYGAgEPFgIfBgUKd2lkdGg6MjIlOxYCAgEPFgIfCQIBFgJmD2QWAgIBDxYCHwYFIW1hcmdpbi10b3A6NXB4O21hcmdpbi1ib3R0b206NXB4O2QCAw8WAh8GBQp3aWR0aDoyNiU7FgICAQ8WAh8JZmQCBQ8WAh8GBQp3aWR0aDo1MiU7FgICAQ8WAh8JAgEWAmYPZBYCAgEPFgIfBgUhbWFyZ2luLXRvcDo1cHg7bWFyZ2luLWJvdHRvbTo1cHg7ZAIFD2QWAgIBDxYCHwBoZBgBBR5fX0NvbnRyb2xzUmVxdWlyZVBvc3RCYWNrS2V5X18WAgUqY3RsMDAkQ29udGVudFBsYWNlSG9sZGVyMSREb2N1bWVudExpZ2h0Qm94BT9jdGwwMCRDb250ZW50UGxhY2VIb2xkZXIzJENvbnRlbnRSZXBlYXRlcjMkY3RsMDAkY3RsMDAkUmFkTWVudTHh13EgAO/c0+26OxY40Umq5nmRyt8XG9hQBY9ASQOy0w==" />
+
+<link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=9TeQEj1Oq5AYf8Lz6TqYDs83skKHZuL7wICQwgurNbVcSXHcSD_8iPH_ePkUDa6C4c9b8zSRR6iIHq_m18GGJ5OYWykNyxj7VJ5twaNYLaDRi7DKT3ynPhUzZ7_Mh8XWqXKiI94EGDAivnaeKhePWg2&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=xtOqnIW2SsAqu4HI8LA82fn28UzQpK3R0Pk1SOl_nsEtp9zm8-4fWHpdLIObKD1N9NE49C-VcGwUsMMKk4Tj5oAUUgzuQijbVErn7No8lD96WeT5um3mXXkE_q53G2Tm9fdMGtXQihhl4v_W3OTzRWeBKmJQDHmOO152-n6EHSA1&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=kdBo9eej4eCC04MO2nX5jguPun3roEFVftlAfR9rvPtIz3XngRC_Ai8r2yR_TAhqckgwOSlLeU-8ZLJLf7o1s_LUxcfRnkVgqK21lJssYWIEdSdAGSgaEWcSGa3cTIVXw_AoNLjY5ahbAf5KzN8KOg2&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=UxRMSPZG1C3eo9HwSj_PMQCxeTtYCwfrXqgzZl0_kbtv6GOi-Lbjf2-EE5KgK_adjDwQqk_6LMUVH3EC3JTPWwHaOp8XHmEIXvHNOql1nT3Xir2X_mTgDTyS0WnNK7bHkITPTX--olZ4fj3vALiaduNk6x8d_YOyDTDgIpX0YgI1&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=HEdXaoBiaNi8dXYl9DVlEPw7fv36Tks9kJa3GzK14kTEXe-HSKzb-i2raCVin1mdOnV-l8Ihgid8vLr9QC5ozX652vsXk_rqGmpz06UZF1hKGc7cAZEMa7NKzjm81-cw7Gwo7PIQSJWFtJqW3CUYuBZ48NzLvYdGZ0M2jQC3SAk1&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=iS86AAGgbSXKrXsn1iRuKikooWSY_sM-5RGfFCBjC5D4iKLk4C9mtayG-PW6zGEaY9qNCjdBAT1WkYgPIpKQZGj9Lqw8x_9pMMmXYIv2ms0FSdnS-RTiQrkwEtDvSUG6iWjT5QE2n_Iv7Be58UXGDjGKjN0dHfX0uACLk8xPxsI1&amp;t=639222474231908537' /><link class='Telerik_stylesheet' type='text/css' rel='stylesheet' href='/WebResource.axd?d=ZaKsQLdfLxHnYqPspeN3bk5bz1bGnee-9fQ5edpQXomKA--g2hRIUs0VAzeqaVW8Btd_niFTQOyz4BtuY3QKVygLwyCfvWkaTkf1lgV7uidxyJJBRi_EL7jJ9ln8XQUAIqnLN2oGzDSX2kHW0q6psQ2&amp;t=639222474231908537' />
+<script src="/Telerik.Web.UI.WebResource.axd?_TSM_HiddenField_=ContentPlaceHolder1_RadScriptManager1_TSM&amp;compress=1&amp;_TSM_CombinedScripts_=%3b%3bSystem.Web.Extensions%2c+Version%3d4.0.0.0%2c+Culture%3dneutral%2c+PublicKeyToken%3d31bf3856ad364e35%3aen-US%3a39dc0f0b-b5e9-4901-bc67-ede7f0e4b1cd%3aea597d4b%3bTelerik.Web.UI%3aen-US%3aab6aa57e-34e3-4a88-a53e-99567e45582d%3a16e4e7cd%3af7645509%3a22a6274a%3a33715776%3a24ee1bba%3ac128760b%3aa47717cc%3a411253b0%3a88144a7a%3aed16cbdc%3ae330518b%3a2003d0b8%3a1e771326%3ac8618e41%3a1a73651d%3a16d8629e" type="text/javascript"></script>
+<script src="/runtime/scripts/modernizr-2.8.3.min.js" type="text/javascript"></script>
+<script src="Service.asmx/js" type="text/javascript"></script>
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="CA0B0334" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="/wEdAAMXesyJg0cmemjYXBR+pgViFGBtJTlaCB1faz/TWCOykjPNi9UkWgFce4NSqMMkkHdRVdDsy2M9ZAsskELlgKSf4feEubqQxiPTyZor4axWSw==" />
+        <script type="text/javascript" src="/runtime/scripts/handlebars-v4.1.2.js"></script>
+        <script type="text/javascript" src="/runtime/scripts/eztemplate.js"></script>
+        <script type="text/javascript" src="/runtime/scripts/ezscroller.js"></script>
+        <div id="topnavwrapper" class="outercontainer floatleft topnavcolor clearfix">
+            <div id="topnav" class="innercontainer clearfix  no-border no-margin">
+                
+<input type="hidden" id="hdnModifiedDate" value="09/28/2026" />
+
+<script>
+    $telerik.getViewPortSize = function () {
+        var width = 0;
+        var height = 0;
+
+        var canvas = document.body;
+
+        if ((!$telerik.quirksMode && !$telerik.isSafari) ||
+            (Telerik.Web.Browser.chrome && Telerik.Web.Browser.version >= 61)) {
+            canvas = document.documentElement;
+        }
+
+        if (window.innerWidth) {
+            // Seems there's no completely reliable way to get the viewport size in Gecko, this should be the best one
+            // Check https://bugzilla.mozilla.org/show_bug.cgi?id=189112#c7
+            width = Math.max(document.documentElement.clientWidth, document.body.clientWidth);
+            height = Math.max(document.documentElement.clientHeight, document.body.clientHeight);
+
+            if (width > window.innerWidth)
+                width = document.documentElement.clientWidth;
+            if (height > window.innerHeight)
+                height = document.documentElement.clientHeight;
+        }
+        else {
+            width = canvas.clientWidth;
+            height = canvas.clientHeight;
+        }
+
+        width += canvas.scrollLeft;
+        height += canvas.scrollTop;
+
+        if ($telerik.isMobileSafari) {
+            width += window.pageXOffset;
+            height += window.pageYOffset;
+        }
+
+        return { width: width - 6, height: height - 6 };
+    }
+</script>
+<script src="/common/scripts/ezutilities.js" type="text/javascript" ></script>
+<script src="/runtime/scripts/misc.js" type="text/javascript" ></script>
+<script src="/runtime/scripts/ezGallery.js?v=5.14.3.24c" type="text/javascript"></script>
+
+
+<div class="rltbOverlay" style="display:none;">
+
+</div><div id="ctl00_ContentPlaceHolder1_DocumentLightBox" class="RadLightBox RadLightBox_Default lb_feedback" style="position: fixed; left: 50%; top: 50%; display:none; z-index: 100001">
+	<!-- 2026.3.812.462 --><div class="rltbGlowEffect">
+
+	</div><div class="rltbClose">
+		<button type="button" title="Close" class="rltbActionButton rltbCloseButton"><span class="rltbIcon rltbCloseIcon"></span><span class="rltbButtonText">Close</span></button>
+	</div><div class="rltbWrapper">
+		<div class="rltbItemBox">
+			<input type="submit" name="ctl00$ContentPlaceHolder1$DocumentLightBox$PrevButton" value="Prev" id="ctl00_ContentPlaceHolder1_DocumentLightBox_PrevButton" title="Prev" class="rltbActionButton rltbPrevButton" style="display:none;" /><div class="rltbItemTemplate">
+				
+	      <div class="securityheader"><img src="/runtime/images/ezlock.png" alt="Security Icon"><br />This Resource Requires Authentication!</div>
+                <div class="securitypop">
+
+                    <div class="securitytxt">Username:</div>
+                    <input aria-label="Username" type="text" id="txtDownName" name="txtDownName" />
+                    <br />
+                    <div class="securitytxt">Password:</div>
+                    <input aria-label="Password" type="password" id="txtDownPwd" name="txtDownPwd" autocomplete="off" />
+                    <input type="hidden" id="hdnDNW" name="hdnDNW" />
+                    <input type="hidden" id="hdnDNS" name="hdnDNS" />
+                    <input type="hidden" id="hdnDNR" name="hdnDNR" />
+                    <input type="hidden" id="hdnDNN" name="hdnDNN" />
+                    <input type="button" value="Submit" class="button" onclick="SubmitLightBox()" />
+                    <iframe id="frmLightBox" name="frmLightBox" src="/LightBox.aspx" style="display:none" title="Secure Form"></iframe>
+                </div>
+		<div id="msgLightBox" style="display:none">Login failed! Please try again.</div>
+            
+			</div><img class="rltbActiveImage" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs%3D" alt="LightBox Active Image" /><input type="submit" name="ctl00$ContentPlaceHolder1$DocumentLightBox$NextButton" value="Next" id="ctl00_ContentPlaceHolder1_DocumentLightBox_NextButton" class="rltbActionButton rltbNextButton" style="display:none;" />
+		</div><div class="rltbDescriptionBox rltbDescBottom">
+			<span class="rltbTitle"></span><div class="rltbDescription"></div><span class="rltbPager">Image 1 of 1</span><div class="rltbToolbar">
+				<button class="rltbActionButton rltbMaximizeButton" title="Maximize image" type="button"><span class="rltbIcon rltbMaximizeIcon"></span><span class="rltbButtonText">Maximize image</span></button><button class="rltbActionButton rltbRestoreButton" title="Restore" type="button"><span class="rltbIcon rltbRestoreIcon"></span><span class="rltbButtonText">Restore image</span></button>
+			</div>
+		</div>
+	</div><div id="ctl00_ContentPlaceHolder1_DocumentLightBox_LoadingPanel" class="RadAjax RadAjax_Default" style="display:none;">
+		<div class="raDiv">
+
+		</div><div class="raColor raTransp">
+
+		</div>
+	</div><input id="ctl00_ContentPlaceHolder1_DocumentLightBox_ClientState" name="ctl00_ContentPlaceHolder1_DocumentLightBox_ClientState" type="hidden" />
+</div>
+
+
+
+
+
+
+    <script type="text/javascript">
+        function StartDownload(w, s, r, n) {
+            theForm.hdnDNW.value = w;
+            theForm.hdnDNS.value = s;
+            theForm.hdnDNR.value = r;
+            theForm.hdnDNN.value = n;
+            theForm.txtDownName.value = "";
+            theForm.txtDownPwd.value = "";
+            OpenLightBox();
+        }
+        function SubmitLightBox() {
+            nse5._0.Service.DownloadRequest(theForm.hdnDNW.value, theForm.hdnDNS.value, theForm.hdnDNR.value, theForm.txtDownName.value, theForm.txtDownPwd.value, DownloadRequestSuccess);
+        }
+        function DownloadRequestSuccess(result) {
+            if (result.pass) {
+                CloseLightBox();
+                document.location = result.url;
+            }
+            else {
+                LightBoxMessage();
+            }
+        }
+        function OpenLightBox() {
+            document.getElementById("msgLightBox").style.display = "none";
+            var LightBox = $find("ctl00_ContentPlaceHolder1_DocumentLightBox");
+            LightBox.show();
+        }
+        function CloseLightBox() {
+            var LightBox = $find("ctl00_ContentPlaceHolder1_DocumentLightBox");
+            LightBox.hide();
+        }
+        function LightBoxMessage() {
+            document.getElementById("msgLightBox").style.display = "block";
+        }
+    </script>
+
+
+
+
+
+
+
+    <script type="text/javascript">
+        var Page_Validators;        //add this variable to fix the bug
+
+        function nse_onload() {
+            
+
+            var $lightActive = $(".rltbActiveImage");
+            if ($lightActive.length > 0) {
+                $lightActive.attr("alt", "LightBox Active");
+            }
+
+            var $buttonMax = $(".rltbActionButton.rltbMaximizeButton");
+            if ($buttonMax.length > 0) {
+                $buttonMax.attr("title", "Maximize");
+                $buttonTxt = $buttonMax.find(".rltbButtonText");
+                if ($buttonTxt.length > 0) {
+                    $buttonTxt.text("Maximize");
+                }
+            }
+
+            var $login = $("#login");
+            if ($login && $login.length > 0) {
+                $("#login").click(function () {
+                    document.location.href = "/tools/Page.aspx?id=52";
+                });
+            }
+        }
+        Sys.Application.add_load(nse_onload);
+    </script>
+
+
+
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder1_ContentRepeater1_WidgetBox_0" class="widgetitem vertical-align-layout" style="margin-top:5px;margin-bottom:5px;">
+
+<div class="ezlayout2">
+    <div id="ContentPlaceHolder1_ContentRepeater1_ctl00_0_ezCol1_0" class="ezlayout2Col1" style="width:77%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder1_ContentRepeater1_ctl00_0_ContentRepeater1_0_WidgetBox_0" class="widgetitem topnav" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<div style="text-align: right;"><a href="/page/homepage">HOME</a> &nbsp;&middot; &nbsp;<a href="/page/sitemap">SITEMAP</a> &nbsp;&middot; &nbsp;<a href="/page/contact">CONTACT US</a> &nbsp;&middot; &nbsp;<a href="https://translate.google.com/translate?sl=auto&amp;tl=es&amp;js=y&amp;prev=_t&amp;hl=en&amp;ie=UTF-8&amp;u=http%3A%2F%2Fwww.garzacounty.net%2F&amp;edit-text=&amp;act=url">TRANSLATE</a></div>
+</div></div>
+                    
+        </div>
+    </div>
+
+    <div id="ContentPlaceHolder1_ContentRepeater1_ctl00_0_ezCol2_0" class="ezlayout2Col2" style="width:23%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder1_ContentRepeater1_ctl00_0_ContentRepeater2_0_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"><!-- This is the search box markup -->
+<div id="socialmedia">
+
+</div>
+<div id="searchbox">
+    <div type="submit" onClick="return executeQuery();" id="cse-search-box-form-id" class="input-wrapper">
+        <input type="text" id="cse-search-input-box-id" size="25" autocomplete="off" name="search" aria-label="Search" placeholder="Search...">
+        <button type="submit" value="Search" id="ezSearchbutton"><img src="/templates/t_images/search.png" 
+
+alt="Search this website" title="Search this website" /></button>
+    </div>
+</div>
+
+<!-- This is the script to detect and handle our custom search markup -->
+
+<script type="text/javascript" src="//www.google.com/cse/brand?form=cse-search-box-form-id&amp;inputbox=cse-search-input-box-id"></script>
+
+<!-- This is the script to perform the search on enter or click -->
+
+<script type="text/javascript">
+    function executeQuery() {
+        var input = document.getElementById('cse-search-input-box-id');
+        var element = google.search.cse.element.getElement('searchresults-only0');
+        var ezbutton = document.getElementById('ezSearchbutton');
+            input.onkeyup = function(e) {
+                if (e.keyCode == 13) {
+                    element.execute(input.value)
+                    e.preventDefault();
+                }
+            }
+            input.onkeydown = function(e) {
+                if (e.keyCode == 13) {
+                    e.preventDefault();
+                }
+            }
+            input.onkeypress = function(e) {
+                if (e.keyCode == 13) {
+                    e.preventDefault();
+                }
+            }
+            ezbutton.onclick = function() {
+                element.execute(input.value)
+            }
+            return false;
+    }
+</script></div>
+                    
+        </div>
+    </div>
+</div>
+
+</div>
+        
+</div>
+
+            </div>
+        </div>
+
+        <div id="headerwrapper" class="outercontainer floatleft clearfix">
+            <div id="header" class="innercontainer mobile-center clearfix no-margin">
+                
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder2_ContentRepeater2_WidgetBox_0" class="widgetitem" style="margin-top:0px;margin-bottom:0px;">
+
+<div class="ezlayout2">
+    <div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ezCol1_0" class="ezlayout2Col1" style="width:63%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater1_0_WidgetBox_0" class="widgetitem" style="margin-top:0px;margin-bottom:0px;">
+<div class="eztext_area">
+
+</div></div>
+                    
+                        <div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater1_0_WidgetBox_1" class="widgetitem headerlogo" style="margin-top:30px;margin-bottom:0px;"><div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater1_0_ctl00_1_divImage_1" class="imagesizeitLeft">
+<a href="/page/homepage" id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater1_0_ctl00_1_aImage_1"><h1><img src="/upload/shared/widgets/image/000040/LGlogo_header3.png" id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater1_0_ctl00_1_imgImage_1" alt="header logo" class="Noimagesizeit" /></h1></a>
+</div>
+</div>
+                    
+        </div>
+    </div>
+
+    <div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ezCol2_0" class="ezlayout2Col2" style="width:37%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder2_ContentRepeater2_ctl00_0_ContentRepeater2_0_WidgetBox_0" class="widgetitem header-slogan" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p style="text-align: right; margin: 0px;"><strong><em><span style="font-size: 26px;">Visit today. Stay for life.</span></em></strong></p>
+</div></div>
+                    
+        </div>
+    </div>
+</div>
+
+</div>
+        
+</div>
+
+            </div>
+        </div>
+
+        <div id="menuwrapper" class="outercontainer floatleft clearfix primarycolor">
+            <div id="menu" class="innercontainer clearfix no-border">
+                
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder3_ContentRepeater3_WidgetBox_0" class="widgetitem primarycolor-text no-margin no-border" style="margin-top:0px;margin-bottom:0px;">
+<!-- ezcrawl-ignore-start -->
+<div tabindex="0" id="ctl00_ContentPlaceHolder3_ContentRepeater3_ctl00_ctl00_RadMenu1" class="RadMenu RadMenu_ezSilk rmSized TelerikRadMenu">
+	<ul class="rmRootGroup rmHorizontal">
+		<li class="rmItem rmFirst"><a class="rmLink rmRootLink" href="/page/jobs">Jobs</a></li><li class="rmItem "><a class="rmLink rmRootLink" href="/page/elections">Elections</a></li><li class="rmItem "><a class="rmLink rmRootLink" href="/page/clerk.marks.brands">Marks & Brands</a></li><li class="rmItem "><span class="rmLink rmRootLink" tabindex="0">Justice of the Peace</span><div class="rmSlide">
+			<ul class="rmVertical rmGroup rmLevel1">
+				<li class="rmItem rmFirst"><a class="rmLink" href="/page/jp.precinct1">Justice of the Peace, Precinct 1</a></li><li class="rmItem rmLast"><a class="rmLink" href="/page/jp.precinct2">Justice of the Peace, Precinct 2</a></li>
+			</ul>
+		</div></li><li class="rmItem "><span class="rmLink rmRootLink" tabindex="0">Departments</span><div class="rmSlide">
+			<ul class="rmVertical rmGroup rmLevel1">
+				<li class="rmItem rmFirst"><a class="rmLink" href="/page/cc.commissioners">County Commissioners</a></li><li class="rmItem "><a class="rmLink" href="/page/county.attorney">County Attorney</a></li><li class="rmItem "><a class="rmLink" href="/page/county.judge">County Judge</a></li><li class="rmItem "><a class="rmLink" href="/page/clerk.home">County Clerk</a></li><li class="rmItem "><a class="rmLink" href="/page/tax.assessor">County Tax Assessor</a></li><li class="rmItem "><a class="rmLink" href="/page/ct.home">County Treasurer</a></li><li class="rmItem "><a class="rmLink" href="/page/county.extension">County Extension</a></li><li class="rmItem "><a class="rmLink" href="/page/district.attorney">District Attorney</a></li><li class="rmItem "><a class="rmLink" href="/page/district.judge">District Judge</a></li><li class="rmItem "><a class="rmLink" href="/page/district.clerk.home">District Clerk</a></li><li class="rmItem "><a class="rmLink" href="/page/elections">Elections (Elecciones)</a></li><li class="rmItem "><a class="rmLink" href="/page/emergemcy.management">Emergency Management</a></li><li class="rmItem "><a class="rmLink" href="/page/fcha.home">Family & Community Health Agent</a></li><li class="rmItem "><a class="rmLink" href="/page/joint.elections.commission">Joint Elections Commission</a></li><li class="rmItem "><a class="rmLink" href="/page/localgovcorp.home">Local Government Corporation</a></li><li class="rmItem "><a class="rmLink" href="/page/public.facilities">Public Facilities Corp.</a></li><li class="rmItem rmLast"><a class="rmLink" href="/page/uwcd.county.programs">Underground Water Conservation District</a></li>
+			</ul>
+		</div></li><li class="rmItem "><span class="rmLink rmRootLink" tabindex="0">Public Safety</span><div class="rmSlide">
+			<ul class="rmVertical rmGroup rmLevel1">
+				<li class="rmItem rmFirst"><a class="rmLink" href="/page/ps.texas.dept.public.safety">Texas Department of Public Safety</a></li><li class="rmItem "><a class="rmLink" href="/page/ps.sheriff">Sheriff's Office</a></li><li class="rmItem "><a class="rmLink" href="/page/ps.constables">Constables</a></li><li class="rmItem rmLast"><a class="rmLink" href="/page/ps.probation">Adult & Juvenile Probation</a></li>
+			</ul>
+		</div></li><li class="rmItem rmLast"><span class="rmLink rmRootLink" tabindex="0">How Do I...</span><div class="rmSlide">
+			<ul class="rmVertical rmGroup rmLevel1">
+				<li class="rmItem rmFirst"><a class="rmLink" href="/page/clerk.permits">Get Permits</a></li><li class="rmItem "><a class="rmLink" href="/page/letter">Support Dalby Prison</a></li><li class="rmItem rmLast"><a class="rmLink" target="_blank" href="https://www.wtcmhmr.org/">Find Mental Health Resources</a></li>
+			</ul>
+		</div></li>
+	</ul><input id="ctl00_ContentPlaceHolder3_ContentRepeater3_ctl00_ctl00_RadMenu1_ClientState" name="ctl00_ContentPlaceHolder3_ContentRepeater3_ctl00_ctl00_RadMenu1_ClientState" type="hidden" />
+</div>
+
+
+
+
+    <script type="text/javascript">
+        var CurrentRadMenu;
+        var currentRadMenuObject;
+        var CurrentRadMenuItem;
+        var CurrentOpenedRadMenuItem;
+
+        function DropDownItemSelected_ContentPlaceHolder3_ContentRepeater3_ctl00_0(sender, eventArgs) {
+            var item = eventArgs.get_item();
+            item.set_selected(false);
+        }
+
+        function onRadMenuItemFocus(sender, args) {
+            //Enables tabbing through menu items including dropdowns
+            currentRadMenuObject = sender;
+            CurrentRadMenu = sender.get_element(); //store a reference to the menu element whose item is currently in focus
+            CurrentRadMenuItem = args.get_item(); //The focused menu item
+            CurrentOpenedRadMenuItem = sender.get_openedItem(); //store reference to opened dropdown - sender.get_openedItem().close()
+            CurrentRadMenuItem.open();
+        }
+
+        function onDropdownListLoad(sender, args) {
+            //Enables tabbing through dropdown lists
+            var dropdown = $(sender.get_dropDownElement());
+            var element = $(sender.get_element());
+            dropdown.find(".dropitems").attr("tabindex",0);
+        }
+
+        function removeMenuTabIndex() {
+            $telerik.$(".RadMenu[tabindex=0]").removeAttr("tabindex");
+            $telerik.$(".RadPanelBar[tabindex=0]").removeAttr("tabindex");
+            Sys.Application.remove_load(removeMenuTabIndex);
+        }
+        Sys.Application.add_load(removeMenuTabIndex);
+    </script>
+
+<!-- ezcrawl-ignore-end -->
+</div>
+        
+</div>
+
+            </div>
+        </div>
+        <div id="slideshowwrapper" class="outercontainer floatleft clearfix no-margin no-border">
+            
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder5_ContentRepeater5_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"><div id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_divGallery_0" style="width: 100%" class="ezrotatorwrapper delay ezgallery" role="application" aria-label="Gallery">
+    <div class="loaderwrapper ezloaderwrapper">
+        <div class="ezloaderbkg">
+            <div class="ezCSSloader"></div>
+        </div>
+    </div>
+    <div class="callbacks_container">
+    <ul id="slider714" class="callbacks">
+        
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_0" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0000_Layer 10.jpg" data-alt="courthouse"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_0" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_0" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_1" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0000_Layer 11.jpg" data-alt="Historical center"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_1" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_1" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_2" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0001_Layer 9.jpg" data-alt="Historical center"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_2" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_2" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_3" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0002_Layer 8.jpg" data-alt="windmill"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_3" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_3" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_4" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0003_Layer 7.jpg" data-alt="post texas sign"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_4" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_4" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_5" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0005_Layer 5.jpg" data-alt="flag1"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_5" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_5" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_6" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0006_Layer 4.jpg" data-alt="flag2"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_6" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_6" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_7" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0007_Layer 3.jpg" data-alt="depot"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_7" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_7" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_8" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0008_Layer 2.jpg" data-alt="escarpment"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_8" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_8" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_9" data-lazy="/upload/page/0052/widgets/gallery/000714/garza_0009_Layer 1.jpg" data-alt="farm"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_9" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_9" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_10" data-lazy="/upload/page/0052/widgets/gallery/000714/steer1.jpg" data-alt="longhorn"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_10" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_10" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+                <li id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgData_11" data-lazy="/upload/page/0052/widgets/gallery/000714/sunset1.jpg" data-alt="sunset"><span class="imageWrapper" data-href="javascript:void(0)" data-target=""></span>
+                    <p class="ezcaptionwrapper">
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgTitle_11" class="ezcaptiontitle"></span>
+                        <span id="ContentPlaceHolder5_ContentRepeater5_ctl00_0_rptGallery_0_imgCaption_11" class="ezcaption"></span>
+                    </p>
+                </li>
+            
+    </ul>
+    </div>
+    <div id="sr-notification" class="sr-only" role="alert">Active slide image alt text will be announced here</div>
+    
+        <script type="text/javascript">
+            $(function () {
+                $("#slider714").ezSlideshow ({
+                    timeout: 4000,
+                    animation: "fadeOut",
+                    maxHeight: 600,
+                    imageSize: "",
+                    auto: true,
+                    random: false,
+                    navigation: false,
+                    thumbnails: false
+                });
+            });
+
+        </script>
+    
+</div>
+</div>
+        
+</div>
+
+        </div>
+        <div id="contentwrapper" role="main" aria-label="main-content" class="outercontainer floatleft clearfix">
+            <div id="buttonswrapper" class="section outercontainer floatleft clearfix  gray-section">
+                <div id="buttonswrapperin" class="section-inner innercontainer clearfix">
+                  <div class="clearfix" data-aos="fade-up" data-aos-once="true" data-aos-duration="600" data-aos-easing="linear">
+                    
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder8_ContentRepeater8_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"> <div class="stretch-btn-group">
+  <div class="ezbutton">
+   <a href="/page/cc.budgets" target="_blank">
+    <div><img src="/upload/page/0052/images/btn_information.png" alt="BUDGET INFORMATION button"></div>
+    <span>BUDGET<br>INFORMATION</span>
+   </a>
+  </div>
+  <div class="ezbutton">
+   <a href="/page/elections" target="_blank">
+    <div><img src="/upload/page/0052/images/btn_elections.png" alt="Calendar button"></div>
+    <span>ELECTIONS<BR>INFORMATION</span>
+   </a>
+  </div>
+  <div class="ezbutton">
+   <a href="/page/city_of_post" target="_blank">
+    <div><img src="/upload/page/0052/images/btn_parks.png" alt="Lunch Menu button"></div>
+    <span>POST<BR>TEXAS</span>
+   </a>
+  </div>
+  <div class="ezbutton">
+   <a href="/page/county.directory" target="_blank">
+     <div><img src="/upload/page/0052/images/btn_jobs.png" alt="County Directory"></div>
+     <span>COUNTY<BR>DIRECTORY</span>
+     </a>
+  </div>
+    <div class="ezbutton">
+    <a href="/page/ps.sheriff" target="_blank">
+      <div><img src="/upload/page/0052/images/btn_police.png" alt="Sheriff's Department"></div>
+      <span>SHERIFF'S<BR>DEPARTMENT</span>
+     </a>
+  </div>
+  </div></div>
+        
+</div>
+
+                  </div>   
+                </div>
+            </div>
+            <div id="newswrapper" class="outercontainer floatleft clearfix">
+                <div id="newswrapperin" class="section-inner innercontainer clearfix" data-aos="fade-right" data-aos-once="true" data-aos-duration="600" data-aos-easing="linear">
+                    
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder6_ContentRepeater6_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+
+<div class="ezlayout2">
+    <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ezCol1_0" class="ezlayout2Col1" style="width:66%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<span class="btn3"><a href="https://drive.google.com/file/d/13-uPS99AxYzxXa-85bSy8eoYWXDmz2cu/view" target="_blank">View Video of New Pavilion!</a></span>
+</div></div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_1" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p><a href="/upload/page/0052/PUBLIC NOTICE OF PUBLIC LOGIC AND ACCURACY TEST AND FIR.pdf">PUBLIC NOTICE OF PUBLIC LOGIC AND ACCURACY TEST&nbsp;</a></p>
+<p><a href="/upload/page/0052/PUBLIC NOTICE OF PUBLIC LOGIC AND ACCURACY TEST.pdf">PUBLIC NOTICE OF PUBLIC LOGIC AND ACCURACY TEST</a></p>
+<ul>
+    <li><a href="/upload/page/0052/docs/Public Notice - Budget.pdf" target="_blank">Public Notice - Budget</a></li>
+    <li><a href="https://registry.i-info.com/rc/spurs" target="_blank">SPURS - Resident Communication Registry</a>, provided by Garza County Emergency Management and County Judges office and sponsored by SPAG</li>
+    <li><a href="/page/jobs">Garza County Job Opportunities</a></li>
+    <li><a href="/page/cc.agendas">Commissioners Court Agendas &amp;<span style="text-decoration: underline;"> Minut</span></a><span style="text-decoration: underline;">es</span></li>
+    <li><a href="/upload/page/0052/docs/Digital Opportunity Public Survey.pdf" target="_blank">Digital Opportunity Survey</a></li>
+    <li><a href="/upload/page/0052/Public Notice - Budget.pdf" target="_blank">Affordable Connectivity Program</a></li>
+    <li><a href="https://tax.garzacounty.net" target="_blank"><strong><span style="color: #953734;">Property Tax Payments</span></strong></a></li>
+</ul>
+</div></div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_2" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+
+<div class="ezlayout2">
+    <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ezCol1_2" class="ezlayout2Col1" style="width:38%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ContentRepeater1_2_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"><div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ContentRepeater1_2_ctl00_0_divImage_0" class="imagesizeit">
+<a href="/upload/page/0052/docs/Probation Week.pdf" id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ContentRepeater1_2_ctl00_0_aImage_0" target="_blank"><img src="/upload/page/0052/widgets/image/001674/CSCD.jpg" id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ContentRepeater1_2_ctl00_0_imgImage_0" alt="Community Supervision and Corrections Week" /></a>
+</div>
+</div>
+                    
+        </div>
+    </div>
+
+    <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ezCol2_2" class="ezlayout2Col2" style="width:62%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_2_ContentRepeater2_2_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p><a href="/upload/page/0052/docs/Probation Week.pdf" target="_blank">Community Supervision and Corrections Week&nbsp;</a><br />
+July 20&ndash;26, 2025&nbsp;</p>
+<p>Each year across the State of Texas, we dedicate a week to recognize the professionals who serve&nbsp;in Pretrial, Probation, and Parole Supervision and the vital work they perform. The week of July&nbsp;20&ndash;26, 2025, provides an opportunity to honor those who devote countless hours to enhancing&nbsp;public safety while making a positive difference in the lives of individuals under supervision,&nbsp;their families, victims, and the communities they serve.&nbsp;</p>
+</div></div>
+                    
+        </div>
+    </div>
+</div>
+
+</div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_3" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<span class="HeadingBlock">News &amp; Information</span>
+</div></div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_4" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"><div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_4_divDoc_4" style="width: 100%; text-align: left;" class="DocumentManager">
+        
+</div>
+
+    <script type="text/javascript">
+        function ClientContextMenuItem1_ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_4(sender, eventArgs) {
+            var node = eventArgs.get_node();
+            StartDownload("1687", "0", node.get_text(), "0");
+        }
+
+        var $ = $telerik.$;
+        $(document).ready(function () {
+            function getalt(imgfile) {
+                if (imgfile == "/runtime/images/ico_excel.png")
+                    return "Microsoft Excel icon";
+                else if (imgfile == "/runtime/images/ico_zip.png")
+                    return "Zip icon";
+                else if (imgfile == "/runtime/images/ico_image.png")
+                    return "Image icon";
+                else if (imgfile == "/runtime/images/ico_pdf.png")
+                    return "PDF icon";
+                else if (imgfile == "/runtime/images/ico_powerpoint.png")
+                    return "Powerpoint icon";
+                else if (imgfile == "/runtime/images/ico_word.png")
+                    return "Microsoft Word icon";
+                else if (imgfile == "/runtime/images/ico_office.png")
+                    return "Microsoft Office icon";
+                else
+                    return "File icon";
+            }
+            $('#ctl00_ContentPlaceHolder6_ContentRepeater6_ctl00_ctl00_ContentRepeater1_ctl04_ctl00_RadTreeView1 .rtImg').each(function () {
+                var $img = $(this);
+                $img.attr('alt', getalt($img.attr('src')));
+            });
+        });
+    </script>
+
+</div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_5" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+    <!-- ezcrawl-ignore-start -->
+    <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_5_ezrssfeed_5" class="ezrssfeed"></div>
+
+    <style media="screen">
+        .ezrssfeed {
+            position: relative;
+            z-index: 1;
+        }
+
+        .ezmorelink:hover {
+            cursor: pointer;
+        }
+
+        .ezimagelink:hover {
+            cursor: default;
+        }
+
+        .ezrssfeed .ezimage a img,
+        .ezrssfeed .ezimage a img:hover {
+            transform: none;
+        }
+
+        .ezrssfeedin--loading {
+            min-height: 200px;
+            position: relative;
+        }
+
+        .ezrssfeedloaderwrapper {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            /* background: rgba(255, 255, 255, 0.6); */
+            z-index: 9999;
+            opacity: 0;
+            transition-delay: 1s;
+        }
+
+        .ezrssfeedin--done .ezrssfeedloaderwrapper {
+            transition-delay: 0s;
+            display: none;
+        }
+
+        .ezrssfeedin--loading .ezrssfeedloaderwrapper {
+            -webkit-animation: delay-loader 1s linear forwards;
+            animation: delay-loader 1s linear forwards;
+        }
+
+        .ezrssfeedloader {
+            position: absolute;
+            top: 56%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(255, 255, 255, 0.8);
+            padding: 10px 35px;
+            box-shadow: 2px 2px 14px -2px rgba(0, 0, 0, 0.15);
+            height: 16px;
+            border: 1px solid #bbb;
+            border-radius:5px;
+	    white-space: nowrap;
+        }
+
+        .ezrssfeedloader>div {
+            width: 12px;
+            height: 12px;
+            background-color: #666;
+            border-radius: 100%;
+            display: inline-block;
+            -webkit-animation: sk-bouncedelay 1.4s infinite ease-in-out both;
+            animation: sk-bouncedelay 1.4s infinite ease-in-out both;
+        }
+
+        .ezrssfeedloader .bounce1 {
+            -webkit-animation-delay: -0.32s;
+            animation-delay: -0.32s;
+        }
+
+        .ezrssfeedloader .bounce2 {
+            -webkit-animation-delay: -0.16s;
+            animation-delay: -0.16s;
+        }
+
+        @-webkit-keyframes sk-bouncedelay {
+            0%,
+            80%,
+            100% {
+                -webkit-transform: scale(0)
+            }
+            40% {
+                -webkit-transform: scale(1.0)
+            }
+        }
+
+        @keyframes sk-bouncedelay {
+            0%,
+            80%,
+            100% {
+                -webkit-transform: scale(0);
+                transform: scale(0);
+            }
+            40% {
+                -webkit-transform: scale(1.0);
+                transform: scale(1.0);
+            }
+        }
+
+        @keyframes delay-loader {
+            0% {
+                opacity: 0;
+            }
+            99% {
+                opacity: 0;
+            }
+            100% {
+                opacity: 1;
+            }
+        }
+    </style>
+    <script type="text/javascript">
+        (function() {
+            var calUrl = "";
+            var $calendar = $("#ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_5_ezrssfeed_5");
+
+            function InitControls() {
+                console.log($calendar);
+                var $feed = $calendar.find(".ezrssfeedcontent");
+                var $horizontalFeed = $feed.find(".ezrss-horizontal");
+                var $rssItems = $calendar.find(".ezitem");
+                $rssItems.each(function() {
+                    //Gets the RSS URL and links it to the "Read more" span tag.
+                    var linkEl = $(this).find(".eztitlelink");
+                    var href = linkEl.attr("href");
+                    var target = linkEl.attr("target");
+                    var readmore = $(this).find(".ezmorelink");
+                    readmore.on("click", function() {
+                        if (target) window.open(href);
+                        else window.location = href;
+                    });
+                });
+                if ($horizontalFeed.length) {
+                    var $events = $horizontalFeed.find(".ezrss-item");
+                    var tallest = 0;
+                    if ($events.length) {
+                        for (var j = 0; j < $events.length; j++) {
+                            if ($events[j].clientHeight > tallest) tallest = $events[j].clientHeight; //Find the event with the tallest height
+                        }
+                        for (var k = 0; k < $events.length; k++) {
+                            $events[k].style.height = tallest + "px"; //Apply the tallest height to all of the events
+                        }
+                    }
+                }
+            }
+
+            function GetCalendar() {
+                var $isNotObject = $calendar.find(".ezrssfeedin");
+                if ($isNotObject.length) {
+                    $isNotObject.addClass("ezrssfeedin--loading");
+                } else {
+                    var $child = $calendar.children().eq(0);
+                    $child.wrap("<div class='ezrssfeedin ezrssfeedin--loading'></div>").wrap("<div class='ezrssfeedcontent'></div>");
+                    $calendar.find(".ezrssfeedin--loading").prepend('<div class="ezrssfeedloaderwrapper"> <div class="ezrssfeedloader"> <div class="bounce1"></div> <div class="bounce2"></div> <div class="bounce3"></div> </div> </div>');
+                }
+                $.ajax({
+                    type: 'GET',
+                    url: calUrl,
+                    dataType: "html",
+                    async: true,
+                    cache: false,
+                    success: function(data) {
+                        if ($isNotObject.length) {
+                            $isNotObject.addClass("ezrssfeedin--done").removeClass("ezrssfeedin--loading");
+                            $calendar.find(".ezrssfeedcontent").html(data);
+                            InitControls();
+                        } else {
+                            $("#ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_ctl00_5_ezrssfeed_5").html(data).find(".ezrssfeedin").addClass("ezrssfeedin--done").removeClass("ezrssfeedin--loading");
+                        }
+                    }
+                });
+            }
+
+            if (calUrl)
+                setTimeout(GetCalendar, 200);
+            else
+                InitControls();
+
+        })();
+    </script>
+    <!-- ezcrawl-ignore-end -->
+</div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater1_0_WidgetBox_6" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p><a href="/page/homepage-news" class="Heading4"><strong>&gt; Read all the News posts</strong></a></p>
+<hr />
+</div></div>
+                    
+        </div>
+    </div>
+
+    <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ezCol2_0" class="ezlayout2Col2" style="width:34%;">
+        <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater2_0_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<span class="HeadingBlock">Commissioners' Court</span>
+</div></div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater2_0_WidgetBox_1" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p>The agenda for the Commissioners' Court meetings is posted&nbsp; the Friday before the Monday of meetings.&nbsp; The Commissioners' Court meets every 2nd and 4th Monday of the month at 9:00 a.m.<br />
+&nbsp;<br />
+The Garza County Calendar contains information for County, District, and Commissioner's Court, and other important dates.&nbsp;</p>
+<p><em>Please confirm date and time of Commissioners' Court Meetings.</em></p>
+<hr />
+</div></div>
+                    
+                        <div id="ContentPlaceHolder6_ContentRepeater6_ctl00_0_ContentRepeater2_0_WidgetBox_2" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<ul>
+    <li><span style="text-decoration: underline;"></span><a href="/page/calendar.holidays"><span style="text-decoration: underline;">H</span>oliday &amp; Calendar Schedule</a></li>
+</ul>
+</div></div>
+                    
+        </div>
+    </div>
+</div>
+
+</div>
+        
+</div>
+
+                </div>
+            </div>
+            <div id="upcomingevents" class="section outercontainer floatleft clearfix gray-section">
+                <div id="upcomingeventsin" class="section-inner innercontainer clearfix">
+                  <div class="clearfix" data-aos="fade-up" data-aos-once="true" data-aos-duration="600" data-aos-easing="linear">
+                    
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder4_ContentRepeater4_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;"><a class="weatherwidget-io" href="https://forecast7.com/en/33d24n101d30/79356/?unit=us" data-label_1="POST, Texas" data-label_2="Garza County Weather" data-theme="pure" data-basecolor="rgba(255, 255, 255, 0)" >POST, Texas Garza County Weather</a>
+<script>
+!function(d,s,id){var js,fjs=d.getElementsByTagName(s)[0];if(!d.getElementById(id)){js=d.createElement(s);js.id=id;js.src='https://weatherwidget.io/js/widget.min.js';fjs.parentNode.insertBefore(js,fjs);}}(document,'script','weatherwidget-io-js');
+</script></div>
+        
+</div>
+
+                  </div>
+                </div>
+            </div>
+
+        </div>
+        <!--End of ContentWrapper-->
+
+        <div id="footerwrapper" class="outercontainer floatleft primarycolor">
+            <div id="footer" class="innercontainer clearfix">
+                  <div class="clearfix" data-aos="fade-in" data-aos-once="true" data-aos-duration="600" data-aos-easing="linear">
+                    
+<div class="widgettable">
+    
+            <div id="ContentPlaceHolder7_ContentRepeater7_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+
+<div class="ezlayout3">
+    <div id="ContentPlaceHolder7_ContentRepeater7_ctl00_0_ezCol1_0" class="ezlayout3Col1" style="width:22%;">
+            <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder7_ContentRepeater7_ctl00_0_ContentRepeater1_0_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<p><span class="Heading3" style="font-size: 20px; color: #ffffff;">CONNECT WITH US</span></p>
+<p>Garza County Courthouse<br />
+300 West Main Street<br />
+Post, TX&nbsp; 79356<br />
+PHONE: 806-495-4425<br />
+FAX: 806-990-4030</p>
+</div></div>
+                    
+            </div>
+    </div>
+    <div id="ContentPlaceHolder7_ContentRepeater7_ctl00_0_ezCol2_0" class="ezlayout3Col2" style="width:26%;">
+            <div class="widgettable">
+                
+            </div>
+    </div>
+    <div id="ContentPlaceHolder7_ContentRepeater7_ctl00_0_ezCol3_0" class="ezlayout3Col3" style="width:52%;">
+            <div class="widgettable">
+                
+                        <div id="ContentPlaceHolder7_ContentRepeater7_ctl00_0_ContentRepeater3_0_WidgetBox_0" class="widgetitem" style="margin-top:5px;margin-bottom:5px;">
+<div class="eztext_area">
+<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d427436.20639240416!2d-101.57819177840675!3d33.178809154067416!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x86fe55c183a1f6fd%3A0x112c25a531fb8f0a!2sGarza%20County%2C%20TX!5e0!3m2!1sen!2sus!4v1596576790099!5m2!1sen!2sus" width="100%" height="200" frameborder="0" style="border:0;" aria-hidden="false" tabindex="0"></iframe>
+</div></div>
+                    
+            </div>
+    </div>
+</div>
+</div>
+        
+</div>
+
+                  </div>
+            </div>
+        </div>
+
+        <div id="eztagwrapper" class="outercontainer floatleft tertiarycolor">
+            <div id="eztag" class="innercontainer clearfix">
+                <div id="eztagin" class="innercontainer clearfix floatleft">
+                    <p>Copyright &copy; Garza County, Texas &nbsp;<span id="ezcopyright">2016</span></p>
+                </div>
+                <div id="poweredby" class="innercontainer clearfix floatleft">
+                    <p>
+                        <span class="eztask">powered by</span>
+                        <a class="eztask" title="ezTask: Exceptional websites that are affordable and easy to
+update!" href="http://www.eztask.com/" target="_blank"><strong>ezTask</strong>Titanium </a><a class="eztask"><sup>TM</sup></a>
+                    </p>
+                </div>
+
+            </div>
+        </div>
+        <div id="scrolltotop">
+            <i class="ion-chevron-up" aria-hidden="true"></i>
+        </div>
+    
+
+<script type="text/javascript">
+//<![CDATA[
+window.__TsmHiddenField = $get('ContentPlaceHolder1_RadScriptManager1_TSM');Sys.Application.add_init(function() {
+    $create(Telerik.Web.UI.RadAjaxLoadingPanel, {"initialDelayTime":0,"isSticky":false,"minDisplayTime":0,"skin":"Default","uniqueID":"ctl00$ContentPlaceHolder1$DocumentLightBox$LoadingPanel","zIndex":100002}, null, null, $get("ctl00_ContentPlaceHolder1_DocumentLightBox_LoadingPanel"));
+});
+Sys.Application.add_init(function() {
+    $create(Telerik.Web.UI.RadLightBox, {"_clientSettings":{"_showAnimation":2,"_hideAnimation":2,"_prevAnimation":1,"_nextAnimation":1},"_data":{"_itemsData":[{"Description":"","ImageUrl":"","NavigateUrl":"","TargetControlID":"","Title":"","Width":"","Height":"","HasItemTemplate":true,"HasDescriptionTemplate":false,"IsRendered":true}]},"_height":"260px","_loadingPanelID":"ctl00_ContentPlaceHolder1_DocumentLightBox_LoadingPanel","_modal":true,"_preserveTemplates":true,"_uniqueID":"ctl00$ContentPlaceHolder1$DocumentLightBox","_width":"300px","_zIndex":100000,"clientStateFieldID":"ctl00_ContentPlaceHolder1_DocumentLightBox_ClientState"}, null, null, $get("ctl00_ContentPlaceHolder1_DocumentLightBox"));
+});
+Sys.Application.add_init(function() {
+    $create(Telerik.Web.UI.RadMenu, {"_childListElementCssClass":null,"_renderMode":2,"_skin":"ezSilk","clientStateFieldID":"ctl00_ContentPlaceHolder3_ContentRepeater3_ctl00_ctl00_RadMenu1_ClientState","collapseAnimation":"{\"duration\":450}","expandAnimation":"{\"duration\":450}","expandDelay":300,"itemData":[{"navigateUrl":"/page/jobs"},{"navigateUrl":"/page/elections"},{"navigateUrl":"/page/clerk.marks.brands"},{"items":[{"navigateUrl":"/page/jp.precinct1"},{"navigateUrl":"/page/jp.precinct2"}]},{"items":[{"navigateUrl":"/page/cc.commissioners"},{"navigateUrl":"/page/county.attorney"},{"navigateUrl":"/page/county.judge"},{"navigateUrl":"/page/clerk.home"},{"navigateUrl":"/page/tax.assessor"},{"navigateUrl":"/page/ct.home"},{"navigateUrl":"/page/county.extension"},{"navigateUrl":"/page/district.attorney"},{"navigateUrl":"/page/district.judge"},{"navigateUrl":"/page/district.clerk.home"},{"navigateUrl":"/page/elections"},{"navigateUrl":"/page/emergemcy.management"},{"navigateUrl":"/page/fcha.home"},{"navigateUrl":"/page/joint.elections.commission"},{"navigateUrl":"/page/localgovcorp.home"},{"navigateUrl":"/page/public.facilities"},{"navigateUrl":"/page/uwcd.county.programs"}]},{"items":[{"navigateUrl":"/page/ps.texas.dept.public.safety"},{"navigateUrl":"/page/ps.sheriff"},{"navigateUrl":"/page/ps.constables"},{"navigateUrl":"/page/ps.probation"}]},{"items":[{"navigateUrl":"/page/clerk.permits"},{"navigateUrl":"/page/letter"},{"navigateUrl":"https://www.wtcmhmr.org/","target":"_blank"}]}]}, {"itemFocus":onRadMenuItemFocus}, null, $get("ctl00_ContentPlaceHolder3_ContentRepeater3_ctl00_ctl00_RadMenu1"));
+});
+//]]>
+</script>
+</form>
+    <gcse:searchresults-only linkTarget="_parent"></gcse:searchresults-only>
+    <script type="text/javascript" src="/runtime/scripts/jquery.marquee.js"></script>
+    <script type="text/javascript" src="/runtime/scripts/custom.js?t=1"></script>
+    <script type="text/javascript" src="/runtime/scripts/ezalert.js"></script>
+    <script type="text/javascript">
+         var $testimonials = $("#section3 table tbody");
+
+         if (window.location.pathname !== "/design/Editor.aspx") {
+             $testimonials.ezPager({
+                 auto: true,
+                 timeout: 10000,
+                 placePagerAfter: $testimonials.parent()
+             });
+         }
+     </script>
+        <script type="text/javascript" src="/runtime/scripts/aos.js"></script>
+        <script type="text/javascript" src="/common/scripts/ezpopup.js"></script>
+        <script type="text/javascript">
+           AOS.init({
+               disable: function() {
+                   return window.location.pathname === "/design/Editor.aspx" || ezUtilities.isMobile;
+               }
+           });
+           ezPopup.init("/page/rss/471");
+        </script>
+
+</body>
+
+</html>
+
+

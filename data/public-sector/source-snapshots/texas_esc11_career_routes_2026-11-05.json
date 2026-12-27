@@ -1,0 +1,105 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:12:19+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_lead": {
+    "lead_id": "TEA-JOBS-12",
+    "region": "ESC11 Region 11 - Fort Worth",
+    "label": "Employment Page",
+    "host": "www.esc11.net"
+  },
+  "official_career_page_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11",
+  "career_page_http_status": 200,
+  "career_page_sha256": "469AC5168122D143F2C85DE595FC5AA6C7ACA7FCBA6EFF61D73E8B53917D369B",
+  "official_career_page_bytes": 76227,
+  "official_routes": [
+    {
+      "label": "ESC Region 11 Job Board",
+      "url": "https://skyward.iscorp.com/Esc11TXBus/ApplicantTracking/JobBoard/ViewJobPostings",
+      "scope": "member districts and charter schools"
+    },
+    {
+      "label": "Apply for Region 11 jobs",
+      "url": "https://region11.schoolspring.com/",
+      "scope": "ESC11 employment"
+    },
+    {
+      "label": "Non-Participating Consortium Job Board",
+      "url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11/non-participating-consortium-job-board",
+      "scope": "separate district/charter career links"
+    }
+  ],
+  "nonparticipant_directory_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11/non-participating-consortium-job-board",
+  "nonparticipant_directory_http_status": 200,
+  "nonparticipant_directory_sha256": "7C643FC09ABD70A156CE764CB1E6C1B633120B840CDB33E93BA8D1FB325CCD04",
+  "nonparticipant_directory_page_bytes": 81972,
+  "school_like_unique_anchor_label_count": 82,
+  "distinct_external_url_count_for_school_like_labels": 51,
+  "directory_count_method": "Count-only extraction of unique anchor label/URL pairs whose labels contain ISD, CISD, School(s), Academy/Academies, Charter, or Education; count distinct external URLs for those labels. Individual labels and URLs are not retained.",
+  "directory_frame_limit": "Link labels include public and private schools; destinations may represent multiple routes or non-employers. These are not unique legal employers, public-only entities, or verified board participants.",
+  "reported_region_service_scope": {
+    "public_school_districts": 76,
+    "public_charter_schools": 17,
+    "source_url": "https://www.esc11.net/who-we-are/about-esc-r11",
+    "unit_note": "Publisher-reported regional service counts, separate from consortium membership."
+  },
+  "esc11_robots_url": "https://www.esc11.net/robots.txt",
+  "esc11_robots_http_status": 200,
+  "esc11_robots_review": "User-agent: * specifies Crawl-delay: 5 seconds; employment and nonparticipant directory paths are not disallowed.",
+  "skyward_robots_url": "https://skyward.iscorp.com/robots.txt",
+  "skyward_robots_http_status": 404,
+  "skyward_access_note": "No access permission inferred; no Skyward board page requested.",
+  "schoolspring_robots_url": "https://region11.schoolspring.com/robots.txt",
+  "schoolspring_robots_http_status": 200,
+  "schoolspring_robots_body": "User-agent: *\\nDisallow: (empty)",
+  "terms_review": "No route-specific automated collection or redistribution authorization established. Robots allowance does not grant reuse permission.",
+  "routes": [
+    {
+      "source_id": "texas_esc11_member_school_skyward_board",
+      "test_id": "PSJ-0207",
+      "scope": "texas_region_11_consortium_school_jobs",
+      "source_type": "regional_public_school_consortium_job_board_lead",
+      "name": "ESC Region 11 member district and charter consortium job board",
+      "official_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11",
+      "board_url": "https://skyward.iscorp.com/Esc11TXBus/ApplicantTracking/JobBoard/ViewJobPostings",
+      "vendor": "Skyward Applicant Tracking route; vendor/product not independently confirmed",
+      "employer": "ESC Region 11 member school districts and charter schools; participants unknown",
+      "coverage": "ESC11's official career page says applicants can apply to member districts and charter schools through its consortium board and links the Skyward job-board route.",
+      "status": "Official link confirmed; Skyward robots returned HTTP 404. Board not requested; no access permission inferred.",
+      "limits": "No participating district/charter list or count confirmed. Regional service scope of 76 districts and 17 public charter schools is separate."
+    },
+    {
+      "source_id": "texas_esc11_esc_schoolspring_board",
+      "test_id": "PSJ-0208",
+      "scope": "texas_region_11_esc_employment",
+      "source_type": "official_education_service_center_career_route",
+      "name": "Jobs at Education Service Center Region 11 via SchoolSpring",
+      "official_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11",
+      "board_url": "https://region11.schoolspring.com/",
+      "vendor": "SchoolSpring tenant region11.schoolspring.com",
+      "employer": "Education Service Center Region 11",
+      "coverage": "ESC11's official career page separately links jobs at Education Service Center Region 11 through the region11.schoolspring.com tenant.",
+      "status": "Official link confirmed; tenant robots HTTP 200 has no disallow directives. Board not requested; reuse authorization unresolved.",
+      "limits": "One ESC employer path, separate from member district/charter consortium route."
+    },
+    {
+      "source_id": "texas_esc11_nonparticipant_career_directory",
+      "test_id": "PSJ-0209",
+      "scope": "texas_region_11_nonconsortium_school_career_links",
+      "source_type": "regional_nonparticipant_school_career_directory",
+      "name": "ESC Region 11 nonparticipating consortium district and charter career directory",
+      "official_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11/non-participating-consortium-job-board",
+      "board_url": "https://www.esc11.net/what-we-do/departments/hr/careers-with-region-11/non-participating-consortium-job-board",
+      "vendor": "Mixed external employer sites",
+      "employer": "Named public and private school career destinations; legal-employer cohort unresolved",
+      "coverage": "Official page describes links to district and charter school websites that do not participate in the Region 11 consortium. A count-only extraction found 82 unique school-like anchor labels and 51 distinct external URLs; the list also includes private schools and some targets may be routes rather than unique employers.",
+      "status": "Official directory page HTTP 200; only aggregate counts, byte length, and hash retained. No external destination or posting page requested.",
+      "limits": "82 labels/51 URLs are directory link units, not public-employer or job-board participant denominators. The directory is mixed public/private and duplicate destinations may occur."
+    }
+  ],
+  "job_board_pages_requested": false,
+  "external_school_career_destinations_requested": 0,
+  "job_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "access_status": "No board or external school career destination requested. Skyward robots returned 404; SchoolSpring robots allows public paths but reuse terms remain unresolved. Honor ESC11's five-second first-party crawl delay for authorized future requests."
+}

@@ -1,0 +1,112 @@
+{
+  "reviewed_at_utc": "2026-11-05T17:38:28+00:00",
+  "review_date": "2026-11-05",
+  "source_id": "texas_comptroller_county_website_links",
+  "official_publisher": "Texas Comptroller of Public Accounts",
+  "official_directory_index_url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/",
+  "publisher_robots_url": "https://comptroller.texas.gov/robots.txt",
+  "publisher_robots_http_status": 200,
+  "publisher_robots_review": "User-agent: * disallows /*/ but explicitly allows /taxes/; reviewed county-directory pages are under the allowed /taxes/ prefix. No crawl delay specified.",
+  "county_directory_pages": [
+    {
+      "url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/lipscomb.php",
+      "http_status": 200,
+      "response_sha256": "ee7bdfba53a26b27b67ae676be4d48cc9781a555aad11a872293d0747fbf01c6",
+      "retained_fields": [
+        "county name",
+        "county website link"
+      ],
+      "personal_contact_fields_retained": false
+    },
+    {
+      "url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/roberts.php",
+      "http_status": 200,
+      "response_sha256": "4d6820b07d234795d48c26c526f5f72546e52c8d8cc765e71c8d5b586d50d545",
+      "retained_fields": [
+        "county name",
+        "county website link"
+      ],
+      "personal_contact_fields_retained": false
+    },
+    {
+      "url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/stonewall.php",
+      "http_status": 200,
+      "response_sha256": "6e50a9597669c7ffc1c1fdaac508e60d4d975d79f67545dc7a75ffc224b7ad63",
+      "retained_fields": [
+        "county name",
+        "county website link"
+      ],
+      "personal_contact_fields_retained": false
+    },
+    {
+      "url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/throckmorton.php",
+      "http_status": 200,
+      "response_sha256": "39726ccbb3dcfc378cb0bc25b387efa28eb1c6d143225d23274ee087c54a6b32",
+      "retained_fields": [
+        "county name",
+        "county website link"
+      ],
+      "personal_contact_fields_retained": false
+    }
+  ],
+  "candidate_count": 4,
+  "candidate_urls": [
+    {
+      "census_unit_id": "175915",
+      "county": "Lipscomb County",
+      "candidate_homepage_url": "http://www.co.lipscomb.tx.us",
+      "evidence_url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/lipscomb.php",
+      "candidate_robots_url": "http://www.co.lipscomb.tx.us/robots.txt",
+      "candidate_robots_https_status": 404,
+      "candidate_robots_http_status": 404,
+      "candidate_homepage_requested": false,
+      "job_page_requested": false,
+      "candidate_is_first_party_verified": false,
+      "permission_inferred": false
+    },
+    {
+      "census_unit_id": "191592",
+      "county": "Roberts County",
+      "candidate_homepage_url": "http://www.co.roberts.tx.us/",
+      "evidence_url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/roberts.php",
+      "candidate_robots_url": "http://www.co.roberts.tx.us/robots.txt",
+      "candidate_robots_https_status": 404,
+      "candidate_robots_http_status": 404,
+      "candidate_homepage_requested": false,
+      "job_page_requested": false,
+      "candidate_is_first_party_verified": false,
+      "permission_inferred": false
+    },
+    {
+      "census_unit_id": "175945",
+      "county": "Stonewall County",
+      "candidate_homepage_url": "http://www.stonewallcounty.org",
+      "evidence_url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/stonewall.php",
+      "candidate_robots_url": "http://www.stonewallcounty.org/robots.txt",
+      "candidate_robots_https_status": 404,
+      "candidate_robots_http_status": 404,
+      "candidate_homepage_requested": false,
+      "job_page_requested": false,
+      "candidate_is_first_party_verified": false,
+      "permission_inferred": false
+    },
+    {
+      "census_unit_id": "135073",
+      "county": "Throckmorton County",
+      "candidate_homepage_url": "http://www.throckmortoncounty.org",
+      "evidence_url": "https://comptroller.texas.gov/taxes/property-tax/county-directory/throckmorton.php",
+      "candidate_robots_url": "http://www.throckmortoncounty.org/robots.txt",
+      "candidate_robots_https_status": 404,
+      "candidate_robots_http_status": 404,
+      "candidate_homepage_requested": false,
+      "job_page_requested": false,
+      "candidate_is_first_party_verified": false,
+      "permission_inferred": false
+    }
+  ],
+  "terms_review": "No Texas Comptroller directory terms or county-site reuse permission reviewed. County homepages were not requested; no job-source access was attempted.",
+  "job_payloads_retained": 0,
+  "contact_data_retained": false,
+  "source_frame_limit": "Four selected website-link candidates for active Texas Census county records that lacked Census homepage candidates; this cohort is not a complete count of Texas county websites. Comptroller tax-directory links do not establish current site identity, employer status, hiring scope, or career-board coverage.",
+  "access_status": "Candidate URLs are state-directory link evidence only. All four candidate robots endpoints returned HTTP 404; no county homepage or job page was requested and no robots permission was inferred."
+}

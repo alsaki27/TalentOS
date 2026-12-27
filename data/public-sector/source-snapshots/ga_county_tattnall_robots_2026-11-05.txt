@@ -1,0 +1,413 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<base href="https://www.tattnallcountyga.com/" />
+
+<title>404 Oops! Page not Found. - Tattnall County, GA</title>
+
+<meta name="description" content="" />
+<meta name="keywords" content="" />
+
+
+<meta name="google-site-verification" content="0MHt3oY5ivX8FsIyYATuTXbdhh9yYHl1Xdl0Bpt0mHk" />
+
+<meta name="msvalidate.01" content="117E7DC3DC19D82220638B870C3FB3DD" />
+<link href="https://fonts.googleapis.com/css?family=Crimson+Text|Lato:300,400|Montserrat" rel="stylesheet">
+<link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.6.2/css/font-awesome.min.css">
+<link rel="stylesheet" href="library/reset.css" />
+<link rel="stylesheet" href="library/typo.css" />
+<link rel="stylesheet" href="library/style.css?03042025" />
+<link rel="stylesheet" href="library/adminstyle.css?04172023" />
+<script src="/common/js/jquery/3/jquery-3.2.1.min.js"></script>
+<script type="text/javascript" language="JavaScript" src="/library/Global_Functions.js"></script>
+<script type="text/javascript" language="JavaScript" src="/library/getElementsByClassName.js"></script>
+<script type="text/javascript" language="JavaScript" src="/library/toggle.js"></script>
+<script src='https://www.google.com/recaptcha/api.js'></script>
+	
+
+<link rel="stylesheet" href="/common/js/bxslider4/jquery.bxslider.css">
+<script src="/common/js/bxslider4/jquery.bxslider.min.js"></script>
+<link href="library/bxslider.css?04122023" rel="stylesheet" />
+	
+<script type="text/javascript">
+$(function(){
+	$('#topnavlist li ul').parent().prepend('<a href="javascript:void(0);" class="sub-expand">+</a>');
+	$('.nav-toggle').click(function(e){
+		e.preventDefault();
+		$('.opened ul').slideUp();
+		$('#topnavlist').slideToggle().toggleClass('opened');
+	});
+	$('.sub-expand').click(function(e){
+		e.preventDefault();
+		$(this).siblings('ul').slideToggle();
+	});
+});
+</script>
+<!--- southfire.analytics2@gmail.com --->
+<script>
+  (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
+  (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+  m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+  })(window,document,'script','//www.google-analytics.com/analytics.js','ga');
+
+  ga('create', 'UA-71512808-1', 'auto');
+  ga('send', 'pageview');
+
+</script>
+
+<script> (function(){ var s = document.createElement('script'); var h = document.querySelector('head') || document.body; s.src = 'https://acsbapp.com/apps/app/dist/js/app.js'; s.async = true; s.onload = function(){ acsbJS.init(); }; h.appendChild(s); })(); </script> 
+
+</head>
+
+	
+<body>
+
+
+
+	
+
+<header class="inside">
+	<div id="header-interior">
+		<div class="top">
+			<div class="wrap">
+				<ul>
+					
+					<li>
+						Official Website of the County Commissioners<br/>
+						Phone: 912-557-4335
+					</li>
+					<li class="last">
+						<div style="display: block;padding-bottom: 5px;width:300px;">
+							<script async src="https://cse.google.com/cse.js?cx=eb9f8108d0aa39849"></script>
+							<div class="gcse-searchbox-only"></div>
+						</div>
+					</li>
+					
+				</ul>
+			</div>
+		</div>		
+		<div class="logo"><a href="/"><img src="images/tattnall-logo.png"></a></div>
+		<nav class="topnav" valign="top">
+			<a class="nav-toggle" href="javascript:void(0);"><img src="images/open-menu.png" /></a>
+			<ul id="topnavlist"> 
+		<li class="topnav_home header" >
+		<a href="https://www.tattnallcountyga.com/index.cfm"  data-title="Home | Tattnall County Ga" data-name="Home"> <span data-title="Home | Tattnall County Ga"> Home </span> </a> </li> 
+		<li class="topnav_ourcounty header" >
+		<a href="https://www.tattnallcountyga.com/about-our-county.cfm"  data-title="Our County | Tattnall County Ga" data-name="Our County"> <span data-title="Our County | Tattnall County Ga"> Our County </span> </a> <ul id="ourcounty" > 
+		<li class="topnav_aboutourcounty" >
+		<a href="https://www.tattnallcountyga.com/about-our-county.cfm"  data-name="About Our County"> About Our County </a> </li> 
+		<li class="topnav_countyhistory" >
+		<a href="https://www.tattnallcountyga.com/county-history.cfm"  data-title="CountyHistory | Tattnall County Ga" data-name="County History"> <span data-title="CountyHistory | Tattnall County Ga"> County History </span> </a> </li> 
+		<li class="topnav_countycourthouse" >
+		<a href="https://www.tattnallcountyga.com/tattnall-county-courthouse.cfm"  data-title="County Courthouse | Tattnall County Ga" data-name="County Courthouse"> <span data-title="County Courthouse | Tattnall County Ga"> County Courthouse </span> </a> </li> 
+		<li class="topnav_tattnallcountyquickfactslink" >
+		<a href="https://www.census.gov/quickfacts/fact/table/tattnallcountygeorgia,US/PST045217" target="_blank" data-title="Tattnall County Quickfacts | Tattnall County Ga " data-name="Tattnall County Quickfacts (Link)"> <span data-title="Tattnall County Quickfacts | Tattnall County Ga "> Tattnall County Quickfacts (Link) </span> </a> </li> 
+		<li class="topnav_youarewhywerehere" >
+		<a href="https://www.tattnallcountyga.com/you-are-why-we-are-here.cfm"  data-title="You Are Why We&#39;re Here | Tattnall County Ga" data-name="You Are Why We&#39;re Here"> <span data-title="You Are Why We&#39;re Here | Tattnall County Ga"> You Are Why We&#39;re Here </span> </a> </li> 
+		<li class="topnav_impactofagriculture" >
+		<a href="https://www.tattnallcountyga.com/impact-of-agriculture.cfm"  data-title="Agriculture | Tattnall County Ga" data-name="Impact of Agriculture"> <span data-title="Agriculture | Tattnall County Ga"> Impact of Agriculture </span> </a> </li> 
+		<li class="topnav_thevidaliaonion" >
+		<a href="https://www.tattnallcountyga.com/the-vidalia-onion.cfm"  data-title="The Vidalia Onion | Tattnall County Ga" data-name="The Vidalia Onion"> <span data-title="The Vidalia Onion | Tattnall County Ga"> The Vidalia Onion </span> </a> </li> 
+		<li class="topnav_notices" >
+		<a href="https://www.tattnallcountyga.com/notices.cfm"  data-title="Notices | Tattnall County Ga" data-name="Notices"> <span data-title="Notices | Tattnall County Ga"> Notices </span> <span class="more-indicator">&raquo;</span> </a> <ul id="notices" > 
+		<li class="topnav_americanswithdisabilitiesact" >
+		<a href="https://www.tattnallcountyga.com/americans-with-disabilities-act.cfm"  data-title="Americans With Disabilities Act | Tattnall County Ga" data-name="Americans With Disabilities Act"> <span data-title="Americans With Disabilities Act | Tattnall County Ga"> Americans With Disabilities Act </span> </a> </li> 
+		<li class="topnav_e-verify" >
+		<a href="https://www.tattnallcountyga.com/e-verify.cfm"  data-title="E-Verify | Tattnall County Ga" data-name="E-Verify"> <span data-title="E-Verify | Tattnall County Ga"> E-Verify </span> </a> </li> 
+		<li class="topnav_accessibilitypolicy" >
+		<a href="https://www.tattnallcountyga.com/accessibility-policy.cfm"  data-title="Accessibility Policy | Tattnall County Ga" data-name="Accessibility Policy"> <span data-title="Accessibility Policy | Tattnall County Ga"> Accessibility Policy </span> </a> </li> 
+		<li class="topnav_privacypolicy" >
+		<a href="https://www.tattnallcountyga.com/privacy-policy.cfm"  data-name="Privacy Policy"> Privacy Policy </a> </li> 
+		<li class="topnav_termsofuse" >
+		<a href="https://www.tattnallcountyga.com/terms-of-use.cfm"  data-name="Terms of Use"> Terms of Use </a> </li> 
+		<li class="topnav_photography" >
+		<a href="https://www.tattnallcountyga.com/photography.cfm"  data-name="Photography"> Photography </a> </li></ul></li> </li></ul></li> 
+		<li class="topnav_government header" >
+		<a href="https://www.tattnallcountyga.com/government.cfm"  data-title="Government | Tattnall County Ga" data-name="Government"> <span data-title="Government | Tattnall County Ga"> Government </span> </a> <ul id="government" > 
+		<li class="topnav_thewayweregoverned" >
+		<a href="https://www.tattnallcountyga.com/government.cfm"  data-title="Government | Tattnall County Ga" data-name="The Way We&#39;re Governed"> <span data-title="Government | Tattnall County Ga"> The Way We&#39;re Governed </span> </a> </li> 
+		<li class="topnav_governmentataglance" >
+		<a href="https://www.tattnallcountyga.com/government-at-a-glance.cfm"  data-title="Government at A Glance | Tattnall County Ga" data-name="Government at A Glance"> <span data-title="Government at A Glance | Tattnall County Ga"> Government at A Glance </span> </a> </li> 
+		<li class="topnav_electedofficials" >
+		<a href="https://www.tattnallcountyga.com/elected-officials.cfm"  data-title="Elected Officials | Tattnall County Ga" data-name="Elected Officials"> <span data-title="Elected Officials | Tattnall County Ga"> Elected Officials </span> <span class="more-indicator">&raquo;</span> </a> <ul id="electedofficials" > 
+		<li class="topnav_boardofcommissioners" >
+		<a href="https://www.tattnallcountyga.com/board-of-commissioners.cfm"  data-title="Board of Commissioners | Tattnall County Ga" data-name="Board of Commissioners"> <span data-title="Board of Commissioners | Tattnall County Ga"> Board of Commissioners </span> </a> </li> 
+		<li class="topnav_thesheriff" >
+		<a href="https://www.tattnallcountyga.com/the-sheriff.cfm"  data-title="The Sheriff | Tattnall County Ga" data-name="The Sheriff"> <span data-title="The Sheriff | Tattnall County Ga"> The Sheriff </span> <span class="more-indicator">&raquo;</span> </a> <ul id="thesheriff" > 
+		<li class="topnav_humantrafficking" >
+		<a href="https://www.tattnallcountyga.com/human-trafficking.cfm"  data-title="Human Trafficking" data-name="Human Trafficking"> <span data-title="Human Trafficking"> Human Trafficking </span> </a> </li></ul></li> 
+		<li class="topnav_probatejudge" >
+		<a href="https://www.tattnallcountyga.com/probate-court.cfm"  data-title="Probate Judge | Tattnall County Ga" data-name="Probate Judge"> <span data-title="Probate Judge | Tattnall County Ga"> Probate Judge </span> </a> </li> 
+		<li class="topnav_chiefmagistrate" >
+		<a href="https://www.tattnallcountyga.com/chief-magistrate.cfm"  data-title="Chief Magistrate | Tattnall County Ga" data-name="Chief Magistrate"> <span data-title="Chief Magistrate | Tattnall County Ga"> Chief Magistrate </span> </a> </li> 
+		<li class="topnav_clerkofsuperiorcourt" >
+		<a href="https://www.tattnallcountyga.com/clerk-of-superior-court.cfm"  data-title="Clerk of Superior Court | Tattnall County Ga" data-name="Clerk of Superior Court"> <span data-title="Clerk of Superior Court | Tattnall County Ga"> Clerk of Superior Court </span> </a> </li> 
+		<li class="topnav_taxcommissioner" >
+		<a href="https://www.tattnallcountyga.com/tax-commissioner.cfm"  data-title="Tax Commissioner | Tattnall County Ga" data-name="Tax Commissioner"> <span data-title="Tax Commissioner | Tattnall County Ga"> Tax Commissioner </span> </a> </li> 
+		<li class="topnav_thecoroner" >
+		<a href="https://www.tattnallcountyga.com/the-coroner.cfm"  data-title="The Coroner | Tattnall County Ga" data-name="The Coroner"> <span data-title="The Coroner | Tattnall County Ga"> The Coroner </span> </a> </li></ul></li> 
+		<li class="topnav_countymanager" >
+		<a href="https://www.tattnallcountyga.com/county-manager.cfm"  data-title="County Manager | Tattnall County Ga" data-name="County Manager"> <span data-title="County Manager | Tattnall County Ga"> County Manager </span> </a> </li> 
+		<li class="topnav_countyclerk" >
+		<a href="https://www.tattnallcountyga.com/county-clerk.cfm"  data-title="County Clerk | Tattnall County Ga" data-name="County Clerk"> <span data-title="County Clerk | Tattnall County Ga"> County Clerk </span> </a> </li> 
+		<li class="topnav_countyattorney" >
+		<a href="https://www.tattnallcountyga.com/county-attorney.cfm"  data-title="County Attorney | Tattnall County Ga" data-name="County Attorney"> <span data-title="County Attorney | Tattnall County Ga"> County Attorney </span> </a> </li> 
+		<li class="topnav_boardscommitteesauthorities" >
+		<a href="https://www.tattnallcountyga.com/appointed-officials.cfm"  data-title="Boards, Committees, Authorities | Tattnall County Ga" data-name="Boards, Committees, Authorities"> <span data-title="Boards, Committees, Authorities | Tattnall County Ga"> Boards, Committees, Authorities </span> <span class="more-indicator">&raquo;</span> </a> <ul id="boardscommitteesauthorities" > 
+		<li class="topnav_boardofelectionsandregistration" >
+		<a href="https://www.tattnallcountyga.com/board-of-elections-and-registration.cfm"  data-title="Board of Elections and Registration | Tattnall County Ga" data-name="Board of Elections and Registration"> <span data-title="Board of Elections and Registration | Tattnall County Ga"> Board of Elections and Registration </span> </a> </li> 
+		<li class="topnav_boardofequalization" >
+		<a href="https://www.tattnallcountyga.com/board-of-equalization.cfm"  data-title="Board of Equalization | Tattnall County Ga" data-name="Board of Equalization"> <span data-title="Board of Equalization | Tattnall County Ga"> Board of Equalization </span> </a> </li> 
+		<li class="topnav_boardofhealth" >
+		<a href="https://www.tattnallcountyga.com/board-of-health.cfm"  data-title="Board of Health | Tattnall County Ga" data-name="Board of Health"> <span data-title="Board of Health | Tattnall County Ga"> Board of Health </span> </a> </li> 
+		<li class="topnav_developmentauthority" >
+		<a href="https://www.tattnallcountyga.com/development-authority.cfm"  data-title="Development Authority | Tattnall County Ga" data-name="Development Authority"> <span data-title="Development Authority | Tattnall County Ga"> Development Authority </span> </a> </li> 
+		<li class="topnav_dfcsboard" >
+		<a href="https://www.tattnallcountyga.com/dfcs-board.cfm"  data-title="DFCS Board | Tattnall County Ga" data-name="DFCS Board"> <span data-title="DFCS Board | Tattnall County Ga"> DFCS Board </span> </a> </li></ul></li> 
+		<li class="topnav_municipalities" >
+		<a href="https://www.tattnallcountyga.com/municipalities.cfm"  data-title="Municipalities | Tattnall County Ga" data-name="Municipalities"> <span data-title="Municipalities | Tattnall County Ga"> Municipalities </span> </a> </li> 
+		<li class="topnav_stategovernment" >
+		<a href="https://www.tattnallcountyga.com/state-government.cfm"  data-title="State Government | Tattnall County Ga" data-name="State Government"> <span data-title="State Government | Tattnall County Ga"> State Government </span> </a> </li> 
+		<li class="topnav_openrecordsrequest" >
+		<a href="https://www.tattnallcountyga.com/open-records-request.cfm"  data-title="Open Records Request | Tattnall County Ga" data-name="Open Records Request"> <span data-title="Open Records Request | Tattnall County Ga"> Open Records Request </span> </a> </li> 
+		<li class="topnav_meetings" >
+		<a href="https://www.tattnallcountyga.com/meetings.cfm"  data-title="Meetings" data-name="Meetings"> <span data-title="Meetings"> Meetings </span> </a> </li></ul></li> 
+		<li class="topnav_departments header" >
+		<a href="https://www.tattnallcountyga.com/departments.cfm"  data-name="Departments"> Departments </a> <ul id="departments" > 
+		<li class="topnav_countyextensionservice" >
+		<a href="https://www.tattnallcountyga.com/county-extension-service.cfm"  data-name="County Extension Service"> County Extension Service </a> </li> 
+		<li class="topnav_emergencymanagementagency" >
+		<a href="https://www.tattnallcountyga.com/emergency-management-agency.cfm"  data-name="Emergency Management Agency"> Emergency Management Agency </a> </li> 
+		<li class="topnav_emergencymedicalservice" >
+		<a href="https://www.tattnallcountyga.com/emergency-medical-service.cfm"  data-name="Emergency Medical Service"> Emergency Medical Service </a> </li> 
+		<li class="topnav_familyandchildrenservices" >
+		<a href="https://www.tattnallcountyga.com/family-and-children-services.cfm"  data-name="Family and Children Services"> Family and Children Services </a> </li> 
+		<li class="topnav_healthdepartment" >
+		<a href="https://www.tattnallcountyga.com/health-department.cfm"  data-name="Health Department"> Health Department </a> </li> 
+		<li class="topnav_planningandzoning" >
+		<a href="https://www.tattnallcountyga.com/planning-and-zoning.cfm"  data-name="Planning and Zoning"> Planning and Zoning </a> </li> 
+		<li class="topnav_sheriffsoffice" >
+		<a href="https://www.tattnallcountyga.com/sheriffs-office.cfm"  data-name="Sheriff&#39;s Office"> Sheriff&#39;s Office <span class="more-indicator">&raquo;</span> </a> <ul id="sheriffsoffice" > 
+		<li class="topnav_ourmission" >
+		<a href="https://www.tattnallcountyga.com/our-mission.cfm"  data-name="Our Mission"> Our Mission </a> </li> 
+		<li class="topnav_sheriffsofficehistory" >
+		<a href="https://www.tattnallcountyga.com/sheriffs-office-history.cfm"  data-name="Sheriff&#39;s Office History"> Sheriff&#39;s Office History </a> </li> 
+		<li class="topnav_sexoffenders" >
+		<a href="https://www.tattnallcountyga.com/sex-offenders.cfm"  data-name="Sex Offenders"> Sex Offenders </a> </li> 
+		<li class="topnav_metalrecyclinglaws" >
+		<a href="https://www.tattnallcountyga.com/metal-recycling-laws.cfm"  data-name="Metal Recycling Laws"> Metal Recycling Laws </a> </li> 
+		<li class="topnav_countyjailinmates" >
+		<a href="https://www.tattnallcountyga.com/county-jail-inmates.cfm"  data-name="County Jail Inmates"> County Jail Inmates </a> </li> 
+		<li class="topnav_sheriffsofficelinks" >
+		<a href="https://www.tattnallcountyga.com/links.cfm?c=125"  data-name="Sheriff&#39;s Office Links"> Sheriff&#39;s Office Links </a> </li> 
+		<li class="topnav_undocumentedalienarrestreport" >
+		<a href="https://www.tattnallcountyga.com/undocumented-alien-arrest-reports.cfm"  data-title="Undocumented Alient Arrest Report" data-name="Undocumented Alien Arrest Report"> <span data-title="Undocumented Alient Arrest Report"> Undocumented Alien Arrest Report </span> </a> </li></ul></li> 
+		<li class="topnav_taxassessors" >
+		<a href="https://www.tattnallcountyga.com/board-of-tax-assessors.cfm"  data-name="Tax Assessors"> Tax Assessors <span class="more-indicator">&raquo;</span> </a> <ul id="taxassessors" > 
+		<li class="topnav_taxappraiservisits" >
+		<a href="https://www.tattnallcountyga.com/tax-appraisals.cfm"  data-name="Tax Appraiser Visits"> Tax Appraiser Visits </a> </li> 
+		<li class="topnav_propertyrecordsearch" >
+		<a href="https://www.tattnallcountyga.com/property-record-search.cfm"  data-name="Property Record Search"> Property Record Search </a> </li> 
+		<li class="topnav_taxestimator" >
+		<a href="http://qpublic7.qpublic.net/ga_tax_estimator.php?county=ga_tattnall" target="_blank" data-name="Tax Estimator"> Tax Estimator </a> </li> 
+		<li class="topnav_homesteadexemptions" >
+		<a href="https://www.tattnallcountyga.com/exemptions.cfm"  data-name="Homestead Exemptions"> Homestead Exemptions </a> </li> 
+		<li class="topnav_taxreliefgrant" >
+		<a href="https://www.tattnallcountyga.com/tax-relief-grant.cfm"  data-name="Tax Relief Grant"> Tax Relief Grant </a> </li> 
+		<li class="topnav_preferentialassessments" >
+		<a href="https://www.tattnallcountyga.com/preferential-assessments.cfm"  data-name="Preferential Assessments"> Preferential Assessments </a> </li> 
+		<li class="topnav_freeportexemptions" >
+		<a href="https://www.tattnallcountyga.com/freeport-exemptions.cfm"  data-name="Freeport Exemptions"> Freeport Exemptions </a> </li> 
+		<li class="topnav_assessmentappeals" >
+		<a href="https://www.tattnallcountyga.com/assessment-appeals.cfm"  data-name="Assessment Appeals"> Assessment Appeals </a> </li> 
+		<li class="topnav_formsandapplications" >
+		<a href="https://www.tattnallcountyga.com/forms-and-applications.cfm"  data-name="Forms and Applications"> Forms and Applications </a> </li> 
+		<li class="topnav_generalinformation" >
+		<a href="https://www.tattnallcountyga.com/general-information.cfm"  data-name="General Information"> General Information </a> </li> 
+		<li class="topnav_taxreturns" >
+		<a href="https://www.tattnallcountyga.com/tax-returns.cfm"  data-name="Tax Returns"> Tax Returns </a> </li> 
+		<li class="topnav_frequentquestions" >
+		<a href="http://tattnallcountyga.southfire.com/faq.cfm?c=17"  data-name="Frequent Questions"> Frequent Questions </a> </li></ul></li> 
+		<li class="topnav_archives" >
+		<a href="https://www.tattnallcountyga.com/archives.cfm"  data-title="Archives" data-name="Archives"> <span data-title="Archives"> Archives </span> </a> </li></ul></li> 
+		<li class="topnav_services header" >
+		<a href="https://www.tattnallcountyga.com/services.cfm"  data-name="Services"> Services </a> <ul id="services" > 
+		<li class="topnav_solidwastedisposal" >
+		<a href="https://www.tattnallcountyga.com/solid-waste-disposal.cfm"  data-name="Solid Waste Disposal"> Solid Waste Disposal </a> </li> 
+		<li class="topnav_countyairport" >
+		<a href="https://www.tattnallcountyga.com/county-airport.cfm"  data-name="County Airport"> County Airport </a> </li> 
+		<li class="topnav_publicsafety" >
+		<a href="https://www.tattnallcountyga.com/public-safety.cfm"  data-name="Public Safety"> Public Safety </a> </li></ul></li> 
+		<li class="topnav_online header" >
+		<a href="https://www.tattnallcountyga.com/tc-online.cfm"  data-name="Online"> Online </a> <ul id="online" > 
+		<li class="topnav_documentcenter" >
+		<a href="https://www.tattnallcountyga.com/document_center.cfm"  data-name="Document Center"> Document Center </a> </li> 
+		<li class="topnav_countybids" >
+		<a href="https://www.tattnallcountyga.com/county-bids.cfm"  data-name="County Bids"> County Bids </a> </li> 
+		<li class="topnav_eventscalendar" >
+		<a href="https://www.tattnallcountyga.com/calendar.cfm"  data-name="Events Calendar"> Events Calendar </a> </li> 
+		<li class="topnav_newsarticles" >
+		<a href="https://www.tattnallcountyga.com/news.cfm"  data-name="News Articles"> News Articles </a> </li> 
+		<li class="topnav_reportacrime" >
+		<a href="https://www.tattnallcountyga.com/crime-tip.cfm"  data-name="Report A Crime"> Report A Crime </a> </li> 
+		<li class="topnav_codesandordinances" >
+		<a href="https://www.tattnallcountyga.com/codes-and-ordinances.cfm"  data-name="Codes and Ordinances"> Codes and Ordinances </a> </li> 
+		<li class="topnav_anonymouscrimetip" >
+		<a href="https://www.tattnallcountyga.com/crime-tip.cfm"  data-name="Anonymous Crime Tip"> Anonymous Crime Tip </a> </li> 
+		<li class="topnav_anonymousdrugtip" >
+		<a href="https://www.tattnallcountyga.com/drug-tip.cfm"  data-name="Anonymous Drug Tip"> Anonymous Drug Tip </a> </li> 
+		<li class="topnav_publicnotices" >
+		<a href="https://www.tattnallcountyga.com/notice.cfm"  data-title="Notices | Tattnall County Ga" data-name="Public Notices"> <span data-title="Notices | Tattnall County Ga"> Public Notices </span> </a> </li> 
+		<li class="topnav_stayinformed" >
+		<a href="https://www.tattnallcountyga.com/inform.cfm"  data-name="Stay Informed"> Stay Informed </a> </li> 
+		<li class="topnav_countyjobopenings" >
+		<a href="https://www.tattnallcountyga.com/jobs.cfm"  data-name="County Job Openings"> County Job Openings </a> </li> 
+		<li class="topnav_timberharvest" >
+		<a href="https://www.tattnallcountyga.com/timber-harvest.cfm"  data-title="Timber Harvest" data-name="Timber Harvest"> <span data-title="Timber Harvest"> Timber Harvest </span> </a> </li></ul></li> 
+		<li class="topnav_livingvisiting header" >
+		<a href="https://www.tattnallcountyga.com/living-and-visiting.cfm"  data-name="Living & Visiting"> Living & Visiting </a> <ul id="livingvisiting" > 
+		<li class="topnav_newcomerinformation" >
+		<a href="https://www.tattnallcountyga.com/newcomer-information.cfm"  data-name="Newcomer Information"> Newcomer Information </a> </li> 
+		<li class="topnav_education" >
+		<a href="https://www.tattnallcountyga.com/education.cfm"  data-name="Education"> Education </a> </li> 
+		<li class="topnav_publiclibrary" >
+		<a href="https://www.tattnallcountyga.com/public-library.cfm"  data-name="Public Library"> Public Library </a> </li> 
+		<li class="topnav_glennvillerecreationdepartment" >
+		<a href="https://www.tattnallcountyga.com/glennville-recreation-department.cfm"  data-name="Glennville Recreation Department"> Glennville Recreation Department </a> </li> 
+		<li class="topnav_healthcare" >
+		<a href="https://www.tattnallcountyga.com/health-care.cfm"  data-name="Health Care"> Health Care <span class="more-indicator">&raquo;</span> </a> <ul id="healthcare" > 
+		<li class="topnav_optimmedicalcenter-tattnall" >
+		<a href="https://www.tattnallcountyga.com/optim-medical-center-tattnall.cfm"  data-name="Optim Medical Center-Tattnall"> Optim Medical Center-Tattnall </a> </li> 
+		<li class="topnav_healthdepartment" >
+		<a href="https://www.tattnallcountyga.com/health-department.cfm"  data-name="Health Department"> Health Department </a> </li> 
+		<li class="topnav_nursinghomes" >
+		<a href="https://www.tattnallcountyga.com/nursing-homes.cfm"  data-name="Nursing Homes"> Nursing Homes </a> </li> 
+		<li class="topnav_eastgeorgiahealthcarecenter" >
+		<a href="https://www.tattnallcountyga.com/east-georgia-health-care-center.cfm"  data-name="East Georgia Health Care Center"> East Georgia Health Care Center </a> </li> 
+		<li class="topnav_doctorsoffices" >
+		<a href="https://www.tattnallcountyga.com/doctors-offices.cfm"  data-name="Doctor&#39;s Offices"> Doctor&#39;s Offices </a> </li></ul></li> 
+		<li class="topnav_ourclimate" >
+		<a href="https://www.tattnallcountyga.com/our-climate.cfm"  data-name="Our Climate"> Our Climate </a> </li> 
+		<li class="topnav_newsmedia" >
+		<a href="https://www.tattnallcountyga.com/news-media.cfm"  data-name="News Media"> News Media </a> </li> 
+		<li class="topnav_stateveteranscemetery" >
+		<a href="https://www.tattnallcountyga.com/state-veterans-cemetery.cfm"  data-name="State Veterans Cemetery"> State Veterans Cemetery </a> </li> 
+		<li class="topnav_specialevents" >
+		<a href="https://www.tattnallcountyga.com/special-events.cfm"  data-name="Special Events"> Special Events </a> </li> 
+		<li class="topnav_theglennvillesweetonionfestival" >
+		<a href="https://www.tattnallcountyga.com/the-glennville-sweet-onion-festival.cfm"  data-name="The Glennville Sweet Onion Festival"> The Glennville Sweet Onion Festival </a> </li> 
+		<li class="topnav_festivalsandparades" >
+		<a href="https://www.tattnallcountyga.com/festivals-and-parades.cfm"  data-name="Festivals and Parades"> Festivals and Parades </a> </li> 
+		<li class="topnav_attractions" >
+		<a href="https://www.tattnallcountyga.com/attractions.cfm"  data-name="Attractions"> Attractions <span class="more-indicator">&raquo;</span> </a> <ul id="attractions" > 
+		<li class="topnav_jackhillstatepark" >
+		<a href="https://www.tattnallcountyga.com/gordonia-alatamaha-state-park.cfm"  data-title="Jack Hill State Park" data-name="Jack Hill State Park"> <span data-title="Jack Hill State Park"> Jack Hill State Park </span> </a> </li> 
+		<li class="topnav_theglennville-tattnallmuseum" >
+		<a href="https://www.tattnallcountyga.com/the-glennville-tattnall-museum.cfm"  data-name="The Glennville-Tattnall Museum"> The Glennville-Tattnall Museum </a> </li> 
+		<li class="topnav_brazellscreekgolfcourse" >
+		<a href="https://www.tattnallcountyga.com/brazells-creek-golf-course.cfm"  data-name="Brazell&#39;s Creek Golf Course"> Brazell&#39;s Creek Golf Course </a> </li> 
+		<li class="topnav_thealexanderhotel" >
+		<a href="https://www.tattnallcountyga.com/the-alexander-hotel.cfm"  data-name="The Alexander Hotel"> The Alexander Hotel </a> </li> 
+		<li class="topnav_bighammocknaturalarea" >
+		<a href="https://www.tattnallcountyga.com/big-hammock-natural-area.cfm"  data-name="Big Hammock Natural Area"> Big Hammock Natural Area </a> </li> 
+		<li class="topnav_thebattleatmanassas" >
+		<a href="https://www.tattnallcountyga.com/the-battle-at-manassas.cfm"  data-name="The Battle at Manassas"> The Battle at Manassas </a> </li> 
+		<li class="topnav_watermeloncreekvineyard" >
+		<a href="https://www.tattnallcountyga.com/watermelon-creek-vineyard.cfm"  data-name="Watermelon Creek Vineyard"> Watermelon Creek Vineyard </a> </li></ul></li> 
+		<li class="topnav_thewiregrasstrail" >
+		<a href="https://www.tattnallcountyga.com/the-wiregrass-trail.cfm"  data-name="The Wiregrass Trail"> The Wiregrass Trail </a> </li> 
+		<li class="topnav_thewoodpeckertrail" >
+		<a href="https://www.tattnallcountyga.com/the-woodpecker-trail.cfm"  data-name="The Woodpecker Trail"> The Woodpecker Trail </a> </li> 
+		<li class="topnav_georgiagrowntrail:301" >
+		<a href="https://www.tattnallcountyga.com/georgia-grown-trail-301.cfm"  data-name="Georgia Grown Trail: 301"> Georgia Grown Trail: 301 </a> </li> 
+		<li class="topnav_thealtamahariver" >
+		<a href="https://www.tattnallcountyga.com/the-altamaha-river.cfm"  data-name="The Altamaha River"> The Altamaha River </a> </li> 
+		<li class="topnav_theohoopeeriver" >
+		<a href="https://www.tattnallcountyga.com/the-ohoopee-river.cfm"  data-name="The Ohoopee River"> The Ohoopee River </a> </li> 
+		<li class="topnav_ohoopeedunes" >
+		<a href="https://www.tattnallcountyga.com/ohoopee-dunes.cfm"  data-name="Ohoopee Dunes"> Ohoopee Dunes </a> </li></ul></li> 
+		<li class="topnav_doingbusiness header" >
+		<a href="https://www.tattnallcountyga.com/doing-business.cfm"  data-name="Doing Business"> Doing Business </a> <ul id="doingbusiness" > 
+		<li class="topnav_sellingtothecounty" >
+		<a href="https://www.tattnallcountyga.com/selling-to-the-county.cfm"  data-name="Selling to the County"> Selling to the County </a> </li> 
+		<li class="topnav_greatertattnallchamber" >
+		<a href="https://www.tattnallcountyga.com/greater-tattnall-chamber.cfm"  data-name="Greater Tattnall Chamber"> Greater Tattnall Chamber </a> </li> 
+		<li class="topnav_newbusinessinformation" >
+		<a href="https://www.tattnallcountyga.com/new-business-information.cfm"  data-name="New Business Information"> New Business Information </a> </li> 
+		<li class="topnav_georgiastateprison" >
+		<a href="https://www.tattnallcountyga.com/georgia-state-prison.cfm"  data-name="Georgia State Prison"> Georgia State Prison </a> </li> 
+		<li class="topnav_illegalimmigrationlawrequirements" >
+		<a href="https://www.tattnallcountyga.com/illegal-immigration-law-requirements.cfm"  data-name="Illegal Immigration Law Requirements"> Illegal Immigration Law Requirements </a> </li> 
+		<li class="topnav_jobtrainingopportunities" >
+		<a href="https://www.tattnallcountyga.com/job-training-opportunities.cfm"  data-name="Job Training Opportunities"> Job Training Opportunities </a> </li></ul></li> 
+		<li class="topnav_contact header" >
+		<a href="https://www.tattnallcountyga.com/contact.cfm"  data-name="Contact"> Contact </a> </li> </ul> 
+
+		</nav>
+		
+
+	</div>
+</header>
+
+
+<div class="blue-gray-transition"></div>
+
+<div class="content">
+	<div class="wrap">
+		<article>
+
+
+<h1>404 Error: Oops! Page not found!</h1>
+<p>We apologize for the inconvenience, but the page you attempted to access does not exist in our system.</p>
+<p>The page may have been moved, or it could have been mistyped. If the issue persists please <a href="contact.cfm">send us a message</a>.</p>
+<p><a href="index.cfm">&laquo; Return to Home Page</a></p>
+
+
+			</article>
+            
+	</div>
+</div>
+
+<footer>
+	<div class="wrap">
+		<div class="map-address">
+			<div class="map"><img src="images/map.png" alt="United States Map" title="United States Map"></div>
+			<ul class="address">
+				
+				<li>Tattnall County, GA</li>
+				<li class="divider_2"></li>
+				<li class="pin">111 North Main Street<br/>Reidsville, GA 30453</li>
+				<li class="divider_2"></li>
+				<li class="phone">Phone: 912-557-4335</li>
+				<li class="divider_2"></li>
+				
+			</ul>
+		</div>
+		
+	<ul id="botnavlist">
+		<li><a href="Privacy-Policy.cfm ">Privacy Policy</a></li>
+		<li><a href="accessibility.cfm ">Accessibility</a></li>
+		<li><a href="terms-of-use.cfm ">Terms of Use</a></li>
+		<li><a href="sitemap.cfm">Site Map</a></li>
+		<li class="last"><a href="contact.cfm">Contact Us</a></li>
+	</ul>
+
+		<div class="notice">
+			<a href="human-trafficking.cfm">Human Trafficking Notice in compliance with O.C.G.A. 16-5-47. Click to Learn More</a>
+		</div>
+		
+		<div class="social"><a href="https://www.facebook.com/profile.php?id=61582991885487" target="_blank"><i class="fa fa-facebook" aria-hidden="true"></i><span>Like us on Facbook</span></a></div>
+		<div class="copyright">Copyright &copy;2026, Tattnall County, GA. All Rights Reserved</div>
+		<a href="#" class="southfire">Southfire</a>
+	</div>
+</footer>		
+
+ 
+
+
+</body>
+	
+</html>

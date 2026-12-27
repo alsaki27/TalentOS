@@ -1,0 +1,72 @@
+{
+  "snapshot_date": "2026-11-05",
+  "census_source_url": "https://www.census.gov/data/datasets/2026/econ/gus/public-use-files.html",
+  "census_source_vintage": "2026 Government Units Listing; released 2026-09-24; General Purpose sheet",
+  "local_seed_source": "data/public-sector/public_employer_inventory_seed_2026.csv",
+  "frame_definition": "General Purpose rows with Census state VT or FIPS_STATE 50, preserving state/FIPS conflicts",
+  "census_frame_rows": 290,
+  "distinct_census_ids": 290,
+  "census_ids_sha256_sorted_newline_join": "ba1a278dec8d01a4877467781af02d2ba079f3cf436f84a3bd47e594d0e6f5c3",
+  "census_type_counts": {
+    "COUNTY": 14,
+    "MUNICIPAL": 39,
+    "TOWNSHIP": 237
+  },
+  "state_guide_only_village_reference_rows": 7,
+  "output_rows_including_state_guide_only": 297,
+  "state_manual_summary_counts": {
+    "towns": 237,
+    "villages": 31,
+    "cities": 10,
+    "counties": 14
+  },
+  "sos_guide_v_index_count": 36,
+  "sos_2026_guide_pdf_sha256": "d395d40e406e9a1ba21db75e8584c400418e30b7c70513a62a1e1fe5f6dde6c0",
+  "fips_state_conflicts": [
+    "140626",
+    "176637"
+  ],
+  "town_name_heading_review_rows": [
+    "ADDISON",
+    "ALBANY",
+    "HINESBURG",
+    "WAITSFIELD"
+  ],
+  "census_general_purpose_sheet_active_column": "absent",
+  "official_census_row_validation": {
+    "official_census_download_url": "https://www2.census.gov/programs-surveys/gus/datasets/2026/gov_units_2026.zip",
+    "official_zip_sha256": "175d1346edcf374a9cf28b7d5d61b5b65395732bdaa6488e0bad0f106e368b1d",
+    "workbook_member": "Govt_Units_2026_Final.xlsx",
+    "workbook_sha256": "50e8d4c0905d2637897b1a68c887e9b19ee8cdcb226d1852e6fb067f50f6b421",
+    "general_purpose_sheet_dimensions": [
+      38694,
+      19
+    ],
+    "vt_fips_50_rows_type_1_2_3": 290,
+    "distinct_vt_census_ids": 290,
+    "row_level_ids_match": true,
+    "row_level_checked_fields": [
+      "CENSUS_ID_PID6",
+      "UNIT_NAME",
+      "UNIT_TYPE",
+      "STATE",
+      "FIPS_STATE",
+      "FIPS_COUNTY",
+      "FIPS_PLACE",
+      "COUNTY_AREA_NAME"
+    ],
+    "field_mismatches": 0
+  },
+  "state_guide_url": "https://outside.vermont.gov/dept/sos/Elections_Division/voters/guide_vermonts_town_clerks_treasurers_county.pdf",
+  "state_manual_url": "https://outside.vermont.gov/dept/sos/VSARA/Publications/Vermont_LegislativeDirectory_StateManual_current.pdf",
+  "route_register": "data/public-sector-coverage/VT_career_route_leads_2026-11-05.csv",
+  "robots_observation": {
+    "url": "https://www.vlct.org/robots.txt",
+    "status": 200,
+    "sha256": "773fb8d35bb9a39d35335ee6db8dc5c912d2aacbfb823152d9c61cd647dd902d",
+    "wildcard_rules": "Disallow /core/, /profiles/, admin and selected account/search paths; no matching Disallow for /vtc/jobs or /classifieds; no Crawl-delay directive.",
+    "destination_pages_or_postings_fetched": false
+  },
+  "terms_and_reuse": "Terms not reviewed; automated content-reuse authorization not established. Kept separate from robots status.",
+  "builder_network_calls": false
+}

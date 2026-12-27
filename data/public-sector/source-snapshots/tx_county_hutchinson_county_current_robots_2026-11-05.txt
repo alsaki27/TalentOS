@@ -1,0 +1,10 @@
+User-agent: *
+Disallow: /bin/
+Disallow: /config/
+Disallow: /install/
+Disallow: /umbraco/
+Disallow: /views/
+Disallow: /sandbox/
+
+
+Sitemap: https://www.co.hutchinson.tx.us/sitemap-xml/

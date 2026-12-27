@@ -1,0 +1,33 @@
+{
+  "reviewed_at_utc": "2026-11-05T16:46:08+00:00",
+  "official_tea_index_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "tea_listed_program_name": "Teacher Job Network",
+  "tea_listed_candidate_host": "https://www.teacherjobnet.org/",
+  "region10_official_program_name": "TXED Job Network",
+  "region10_official_program_overview_url": "https://www.region10.org/o/r10esc/page/txed-job-network-overview",
+  "region10_official_help_url": "https://www.region10.org/page/help",
+  "current_job_search_host_candidate": "https://app.txedjobnetwork.org/ords/r/vai/recruit-ai-applicants/job-search-landing-page",
+  "portal_robots_url": "https://app.txedjobnetwork.org/robots.txt",
+  "portal_robots_http_status": 200,
+  "portal_robots_rules": [
+    {
+      "user_agent": "*",
+      "disallow": "/"
+    },
+    {
+      "user_agent": "Googlebot",
+      "allow": "/"
+    }
+  ],
+  "legacy_host_robots_url": "https://www.teacherjobnet.org/robots.txt",
+  "legacy_host_robots_result": "TLS connection failed; no rules or access permission inferred",
+  "portal_terms_or_reuse_policy": "No applicable portal terms or data-reuse permission located during this review. The portal was not opened because its robots file disallows all paths for wildcard user agents; Googlebot-specific permission does not authorize this reviewer's access.",
+  "official_program_scope": "ESC Region 10 and TEA identify a Region 10 educator job-network route. The TEA source lead names Teacher Job Network and teacherjobnet.org; Region 10's current official pages use the TXED Job Network name. The destination-host relationship, participating employers, job families, and completeness are unresolved.",
+  "participant_count": null,
+  "portal_page_requested": false,
+  "job_search_or_detail_urls_requested": 0,
+  "job_payloads_retained": 0,
+  "personal_registration_or_contact": false,
+  "source_frame_limit": "One candidate network route is not an employer denominator. Region 10 homepage statistics of 81 ISDs and 42 charter schools are not represented as board participation or an audited employer denominator.",
+  "access_status": "Hold portal access and all job collection. Resolve the official outbound destination and obtain a permission basis compatible with the portal robots rule and applicable terms before any portal request."
+}

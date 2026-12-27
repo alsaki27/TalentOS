@@ -1,0 +1,34 @@
+{
+  "review_date": "2026-11-05",
+  "directory_source_id": "uscourts_court_directory",
+  "directory_record_count": 307,
+  "distinct_candidate_url_count": 303,
+  "distinct_candidate_host_count": 297,
+  "central_board_source_id": "uscourts_judiciary_job_search",
+  "central_board_url": "https://www.uscourts.gov/careers/search-judiciary-jobs",
+  "category_counts": {
+    "court_of_appeals": 13,
+    "court_or_other_judiciary_site": 184,
+    "probation_or_pretrial_services": 78,
+    "public_defender_organization": 32
+  },
+  "distinct_hosts_by_category": {
+    "court_of_appeals": 13,
+    "court_or_other_judiciary_site": 183,
+    "probation_or_pretrial_services": 78,
+    "public_defender_organization": 32
+  },
+  "exact_employer_matches": 0,
+  "individual_board_coverage_verified": 0,
+  "local_careers_urls_reviewed": 0,
+  "automated_reuse_authorized": false,
+  "job_details_retained": false,
+  "limits": [
+    "The category mapping is descriptive and source-scope alignment is a candidate only.",
+    "Directory leads can represent multiple sites or hiring units; directory entries are not employer denominators.",
+    "The central page's reported vacancy total is not used as a count of unique employers or covered leads.",
+    "Law clerk and appellate staff-attorney roles use a separate OSCAR path; this crosswalk does not resolve role-level coverage.",
+    "No linked lead websites, individual postings, API, or query-based search were fetched.",
+    "Automated read/reuse permission remains unresolved; no ingestion occurred."
+  ]
+}

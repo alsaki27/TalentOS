@@ -1,0 +1,20 @@
+{
+  "probe_date": "2026-11-04",
+  "source": "NYC Open Data dataset kpav-sd4t",
+  "endpoint": "https://data.cityofnewyork.us/resource/kpav-sd4t.json",
+  "read_only": true,
+  "pages": [
+    {"offset": 0, "rows": 1000, "bytes": 7258814},
+    {"offset": 1000, "rows": 1000, "bytes": 7265641},
+    {"offset": 2000, "rows": 546, "bytes": 4014475}
+  ],
+  "rows_read": 2546,
+  "distinct_job_id_values": 1322,
+  "duplicate_job_id_values": 1211,
+  "duplicate_job_id_posting_type_pairs": 15,
+  "duplicate_full_payload_groups": 10,
+  "distinct_posting_types": ["External", "Internal"],
+  "last_modified": "Tue, 27 Oct 2026 19:00:32 GMT",
+  "possibly_truncated_at_page_cap": false,
+  "note": "Summary only. The probe hashed complete returned JSON objects in memory; no posting rows were saved, deduplicated, or sent to TalentOS. Exact full-payload repetitions do not by themselves prove one requisition and are not collapsed."
+}

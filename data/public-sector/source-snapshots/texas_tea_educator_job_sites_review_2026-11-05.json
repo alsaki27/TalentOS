@@ -1,0 +1,14 @@
+{
+  "source_id": "texas_tea_educator_job_sites",
+  "review_date": "2026-11-05",
+  "official_source_url": "https://tea.texas.gov/school-and-district-leaders/other-services/education-service-centers/texas-educator-job-sites",
+  "published_scope": "TEA says the page provides educator employment listings for TASA and the 20 Texas Education Service Centers.",
+  "link_record_count": 23,
+  "duplicate_target_records": 1,
+  "unique_destination_link_count": 22,
+  "destination_pages_requested": 0,
+  "job_records_retained": 0,
+  "exact_hrefs_exposed_by_review": false,
+  "coverage_denominator_exposed": false,
+  "access_gate": "Review robots and terms individually for each destination; no destination requests until those reviews are complete."
+}
