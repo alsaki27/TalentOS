@@ -126,6 +126,12 @@ class BoardsTest(unittest.TestCase):
             _, read, _ = inflow.read_boards(chosen_boards, [])
         self.assertEqual((order[0], len(read)), ("lever", 11))
 
+    def test_only_fields_being_placed_unless_unknown(self):
+        profiles = [mock.Mock(id="accounting"), mock.Mock(id="civil")]
+        active = {"fields": [{"field": "civil"}]}
+        self.assertEqual([p.id for p in inflow.placed_fields(profiles, active)], ["civil"])
+        self.assertEqual(inflow.placed_fields(profiles, {"fields": []}), profiles)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -231,6 +231,30 @@ export async function enqueueScheduledCandidateLogging(options: {
   return loggingRunResult(run);
 }
 
+// A chunk lasts under a minute, so it never needs every remaining description.
+const JOBS_PER_CHUNK = 50;
+
+// Why a finished run queued what it did, for the Worker log: counts by outcome
+// and reason, and the roles queued. No candidate is named.
+async function logRunOutcome(run: LoggingRun, config: LoggingConfig, candidateCount: number) {
+  try {
+    const reasons = await query(
+      `SELECT status, left(regexp_replace(reason, '\\d+', 'N', 'g'), 90) AS reason, COUNT(*)::int AS pairs
+         FROM scheduled_candidate_logging_decisions WHERE run_id=$1 GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`, [run.id]);
+    const queued = await query(
+      `SELECT j.title, j.company, e.source, d.deterministic_score AS keyword_score, d.score
+         FROM scheduled_candidate_logging_decisions d
+         JOIN scheduled_job_ingestion_events e ON e.id=d.ingestion_event_id JOIN jobs j ON j.id=e.job_id
+        WHERE d.run_id=$1 AND d.status='pending_review' ORDER BY d.score DESC LIMIT 8`, [run.id]);
+    console.log(`[matching outcome] ${JSON.stringify({ runId: run.id, candidates: candidateCount,
+      settings: { keywordFloor: config.match_threshold, freshnessDays: config.job_freshness_days,
+        aiChecks: config.ai_calls_per_run, reviewItems: config.max_applications_per_run },
+      jobs: run.jobs_seen, aiChecks: run.ai_calls, queued: run.applications_created, reasons, queuedExamples: queued })}`);
+  } catch (error) {
+    console.warn("[matching outcome] could not summarize the run:", error instanceof Error ? error.message : error);
+  }
+}
+
 /** One bounded, fenced chunk. Cloudflare's minute tick continues the same run. */
 export async function continueScheduledCandidateLogging() {
   const run = await claimLoggingRun();
@@ -255,7 +279,7 @@ export async function continueScheduledCandidateLogging() {
         j.export_control_restricted,j.eligibility_restriction_evidence
        FROM scheduled_job_ingestion_events e JOIN jobs j ON j.id=e.job_id
        WHERE e.id=ANY($1::uuid[]) AND NOT(e.id=ANY($2::uuid[]))
-       ORDER BY array_position($1::uuid[], e.id)`,[state.eventIds,state.completedEventIds]);
+       ORDER BY array_position($1::uuid[], e.id) LIMIT ${JOBS_PER_CHUNK}`,[state.eventIds,state.completedEventIds]);
     const candidates = await loadCandidates();
     const resumesByCandidate = await loadResumes(candidates.map(candidate => candidate.id));
     jobsLoop: for (const job of jobs) {
@@ -344,12 +368,14 @@ export async function continueScheduledCandidateLogging() {
       state.completedEventIds.push(job.event_id);state.currentEventId=null;currentEventId=null;await beat();
     }
     if (currentEventId) await setEventState(run,currentEventId,"pending");
-    const finished=state.completedEventIds.length>=state.eventIds.length;
+    // An empty load also covers events whose job has since been deleted.
+    const finished=!jobs.length||state.completedEventIds.length>=state.eventIds.length;
     const status=finished?"completed":capped?"partial":"running";
     await checkpointLoggingRun(run,{...state,currentEventId:null,leaseToken:null,leaseUntil:null,
       phase:status!=="running"?"finished":retryAfterMs?"waiting":"queued",
       nextAttemptAt:retryAfterMs?new Date(Date.now()+retryAfterMs).toISOString():null},status);
     run.status=status;
+    if (status !== "running") await logRunOutcome(run, config, candidates.length);
     return loggingRunResult(run);
   } catch(error) {
     if (error instanceof ScheduledLoggingLeaseLost) return {...loggingRunResult(run),leaseLost:true};

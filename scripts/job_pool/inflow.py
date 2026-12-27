@@ -132,6 +132,12 @@ def select(matches: list[dict], postings: dict[str, dict], seen: set[str], appli
     return chosen
 
 
+def placed_fields(profiles: list[Profile], active: dict) -> list[Profile]:
+    """Only the fields of candidates being placed now; all of them if that is unknown."""
+    wanted = {f.get("field") for f in active.get("fields") or []}
+    return [p for p in profiles if p.id in wanted] or profiles
+
+
 def payload(posting: dict, match: dict) -> dict:
     place = ", ".join(p for p in (posting.get("city"), pool.region_code(posting.get("region") or "")) if p)
     if not place:
@@ -201,7 +207,7 @@ def load_companies(fs, manifest: dict) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="count, but send nothing")
-    parser.add_argument("--limit", type=int, default=300)
+    parser.add_argument("--limit", type=int, default=1000)
     parser.add_argument("--runs", type=int, default=2, help="latest OpenJobData change runs to read")
     parser.add_argument("--pool", type=Path, help="keep the downloaded pool here")
     args = parser.parse_args()
@@ -235,6 +241,14 @@ def main() -> int:
     blocked = {str(c["id"]) for c in companies if too_large(c.get("size")) or c.get("ats") == "smartrecruiters"}
 
     profiles = load_profiles(FIELDS)
+    if secret:
+        try:
+            profiles = placed_fields(profiles, _api(base_url, secret, "/api/job-ceo/active-fields"))
+        except (requests.RequestException, KeyError, ValueError) as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", "")
+            print(f"::warning::Could not load active candidates' fields ({type(exc).__name__} {status}); "
+                  "matching every field")
+    print(f"Fields matched: {len(profiles)}")
     direct_boards = pick_boards(companies, applied)
     direct, read, failed = read_boards(direct_boards, profiles, seen)
     print(f"Employers with applications: {len(applied):,}. Own boards: {len(direct_boards):,} tried, "
