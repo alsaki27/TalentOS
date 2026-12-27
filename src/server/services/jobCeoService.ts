@@ -101,7 +101,7 @@ function parseYearsExperience(raw: string): number | null {
 }
 
 /**
- * A posting the job_pool inflow already matched to a field the team places
+ * A posting the job_pool or public-sector inflow already matched to a field the team places
  * people in. The QA Bouncer only knows the OSP/fiber/GIS/CAD fields, so it
  * would drop these (and their dedup signature would keep them out for good).
  * Returns the match reason, or null for every other row.
@@ -113,7 +113,9 @@ export function prematchedReason(row: { raw?: unknown }): string | null {
   }
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
-  if (record.source !== "job_pool" || record.prematched !== true) return null;
+  const source = typeof record.source === "string" ? record.source : "";
+  const matchedAtSource = source === "job_pool" || source.startsWith("publicsector-");
+  if (!matchedAtSource || record.prematched !== true) return null;
   return `Pre-matched: ${String(record.match_reason ?? "field match")}`;
 }
 

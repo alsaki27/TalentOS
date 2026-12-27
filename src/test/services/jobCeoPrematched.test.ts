@@ -9,6 +9,12 @@ describe("prematchedReason", () => {
       .toBe("Pre-matched: field match");
   });
 
+  it("keeps public-sector postings that carry a field match, but not title-filtered ones", () => {
+    expect(prematchedReason({ raw: { source: "publicsector-va", prematched: true, match_reason: "title 'Civil Engineer'" } }))
+      .toBe("Pre-matched: title 'Civil Engineer'");
+    expect(prematchedReason({ raw: { source: "publicsector-va" } })).toBeNull();
+  });
+
   it("leaves every other source to the QA Bouncer", () => {
     expect(prematchedReason({ raw: { source: "openjobdata", prematched: true } })).toBeNull();
     expect(prematchedReason({ raw: { source: "job_pool" } })).toBeNull();

@@ -1,0 +1,18 @@
+{
+  "note": "Public-sector job boards checked on 2026-12-27: listings are public, robots.txt allows the pages read, and no terms forbidding automated access were found. That is not written permission. Add a source only after the same check.",
+  "sources": [
+    { "id": "ar", "kind": "successfactors", "employer": "State of Arkansas", "state": "AR", "base": "https://arcareers.arkansas.gov" },
+    { "id": "fl", "kind": "successfactors", "employer": "State of Florida", "state": "FL", "base": "https://jobs.myflorida.com" },
+    { "id": "vt", "kind": "successfactors", "employer": "State of Vermont", "state": "VT", "base": "https://careers.vermont.gov" },
+    { "id": "az", "kind": "pageup", "employer": "State of Arizona", "state": "AZ", "base": "https://www.azstatejobs.gov", "delay": 5 },
+    { "id": "va", "kind": "pageup", "employer": "Commonwealth of Virginia", "state": "VA", "base": "https://www.jobs.virginia.gov", "delay": 5 },
+    { "id": "ct", "kind": "jobaps", "employer": "State of Connecticut", "state": "CT", "base": "https://www.jobapscloud.com/CT/" },
+    { "id": "md", "kind": "jobaps", "employer": "State of Maryland", "state": "MD", "base": "https://www.jobapscloud.com/MD/" },
+    { "id": "ny", "kind": "statejobsny", "employer": "State of New York", "state": "NY", "base": "https://statejobs.ny.gov/public/" },
+    { "id": "tasa", "kind": "tasa", "employer": "Texas public school district", "state": "TX", "base": "https://careercenter.tasanet.org/" },
+    { "id": "nyc", "kind": "nyc", "employer": "City of New York", "state": "NY", "base": "https://data.cityofnewyork.us/resource/kpav-sd4t.json" },
+    { "id": "karnes-tx", "kind": "county_pdf", "employer": "Karnes County, Texas", "county": "Karnes County", "state": "TX", "base": "https://www.co.karnes.tx.us/page/karnes.Jobs.Openings" },
+    { "id": "guadalupe-tx", "kind": "county_pdf", "employer": "Guadalupe County, Texas", "county": "Guadalupe County", "state": "TX", "base": "https://www.guadalupetx.gov/page/hr.jobs", "section": "Job Postings" },
+    { "id": "usajobs", "kind": "usajobs", "employer": "U.S. Federal Government", "state": "", "base": "https://data.usajobs.gov/api/search" }
+  ]
+}

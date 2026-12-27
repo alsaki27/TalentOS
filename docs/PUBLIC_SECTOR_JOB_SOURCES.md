@@ -1,0 +1,66 @@
+# Public-sector job sources
+
+`scripts/public_sector_ingest.py` reads government job boards and sends postings
+to Job CEO, the same way `actalent_ingest.py` does. The workflow
+`public-sector-sources-ingest.yml` runs it daily at 23:30 UTC.
+
+## What gets sent
+
+Postings are matched to the fields and states of the candidates being placed
+now (status `active`, stage `applying`), read at run time from
+`GET /api/job-ceo/active-fields`, which returns totals only. Matching is the job
+pool's (senior roles, internships, faculty posts and roles asking for more than 5
+years are left out). Postings that need a security
+clearance, or that only a U.S. citizen may take, are left out. Ones open to
+permanent residents are kept, and residency wording alone drops nothing. Kept postings are marked `prematched`, so Job CEO keeps them without the QA
+Bouncer. There is no daily cap. If the totals cannot be read, nothing is sent.
+
+- Actalent's fiber/CAD/GIS title filter instead: set the repository variable
+  `PUBLIC_SECTOR_MATCH` to `titles`.
+- To cap a run: repository variable `PUBLIC_SECTOR_LIMIT`.
+
+## Sources
+
+Checked 2026-12-27: listings are public, robots.txt allows the pages read, and
+no terms forbidding automated access or reuse were found. None of these has
+given written permission.
+
+| id | Board | Postings listed |
+|---|---|---|
+| ar, fl, vt | State boards of Arkansas, Florida, Vermont | 227, 929, 163 |
+| az, va | State boards of Arizona, Virginia (5 s between requests) | 434, 3,974 |
+| ct, md | State boards of Connecticut, Maryland (JobAps) | 144, 278 |
+| ny | New York State | 1,742 |
+| tasa | Texas school districts (TASA Career Center) | 306 |
+| nyc | City of New York open data | 1,472 |
+| karnes-tx, guadalupe-tx | County PDF postings | 8, 19 |
+| usajobs | Federal jobs; needs a free API key | not tested |
+
+NYC publishes no page per job, so its link is the dataset record and the way to
+apply is in the description.
+
+## Turning on USAJOBS
+
+1. Request a key at <https://developer.usajobs.gov/apirequest/>.
+2. Add the repository secrets `USAJOBS_API_KEY` and `USAJOBS_EMAIL` (the address
+   the key was registered with).
+
+It is written from the API documentation and has not run against the API.
+
+## Left out
+
+- NEOGOV / GovernmentJobs boards: their terms forbid automated access.
+- ESC13's job board: its terms bar copying and commercial use.
+- Minnesota: the board blocks automated clients.
+- Georgia: the search page has a bot check.
+
+## Adding a source
+
+Check robots.txt and the terms first. Then add a line to
+`scripts/public_sector_sources.json`, using an existing `kind` or a new one in
+the script, and run:
+
+```bash
+python scripts/public_sector_ingest.py --source <id> --dry-run --limit 3
+python -m unittest scripts/test_public_sector_ingest.py
+```
