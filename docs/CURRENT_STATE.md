@@ -49,6 +49,7 @@ On 24 December, `Scheduled Jobs` history showed the AI digest (HTTP 502 or 500) 
 | 200 | No apply run. The 201 workflow read its columns before applying 201 |
 | 201 | Run `50651647014` (20 December) |
 | 202–216 | **No record found.** See [the file inventory](ai-auto-apply/RELEASE_202_216.md). `scripts/release/apply-ai-apply-schema.sh` stops at 182 |
+| 223 | Sign-in attempt limit. Run the manual workflow `add-login-throttle.yml` after merge; until then the limit is not enforced |
 
 There is no numbered 187 file. A missing record does not prove a migration is absent.
 

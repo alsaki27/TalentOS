@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { execute } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
-// This endpoint clears live Job CEO data. It must never be evaluated during a
-// production build, where a static GET route could execute at build time.
+// This endpoint clears live Job CEO data and every imported job. It is an
+// admin-only POST so that opening a link can never run it.
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function POST() {
+  const { response } = await requireCurrentUser(["admin"]);
+  if (response) return response;
+
   try {
     await execute("DELETE FROM job_ceo_staging");
     await execute("DELETE FROM job_ceo_runs");

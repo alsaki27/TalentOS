@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyPassword } from "@/server/auth/crypto";
 import { findProfileByEmail } from "@/server/auth/profiles";
 import { createAuthResponse } from "@/server/auth/session";
+import { startLoginAttempt } from "@/server/auth/loginThrottle";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -11,6 +12,9 @@ export async function POST(req: NextRequest) {
   if (!email || !password) {
     return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
   }
+
+  const attempt = await startLoginAttempt(req, "staff", email);
+  if (attempt.blocked) return attempt.blocked;
 
   const profile = await findProfileByEmail(email);
 
@@ -34,5 +38,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
   }
 
+  await attempt.succeeded();
   return createAuthResponse(profile);
 }
