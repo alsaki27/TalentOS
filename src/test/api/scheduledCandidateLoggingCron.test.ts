@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {NextRequest} from "next/server";
-const mocks=vi.hoisted(()=>({enqueue:vi.fn(),continue:vi.fn()}));
-vi.mock("@/server/services/scheduledCandidateLoggingService",()=>({enqueueScheduledCandidateLogging:mocks.enqueue,continueScheduledCandidateLogging:mocks.continue}));
+const mocks=vi.hoisted(()=>({enqueue:vi.fn(),continue:vi.fn(),arrival:vi.fn()}));
+vi.mock("@/server/services/scheduledCandidateLoggingService",()=>({enqueueScheduledCandidateLogging:mocks.enqueue,enqueueArrivalMatching:mocks.arrival,continueScheduledCandidateLogging:mocks.continue}));
 import {POST} from "@/app/api/cron/scheduled-candidate-logging/route";
 import {scheduledLoggingDay} from "@/lib/scheduledLoggingSchedule";
 function request(trigger="tick",authorized=true,requestId?:string) {
@@ -10,33 +10,30 @@ function request(trigger="tick",authorized=true,requestId?:string) {
     ...(requestId?{"X-Scheduled-Logging-Request-Id":requestId}:{}),
   }});
 }
-describe("Cloudflare daily scheduled logging + resumable tick",()=>{
+describe("Cloudflare match-on-arrival + resumable tick",()=>{
   beforeEach(()=>{vi.resetAllMocks();vi.stubEnv("CRON_SECRET","fixture-cron-secret");
     vi.useFakeTimers();vi.setSystemTime(new Date("2026-11-03T23:00:00Z"));
-    mocks.continue.mockResolvedValue({skipped:true});mocks.enqueue.mockResolvedValue({runId:"daily",status:"running",phase:"queued"});});
+    mocks.continue.mockResolvedValue({skipped:true});mocks.arrival.mockResolvedValue({skipped:true});mocks.enqueue.mockResolvedValue({runId:"daily",status:"running",phase:"queued"});});
   afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
   it("requires cron authentication before touching a run",async()=>{
     expect((await POST(request("tick",false))).status).toBe(401);expect(mocks.continue).not.toHaveBeenCalled();
   });
-  it("starts at 05:00 BDT using the Bangladesh calendar date",async()=>{
-    await POST(request("daily"));expect(mocks.enqueue).toHaveBeenCalledWith({triggerType:"scheduled",runKey:"scheduled-candidate-logging:daily:2026-11-04"});
-    expect(mocks.continue).toHaveBeenCalledTimes(2);
+  it.each(["daily","tick"])("starts matching waiting jobs on a %s call at any hour, then works on it",async(trigger)=>{
+    vi.setSystemTime(new Date("2026-11-04T11:17:00Z"));mocks.arrival.mockResolvedValue({runId:"new",status:"running"});
+    await POST(request(trigger));
+    expect(mocks.arrival).toHaveBeenCalledOnce();expect(mocks.continue).toHaveBeenCalledTimes(2);
   });
-  it("catches up at 08:00 BDT if the exact daily tick was missed",async()=>{
-    vi.setSystemTime(new Date("2026-11-04T02:00:00Z"));await POST(request());
-    expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({runKey:"scheduled-candidate-logging:daily:2026-11-04"}));
-  });
-  it("continues manual work before 05:00 without creating a daily batch early",async()=>{
-    vi.setSystemTime(new Date("2026-11-03T22:59:59Z"));await POST(request());
-    expect(mocks.continue).toHaveBeenCalledOnce();expect(mocks.enqueue).not.toHaveBeenCalled();
+  it("does nothing further when no job is waiting",async()=>{
+    mocks.arrival.mockResolvedValue({skipped:true});await POST(request());
+    expect(mocks.continue).toHaveBeenCalledOnce();
   });
   it("does not create another batch while one is still processing",async()=>{
     mocks.continue.mockResolvedValue({runId:"existing",status:"running",phase:"queued"});
     const response=await POST(request());expect(await response.json()).toMatchObject({result:{runId:"existing"}});
-    expect(mocks.enqueue).not.toHaveBeenCalled();
+    expect(mocks.arrival).not.toHaveBeenCalled();
   });
-  it("does not execute an already completed daily key again",async()=>{
-    mocks.enqueue.mockResolvedValue({runId:"existing",status:"completed"});await POST(request());
+  it("does not execute an already completed batch key again",async()=>{
+    mocks.arrival.mockResolvedValue({runId:"existing",status:"completed"});await POST(request());
     expect(mocks.continue).toHaveBeenCalledOnce();
   });
   it("accepts GitHub manual requests quickly with a stable retry idempotency key",async()=>{

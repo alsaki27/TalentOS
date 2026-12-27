@@ -42,7 +42,11 @@ _NOT_A_REQUIREMENT = re.compile(r"preferred|\bplus\b|desired|nice to have|combin
 _NO_SPONSOR = re.compile(
     r"(no|not (able to |)(offer|provide)|unable to (offer|provide|sponsor)|without)\s+(visa\s+|work\s+|employment\s+)?sponsor"
     r"|sponsorship (is )?not (available|offered|provided)", re.IGNORECASE)
-_CITIZEN = re.compile(r"u\.?s\.? citizen(ship)? (is )?(required|only)|must be a u\.?s\.? citizen|security clearance", re.IGNORECASE)
+# "Citizen or permanent resident" is open to our residents, so it is not a match.
+_OR_RESIDENT = r"(?!(?:s|ship)?(?: is required)?(?:,? (?:or|and))+ (?:a |an )?(?:u\.?s\.? )?(?:lawful )?(?:permanent residen|green card))"
+_CITIZEN = re.compile(
+    rf"u\.?s\.? citizen(?:ship)?{_OR_RESIDENT}(?: is)? (?:required|only)|must be a u\.?s\.? citizen{_OR_RESIDENT}"
+    r"|(?<!no )security clearance(?! (?:is )?not)", re.IGNORECASE)
 
 
 def phrase_pattern(phrases: list[str]) -> re.Pattern | None:

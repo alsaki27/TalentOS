@@ -1,3 +1,4 @@
+import { needsClearanceOrCitizenship } from "@/lib/candidateJobMatcher";
 /** Admission policy for automated suggestions. Manual extension captures keep their review flow. */
 export const SCHEDULED_MATCH_POLICY_VERSION = "precision-v1";
 export const SCHEDULED_MATCH_MIN_SCORE = 85;
@@ -103,6 +104,7 @@ export function scheduledSuggestionQuality(input: {
 export function scheduledJobQualityReasons(job: { title: string; company: string | null; posted_at: string | null }, description: string, freshnessDays: number, now = new Date()): string[] {
   const reasons: string[] = [];
   if (!job.title.trim() || !job.company?.trim()) reasons.push("Job title or employer is missing.");
+  if (needsClearanceOrCitizenship(`${job.title} ${description}`)) reasons.push("Needs a security clearance or U.S. citizenship; these jobs are skipped.");
   if (description.trim().length < 500) reasons.push("Job description is too thin for an evidence-based recommendation (minimum 500 characters).");
   const posted = job.posted_at ? new Date(job.posted_at) : null;
   // Publisher dates are often date-only. Compare UTC calendar dates to avoid midnight/timezone artifacts.

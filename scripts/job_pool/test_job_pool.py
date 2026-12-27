@@ -1,4 +1,5 @@
 import unittest
+from scripts.job_pool import match
 
 from scripts.job_pool.match import Profile, evaluate, location_fit, phrase_pattern, required_years, run
 from scripts.job_pool.pool import to_pool_row
@@ -82,6 +83,14 @@ class PoolTests(unittest.TestCase):
     def test_drops_other_countries_but_keeps_unknown(self):
         self.assertIsNone(to_pool_row({"posting_id": "x", "country": "France"}))
         self.assertEqual(to_pool_row({"posting_id": "y", "country": None})["country"], "")
+
+class CitizenWordingTest(unittest.TestCase):
+    def test_residents_are_not_shut_out(self):
+        for text in ("Must be a U.S. citizen or permanent resident.", "US citizenship or green card required",
+                     "No security clearance required."):
+            self.assertIsNone(match._CITIZEN.search(text), text)
+        for text in ("Must be a US citizen.", "U.S. citizenship is required", "Active security clearance"):
+            self.assertIsNotNone(match._CITIZEN.search(text), text)
 
 
 if __name__ == "__main__":
