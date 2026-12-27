@@ -17,13 +17,19 @@ function isAuthorized(req: NextRequest) {
 }
 
 async function logBackupAttempt(action: "backup.created" | "backup.failed", metadata: Record<string, unknown>) {
-  await recordAuditEvent({
-    actor_user_id: "00000000-0000-0000-0000-000000000000",
-    actor_email: "system@talentos",
-    action,
-    entity_type: "backup",
-    metadata,
-  });
+  // There is no "system" user row, so the entry has no actor id. A logging
+  // failure must not turn a saved backup into a failed run.
+  try {
+    await recordAuditEvent({
+      actor_user_id: null,
+      actor_email: "system@talentos",
+      action,
+      entity_type: "backup",
+      metadata,
+    });
+  } catch (err) {
+    console.error("Backup audit entry failed:", err);
+  }
 }
 
 export async function GET(req: NextRequest) {
