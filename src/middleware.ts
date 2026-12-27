@@ -230,7 +230,7 @@ function isJobCeoAuthorized(req: NextRequest, pathname: string) {
     if (!secret) return false;
     return req.headers.get("authorization") === `Bearer ${secret}`;
   }
-  // effective-keywords and seen-external-ids are the two read paths the
+  // effective-keywords, seen-external-ids and target-companies are the read paths the
   // agency-source scripts (actalent_ingest.py, broadstaff_ingest.py) call
   // alongside /api/job-ceo/ingest - each route already carries its own
   // identical JOB_CEO_INGEST_SECRET bearer check, but that check is
@@ -245,7 +245,8 @@ function isJobCeoAuthorized(req: NextRequest, pathname: string) {
   if (
     pathname === "/api/job-ceo/ingest" ||
     pathname === "/api/job-ceo/effective-keywords" ||
-    pathname === "/api/job-ceo/seen-external-ids"
+    pathname === "/api/job-ceo/seen-external-ids" ||
+    pathname === "/api/job-ceo/target-companies"
   ) {
     const secret = process.env.JOB_CEO_INGEST_SECRET;
     if (!secret) return false;

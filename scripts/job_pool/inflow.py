@@ -197,7 +197,8 @@ def main() -> int:
             for row in _api(base_url, secret, "/api/job-ceo/target-companies")["companies"]:
                 applied[company_key(row["company"])] += int(row["applications"])
         except (requests.RequestException, KeyError, ValueError) as exc:
-            print(f"::warning::Could not load employers with applications ({type(exc).__name__}); "
+            status = getattr(getattr(exc, "response", None), "status_code", "")
+            print(f"::warning::Could not load employers with applications ({type(exc).__name__} {status}); "
                   "reading OpenJobData only")
         seen = fetch_seen_external_ids(base_url, secret, SOURCE)
     applied.pop("", None)
