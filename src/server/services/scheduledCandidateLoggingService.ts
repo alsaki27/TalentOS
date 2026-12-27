@@ -255,7 +255,7 @@ export async function continueScheduledCandidateLogging() {
         j.export_control_restricted,j.eligibility_restriction_evidence
        FROM scheduled_job_ingestion_events e JOIN jobs j ON j.id=e.job_id
        WHERE e.id=ANY($1::uuid[]) AND NOT(e.id=ANY($2::uuid[]))
-       ORDER BY e.attempts ASC,e.ingested_at ASC,e.id`,[state.eventIds,state.completedEventIds]);
+       ORDER BY array_position($1::uuid[], e.id)`,[state.eventIds,state.completedEventIds]);
     const candidates = await loadCandidates();
     const resumesByCandidate = await loadResumes(candidates.map(candidate => candidate.id));
     jobsLoop: for (const job of jobs) {

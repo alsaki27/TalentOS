@@ -43,6 +43,13 @@ const LIVE_LEASE = `r.status = 'running'
   AND r.config_snapshot->'execution'->>'leaseToken' = $2
   AND (r.config_snapshot->'execution'->>'leaseUntil')::timestamptz > NOW()`;
 
+// Which waiting jobs a run takes. Retries go last, as before. Within that,
+// newest first, taking one from each source in turn so that a large late
+// import cannot use up the run and shut the other sources out.
+// To go back to oldest first: "attempts ASC, ingested_at ASC, id".
+const NEWEST_FIRST = `attempts ASC,
+  row_number() OVER (PARTITION BY attempts, source ORDER BY ingested_at DESC, id), ingested_at DESC, id`;
+
 export class ScheduledLoggingLeaseLost extends Error {
   constructor() { super("Scheduled logging chunk lease expired or was replaced; stopping this executor."); }
 }
@@ -63,7 +70,7 @@ export async function requestLoggingRun(input: {
           SELECT id FROM scheduled_job_ingestion_events
            WHERE processing_status IN ('pending','failed')
               OR (processing_status = 'processing' AND updated_at < NOW() - INTERVAL '30 minutes')
-           ORDER BY attempts ASC, ingested_at ASC, id LIMIT $5
+           ORDER BY ${NEWEST_FIRST} LIMIT $5
         ) e
       ), '[]'::jsonb))), $6
       WHERE NOT EXISTS (SELECT 1 FROM scheduled_candidate_logging_runs WHERE status = 'running')
@@ -87,7 +94,7 @@ export async function requestLoggingRun(input: {
           SELECT jsonb_agg(e.id) FROM (SELECT id FROM scheduled_job_ingestion_events
             WHERE processing_status IN ('pending','failed')
                OR (processing_status='processing' AND updated_at<NOW()-INTERVAL '30 minutes')
-            ORDER BY attempts ASC,ingested_at ASC,id
+            ORDER BY ${NEWEST_FIRST}
             LIMIT GREATEST(0,COALESCE((r.config_snapshot->>'jobsPerRun')::int,$4)-r.jobs_seen)
           ) e), '[]'::jsonb)))
       WHERE r.run_key=$1 AND r.status='failed' AND NOT(r.config_snapshot ? 'execution')
