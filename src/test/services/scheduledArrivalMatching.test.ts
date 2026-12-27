@@ -18,13 +18,19 @@ describe("matching jobs as they arrive", () => {
   });
 
   it.each([{ waiting: false }, { ai_left: 0 }, { review_left: -3 }, { is_enabled: false }])("starts nothing when %o", async (change) => {
-    mocks.queryOne.mockResolvedValueOnce({ ...state, ...change });
+    mocks.queryOne.mockResolvedValueOnce({ calls: 0, failed: 0 }).mockResolvedValueOnce({ ...state, ...change });
+    expect(await enqueueArrivalMatching()).toMatchObject({ skipped: true });
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
+  it("holds off while nearly every AI check is failing", async () => {
+    mocks.queryOne.mockResolvedValueOnce({ calls: 40, failed: 39 });
     expect(await enqueueArrivalMatching()).toMatchObject({ skipped: true });
     expect(mocks.request).not.toHaveBeenCalled();
   });
 
   it("gives the batch only what is left of the day's limits", async () => {
-    mocks.queryOne.mockResolvedValueOnce(state).mockResolvedValueOnce(config);
+    mocks.queryOne.mockResolvedValueOnce({ calls: 30, failed: 3 }).mockResolvedValueOnce(state).mockResolvedValueOnce(config);
     await enqueueArrivalMatching(new Date("2026-12-27T18:33:40Z"));
     const input = mocks.request.mock.calls[0][0];
     expect(input.runKey).toBe("scheduled-candidate-logging:arrival:2026-12-27T18:30");
