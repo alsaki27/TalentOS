@@ -427,6 +427,9 @@ export async function continueScheduledCandidateLogging() {
           run.input_tokens+=stage2.inputTokens;run.output_tokens+=stage2.outputTokens;
           decision.resumeId=stage2.selectedResumeId ?? decision.resumeId;
           const quality=scheduledSuggestionQuality(stage2);
+          // The score spread, to set the cut-off from. No candidate is named.
+          console.log(`[matching verdict] ${JSON.stringify({ title: job.title, company: job.company, tier: stage2.tier, score: stage2.score,
+            keyword: stage1.bestScore, queued: !quality.reasons.length, blockedBy: quality.reasons.slice(0, 6) })}`);
           if (quality.reasons.length) {
             await saveDecision(run,{...decision,matchQuality:quality,score:stage2.score,status:"below_threshold",reason:`${quality.reasons.join(" ")} ${stage2.reason}`,
               provider:stage2.provider,model:stage2.model,inputTokens:stage2.inputTokens,outputTokens:stage2.outputTokens});
