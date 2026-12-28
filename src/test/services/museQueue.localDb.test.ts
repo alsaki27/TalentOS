@@ -63,7 +63,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await db.client.query(`CREATE SCHEMA ${schema}; SET search_path=${schema},public;
       CREATE TABLE profiles(user_id uuid PRIMARY KEY,display_name text,role text,role_variant text,is_active boolean DEFAULT true);
       CREATE TABLE candidates(id uuid PRIMARY KEY,status text,pipeline_stage text,name text,candidate_number bigint);
-      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,is_active boolean,posted_at date,job_number bigint,updated_at timestamptz DEFAULT now());
+      CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,description_text text,apply_url text,source_url text,is_active boolean,posted_at date,job_number bigint,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
         applied_at timestamptz,completed_at timestamptz,ae_applied_at timestamptz,ae_applied_by_user_id uuid,ae_applied_by_name text,
         application_stage_changed_at timestamptz,application_stage_changed_by_user_id uuid,application_stage_changed_by_name text,
@@ -156,6 +156,16 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     const first = await ticket(twin);
     expect(await autoSendToMuse(first, staff, async () => {})).toBe(true);
     expect(await autoSendToMuse(await ticket(twin), staff, async () => {})).toBe(false);
+    // Same title and company, but the two postings read differently: another opening.
+    const other = await ticket(twin);
+    const describe = (id: string, text: string) =>
+      q("UPDATE jobs SET description_text=$2 WHERE id=(SELECT job_id FROM applications WHERE id=$1)", [id, text]);
+    await describe(first, "Build pumps in Ohio");
+    await describe(other, "Build pumps in Texas");
+    expect(await autoSendToMuse(other, staff, async () => {})).toBe(true);
+    const copy = await ticket(twin);
+    await describe(copy, "build pumps\n in  ohio");
+    expect(await autoSendToMuse(copy, staff, async () => {})).toBe(false);
   });
 
   it("never takes a paused or dropped candidate's ticket", async () => {
