@@ -24,6 +24,10 @@ vi.mock("@/server/db/neon", () => ({
 vi.mock("@/server/services/candidateApplicationFactsService", () => ({
   getApprovedApplicationAnswers: async () => ({ answers: { "Are you 18?": "Yes" }, blocked: [] }),
 }));
+const lab = vi.hoisted(() => ({ route: vi.fn(async () => ({ status: "queued", requestId: "r", reason: null })), approve: vi.fn(async () => ({ approved: true })) }));
+vi.mock("@/server/services/aiApplyRoutingService", async original => ({ ...await original<object>(), routeAiApplyTicket: lab.route }));
+vi.mock("@/server/services/aiApplyTicketAnswers", async original => ({ ...await original<object>(), approveAiTicketAnswer: lab.approve,
+  getAiTicketQuestions: async () => ({ candidateId: "c", questions: ["Willing to relocate?"], runId: "run-1" }) }));
 vi.mock("@/server/services/extensionActivityService", () => ({ recordExtensionActivity: vi.fn() }));
 
 const url = process.env.AI_APPLY_TICKET_TEST_DB;
@@ -70,7 +74,7 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
         applied_at timestamptz,completed_at timestamptz,ae_applied_at timestamptz,ae_applied_by_user_id uuid,ae_applied_by_name text,
         application_stage_changed_at timestamptz,application_stage_changed_by_user_id uuid,application_stage_changed_by_name text,
         ae_stage_updated_at timestamptz,ae_stage_updated_by_user_id uuid,ae_stage_updated_by_name text,
-        review_status text,source_type text,app_number bigint,ai_workflow_id uuid,tailored_resume_version_id uuid,
+        review_status text,assigned_to_user_id uuid,source_type text,app_number bigint,ai_workflow_id uuid,tailored_resume_version_id uuid,
         base_resume_id uuid,resume_generation_status text,assigned_to text,next_action text,follow_up_at timestamptz,follow_up_source text,follow_up_created_at timestamptz,follow_up_completed_at timestamptz,assignment_due_at timestamptz,
         created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
       CREATE TABLE application_stage_history(id uuid DEFAULT gen_random_uuid(),application_id uuid,from_stage text,to_stage text,changed_by_user_id uuid,changed_by_name text,
@@ -89,7 +93,9 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     await db.client.query(`CREATE TABLE muse_questions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),application_id uuid,question text,
       asked_by uuid,asked_at timestamptz DEFAULT now(),answer text,answered_by uuid,answered_by_name text,answered_at timestamptz);
       CREATE TABLE browser_worker_submission_attempts(application_id uuid,status text);
-      CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz);`);
+      CREATE TABLE browser_worker_queue_jobs(id uuid DEFAULT gen_random_uuid(),application_id uuid,queue_lane text,status text,lease_expires_at timestamptz,
+        worker_id uuid,result jsonb,created_at timestamptz DEFAULT now(),completed_at timestamptz);
+      CREATE TABLE browser_worker_queue_workers(id uuid,label text);`);
     await q("INSERT INTO profiles(user_id,email,display_name,role) VALUES($1,'ae@example.com','Test AE','application_engineer')", [ae]);
     await q("INSERT INTO candidates(id,name,status) VALUES($1,'Sample Candidate','active')", [person]);
     for (const [name, key] of [["AE@example.com", aeKey], ["Claude", sharedKey]]) {
@@ -149,6 +155,27 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     await expect(call("record_ticket_answer", { application_id: id, question: "q", answer: "a" })).rejects.toThrow("Muse Apply Queue");
     await expect(call("change_application_stage", { application_id: id, to_stage: "closed", reason: "x", idempotency_key: "m" })).rejects.toThrow("Muse Apply Queue");
     expect(await q("SELECT application_stage, ae_stage FROM applications WHERE id=$1", [id])).toEqual([{ application_stage: "ready_for_muse", ae_stage: "ready_for_muse" }]);
+  });
+
+  it("hands a ticket to the lab worker for preparation only, as the AE", async () => {
+    const id = await ticket();
+    expect(await call("send_to_lab_worker", { application_id: id })).toMatchObject({ status: "queued" });
+    const args = lab.route.mock.calls[0] as unknown as unknown[];
+    expect(args.slice(0, 2)).toEqual([id, ae]);
+    expect(args.slice(4, 6)).toEqual([false, false]); // no LinkedIn submission
+    expect(args[10]).toEqual({ manualSelection: true });
+    await expect(call("send_to_lab_worker", { application_id: id }, sharedKey)).rejects.toThrow("not tied");
+  });
+
+  it("shows and answers the worker's questions only for the assigned AE", async () => {
+    const id = await ticket();
+    expect(await call("get_lab_worker_status", { application_id: id })).toMatchObject({ questions: null });
+    const answer = { application_id: id, run_id: "run-1", question: "Willing to relocate?", answer: "Yes" };
+    await expect(call("answer_lab_worker_question", answer)).rejects.toThrow("assigned application engineer");
+    await q("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [id, ae]);
+    expect(await call("get_lab_worker_status", { application_id: id })).toMatchObject({ questions: ["Willing to relocate?"], run_id: "run-1" });
+    await call("answer_lab_worker_question", answer);
+    expect(lab.approve).toHaveBeenCalledWith(id, ae, expect.objectContaining({ answer: "Yes", applyGlobally: false }), undefined, undefined, true);
   });
 
   it("records a later stage once per idempotency key", async () => {
