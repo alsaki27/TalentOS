@@ -7,7 +7,7 @@ import { scheduledSuggestionQuality } from "@/lib/scheduledMatchQuality";
 import { scoreStage1, scoreStage2 } from "@/server/services/candidateJobScoring";
 import { loadCandidates, loadResumes, resolveDescription, toScoringJob } from "@/server/services/scheduledCandidateLoggingService";
 
-export const EVALUATION_START = "2026-12-28T05:55:00Z";
+export const EVALUATION_START = "2026-12-28T08:10:00Z";
 // Only decisions made by the rules in force now compare like with like.
 const SCORED_SINCE = "2026-12-27T19:50:00Z";
 const SAMPLE = 80;
