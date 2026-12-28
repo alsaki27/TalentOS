@@ -32,7 +32,7 @@ export function runAiApplyPostingScreener(
     // Suggestions keep flat lists only, so each reason and its quote share a position.
     suggestionPayload: (result) => ({ reasonCodes: result.reasons.map(reason => reason.code), quotes: result.reasons.map(reason => reason.quote) }),
     evidence: (result) => ({ reasonCodes: result.reasons.map((reason) => reason.code) }),
-    maxTokens: 1200,
+    maxTokens: 2400,
     timeoutMs: 30000,
     autoAllowed: true,
     context,

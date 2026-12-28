@@ -478,14 +478,14 @@ export async function recordAiKeyFailure(id: string, error: string): Promise<voi
   const safeError = typeof error === "string" ? error : String(error ?? "Unknown provider error");
   const errLower = safeError.toLowerCase();
   let status: AiKeyStatus;
-  if (errLower.includes("unauthorized") || errLower.includes("401") || errLower.includes("invalid api key")) {
+  if (errLower.includes("unauthorized") || /\b401\b/.test(errLower) || errLower.includes("invalid api key")) {
     status = "invalid_credential";
-  } else if (errLower.includes("rate limit") || errLower.includes("429")) {
+  } else if (errLower.includes("rate limit") || /\b429\b/.test(errLower)) {
     status = "rate_limited";
   } else if (
     errLower.includes("quota") ||
     errLower.includes("billing") ||
-    errLower.includes("402") ||
+    /\b402\b/.test(errLower) ||
     errLower.includes("insufficient funds") ||
     errLower.includes("payment required")
   ) {

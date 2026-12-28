@@ -402,7 +402,7 @@ describe("runScheduledCandidateLogging", () => {
       const result=await runScheduledCandidateLogging({triggerType:"manual"});
       expect(result).toMatchObject({status:"running",phase:"queued",aiCalls:1,failedCount:0});
       expect(mocks.scoreStage2).toHaveBeenCalledTimes(1);
-      expect(mocks.scoreStage2.mock.calls[0][0].scheduledExecution.deadlineAt).toBe(130000);
+      expect(mocks.scoreStage2.mock.calls[0][0].scheduledExecution.deadlineAt).toBe(140000);
       expect(mocks.activeRun.config_snapshot.execution.nextAttemptAt).toBeNull();
     } finally {clock.mockRestore();}
   });
