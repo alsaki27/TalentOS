@@ -1,0 +1,27 @@
+name: Add Muse account reset
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply only migration 229 and verify it
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          count=$(psql "$DATABASE_URL" -X -qtA -v ON_ERROR_STOP=1 --single-transaction \
+            -f sql/neon_fixes/229_muse_account_reset_scope.sql \
+            -c "SELECT count(*) FROM extension_api_keys WHERE revoked_at IS NULL AND 'extension:account:reset' = ANY(scopes)" 2>/dev/null)
+          echo "Keys with the reset scope: $count"
+          test "$count" = "1"
