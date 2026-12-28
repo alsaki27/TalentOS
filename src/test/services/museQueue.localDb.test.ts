@@ -78,7 +78,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,pdf_archive_state text);
       CREATE TABLE browser_worker_submission_attempts(application_id uuid,status text);
-      CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz);`);
+      CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz,id uuid DEFAULT gen_random_uuid());`);
     for (const file of ["159_job_easy_apply_checks", "160_easy_apply_original_posting_age"]) {
       await db.client.query((await readFile(`sql/neon_fixes/${file}.sql`, "utf8")).replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
     }
@@ -126,7 +126,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await claimMuseTicket(id, 1, staff);
 
     // A stopped AI run must not stop Muse's finished application from being recorded.
-    await q("INSERT INTO browser_worker_queue_jobs VALUES($1,'ai_apply','parked',null)", [id]);
+    await q("INSERT INTO browser_worker_queue_jobs(application_id,queue_lane,status,lease_expires_at) VALUES($1,'ai_apply','parked',null)", [id]);
     await updateApplication(id, { ae_stage: "applied", application_stage: "applied", status: "applied", applied_at: new Date().toISOString() },
       { stage: "ready_for_muse", reviewStatus: null });
     expect(await stageOf(id)).toEqual({ application_stage: "applied", ae_stage: "applied" });
@@ -189,7 +189,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await expect(moveMuseStage(await ticket(person, { pdf: false }), "ready_for_muse", staff)).rejects.toThrow("no approved");
     await expect(moveMuseStage(await ticket(person, { stage: "ready_for_review" }), "ready_for_muse", staff)).rejects.toThrow("Ready for AE Application first");
     const held = await ticket(person);
-    await q("INSERT INTO browser_worker_queue_jobs VALUES($1,'ai_apply','leased',now()+interval '5 minutes')", [held]);
+    await q("INSERT INTO browser_worker_queue_jobs(application_id,queue_lane,status,lease_expires_at) VALUES($1,'ai_apply','leased',now()+interval '5 minutes')", [held]);
     await expect(moveMuseStage(held, "ready_for_muse", staff)).rejects.toThrow("AI Apply is working");
     const unconfirmed = await ticket(person);
     await q("INSERT INTO browser_worker_submission_attempts VALUES($1,'submission_unknown')", [unconfirmed]);

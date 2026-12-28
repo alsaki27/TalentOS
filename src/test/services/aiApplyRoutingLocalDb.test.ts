@@ -771,7 +771,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     expect(scheduled).toMatchObject({owned:true,details:{status:"scheduled",workerLabel:"Test PC"}});
     expect(Date.parse(scheduled.details.nextPickupAt)).toBe(Date.parse(opening));
     expect(await poll()).toBeNull();
-    await expect(updateApplication(app,{ae_stage:"applied",status:"applied"})).rejects.toThrow(/AI Apply/);
+    expect((await db.client!.query(`SELECT (${manualApplyBlockedFor("a")}) AS held FROM applications a WHERE id=$1`,[app])).rows[0].held).toBe(true);
     await expect(availability(null,"tbwq_"+"0".repeat(64))).rejects.toMatchObject({status:401});
     expect((await read()).details.status).toBe("scheduled");
     await availability(null);
@@ -1982,6 +1982,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("records an application a person already made while its run is only waiting, and no worker claims it", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const waiting = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/639", true);
+      fixtures.push(waiting);
+      await updateApplication(waiting.ticket, { ae_stage: "applied", application_stage: "applied", status: "applied",
+        applied_at: new Date().toISOString() });
+      expect((await db.client!.query("SELECT status FROM applications WHERE id=$1", [waiting.ticket])).rows[0].status).toBe("applied");
+      expect(await questionLoopPoll(waiting)).toBeNull();
+    });
+  });
+
   it("allows AE Applied for a verified manual review while preserving worker pickup and other submission holds", async () => {
     await withQuestionLoopAts(async fixtures => {
       const reviewed = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/638", true);
@@ -1990,7 +2001,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         (${manualApplyBlockedFor("a", true)}) AS "aeBlocked",
         (${manualApplyBlockedFor("a")}) AS "pickupBlocked"
         FROM applications a WHERE id=$1`, [reviewed.ticket])).rows[0];
-      expect(await inspect()).toEqual({ aeBlocked: true, pickupBlocked: true });
+      expect(await inspect()).toEqual({ aeBlocked: false, pickupBlocked: true });
       await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,
         completed_at=now(),lease_token_hash=repeat('b',64),lease_expires_at=now()+interval '5 minutes',
         result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('c',64)
