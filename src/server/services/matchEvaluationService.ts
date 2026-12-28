@@ -7,7 +7,9 @@ import { scheduledSuggestionQuality } from "@/lib/scheduledMatchQuality";
 import { scoreStage1, scoreStage2 } from "@/server/services/candidateJobScoring";
 import { loadCandidates, loadResumes, resolveDescription, toScoringJob } from "@/server/services/scheduledCandidateLoggingService";
 
-export const EVALUATION_START = "2026-12-28T05:00:00Z";
+export const EVALUATION_START = "2026-12-28T05:55:00Z";
+// Only decisions made by the rules in force now compare like with like.
+const SCORED_SINCE = "2026-12-27T19:50:00Z";
 const SAMPLE = 80;
 
 const rolesOf = (candidate: { preferences: Record<string, unknown> }, resumes: { target_roles: unknown; target_industry: string | null; name: string | null }[]) =>
@@ -22,7 +24,7 @@ const PAIRS = `
       CASE WHEN d.status IN ('pending_review','application_created') THEN 'queued'
            WHEN d.match_score >= 70 THEN 'held' WHEN d.match_score >= 50 THEN 'near' ELSE 'reject' END AS bucket
       FROM scheduled_candidate_logging_decisions d
-     WHERE d.provider IS NOT NULL AND d.match_score IS NOT NULL AND d.created_at < $1::timestamptz)
+     WHERE d.provider IS NOT NULL AND d.match_score IS NOT NULL AND d.updated_at >= $2::timestamptz AND d.updated_at < $1::timestamptz)
   SELECT * FROM (
     SELECT *, row_number() OVER (PARTITION BY bucket ORDER BY md5(id::text)) AS n FROM scored) ranked
    WHERE n <= CASE bucket WHEN 'near' THEN 15 WHEN 'reject' THEN 35 ELSE 40 END
@@ -40,8 +42,8 @@ async function replayFilter() {
   const rows = await query<any>(
     `SELECT d.candidate_id, d.match_score, j.title, COALESCE(j.description_text, j.raw_description, '') AS description
        FROM scheduled_candidate_logging_decisions d JOIN jobs j ON j.id = d.job_id
-      WHERE d.provider IS NOT NULL AND d.match_score IS NOT NULL
-      ORDER BY d.match_score DESC LIMIT 1500`);
+      WHERE d.provider IS NOT NULL AND d.match_score IS NOT NULL AND d.updated_at >= $1::timestamptz
+      ORDER BY d.match_score DESC LIMIT 1500`, [SCORED_SINCE]);
   const candidates = await loadCandidates();
   const resumes = await loadResumes(candidates.map((c) => c.id));
   const dropped: Record<string, number> = {};
@@ -64,7 +66,7 @@ async function replayFilter() {
 }
 
 async function comparePair(index: number) {
-  const pairs = (await query<any>(PAIRS, [EVALUATION_START])).slice(0, SAMPLE);
+  const pairs = (await query<any>(PAIRS, [EVALUATION_START, SCORED_SINCE])).slice(0, SAMPLE);
   const pair = pairs[index];
   if (!pair) return;
   const candidates = await loadCandidates();
@@ -75,7 +77,8 @@ async function comparePair(index: number) {
   const description = await resolveDescription(job);
   const stage1 = scoreStage1(candidate, resumes, description, toScoringJob(job), 3650, true);
   if (!stage1.bestResume) return;
-  const result = await scoreStage2({ customPrompt: "", job: toScoringJob(job), candidate, resume: stage1.bestResume, description,
+  const [config] = await query<{ custom_prompt: string }>("SELECT custom_prompt FROM scheduled_candidate_logging_config WHERE id = true");
+  const result = await scoreStage2({ customPrompt: config?.custom_prompt ?? "", job: toScoringJob(job), candidate, resume: stage1.bestResume, description,
     approvedResumes: resumes, deterministicScore: stage1.bestScore, promptVersion: "lines",
     scheduledExecution: { deadlineAt: Date.now() + 30_000 } });
   const after = result.status === "scored"
