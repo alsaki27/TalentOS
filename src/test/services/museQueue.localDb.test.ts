@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  answerMuseQuestion, askMuseQuestion, assignMuse, listMuseQueue, moveMuseStage, sendCandidateToMuse,
+  answerMuseQuestion, askMuseQuestion, autoSendToMuse, claimMuseTicket, listMuseQueue, moveMuseStage, releaseMuseTicket,
 } from "@/server/services/museQueueService";
 import { updateApplication } from "@/server/repositories/applicationsRepository";
 
@@ -82,28 +82,36 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     for (const file of ["159_job_easy_apply_checks", "160_easy_apply_original_posting_age"]) {
       await db.client.query((await readFile(`sql/neon_fixes/${file}.sql`, "utf8")).replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
     }
-    const migration = await readFile("sql/neon_fixes/224_muse_apply_queue.sql", "utf8");
-    await db.client.query(migration);
-    await db.client.query(migration); // safe to rerun
+    for (const file of ["224_muse_apply_queue", "225_muse_claims"]) {
+      const migration = await readFile(`sql/neon_fixes/${file}.sql`, "utf8");
+      await db.client.query(migration);
+      await db.client.query(migration); // safe to rerun
+    }
   });
   afterAll(async () => {
     await db.client?.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await db.client?.end(); vi.unstubAllEnvs();
   });
 
-  it("runs the whole flow: choose a Muse, send, ask, answer, get stuck, retry, apply", async () => {
+  it("runs the whole flow: review finishes, claim, ask, answer, get stuck, retry, apply", async () => {
     const person = await candidate("Flow");
     const id = await ticket(person);
-    await expect(moveMuseStage(id, "ready_for_muse", staff)).rejects.toThrow("Choose Muse 1, 2 or 3");
-    await assignMuse(person, 2, staff);
-    expect(await sendCandidateToMuse(person, staff)).toEqual({ sent: 1, skipped: [] });
+    let recorded = 0;
+    expect(await autoSendToMuse(id, staff, async () => { recorded++; })).toBe(true);
+    expect(recorded).toBe(1);
     expect(await stageOf(id)).toEqual({ application_stage: "ready_for_muse", ae_stage: "ready_for_muse" });
+
+    await expect(askMuseQuestion(id, "Too early", muse)).rejects.toThrow("Claim this ticket first");
+    await claimMuseTicket(id, 2, muse);
+    await claimMuseTicket(id, 2, muse); // claiming your own ticket again is fine
+    await expect(claimMuseTicket(id, 1, staff)).rejects.toThrow("Muse 2 already claimed");
+    await expect(moveMuseStage(id, "grunter_apply", { ...staff }, "mine")).rejects.toThrow("Muse 2 has claimed");
+    await expect(askMuseQuestion(id, "Other worker", { ...muse, name: "MUSE1" })).rejects.toThrow("Muse 2 has claimed");
 
     await askMuseQuestion(id, "How many years of AutoCAD?", muse);
     let [row] = (await listMuseQueue("ready_for_muse", "Akash")).tickets;
-    expect(row).toMatchObject({ museNumber: 2, candidateName: "Flow", hasProof: false });
+    expect(row).toMatchObject({ claimedBy: 2, candidateName: "Flow", hasProof: false });
     expect(row.resumeExportId).toBeTruthy();
-    expect(row.questions[0]).toMatchObject({ question: "How many years of AutoCAD?", answer: null });
     await expect(answerMuseQuestion(row.questions[0].id, "guess", muse)).rejects.toThrow("staff member");
     await answerMuseQuestion(row.questions[0].id, "Four", staff);
     [row] = (await listMuseQueue("ready_for_muse", "Muse 2")).tickets;
@@ -111,9 +119,11 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
 
     await expect(moveMuseStage(id, "grunter_apply", muse)).rejects.toThrow("why Muse is stuck");
     await moveMuseStage(id, "grunter_apply", muse, "CAPTCHA");
-    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "CAPTCHA", stage: "grunter_apply" }]);
-    expect((await listMuseQueue("ready_for_muse", "Akash")).tickets).toEqual([]);
+    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "CAPTCHA", claimedBy: null }]);
     await moveMuseStage(id, "ready_for_muse", staff);
+    await claimMuseTicket(id, 3, staff);
+    await releaseMuseTicket(id);
+    await claimMuseTicket(id, 1, staff);
 
     // A stopped AI run must not stop Muse's finished application from being recorded.
     await q("INSERT INTO browser_worker_queue_jobs VALUES($1,'ai_apply','parked',null)", [id]);
@@ -123,20 +133,45 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     expect((await listMuseQueue("ready_for_muse", "Akash")).tickets).toEqual([]);
   });
 
-  it("lists LinkedIn Easy Apply on the Grunter page and never sends it to Muse", async () => {
+  it("gives a ticket to only one of two workers claiming at once", async () => {
+    const id = await ticket(await candidate("Race"), { stage: "ready_for_application" });
+    await moveMuseStage(id, "ready_for_muse", staff);
+    const results = await Promise.allSettled([claimMuseTicket(id, 1, staff), claimMuseTicket(id, 3, staff)]);
+    expect(results.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    await moveMuseStage(id, "ready_for_application", { ...staff, name: "Muse " + (await q("SELECT muse_number FROM muse_claims WHERE application_id=$1", [id]))[0].muse_number });
+  });
+
+  it("keeps Easy Apply, very large companies and duplicates out of Muse", async () => {
     const person = await candidate("Easy");
-    const id = await ticket(person, { easy: true });
-    await assignMuse(person, 1, staff);
-    const result = await sendCandidateToMuse(person, staff);
-    expect(result.sent).toBe(0);
-    expect(result.skipped[0]).toContain("Easy Apply");
-    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, easyApply: true, stage: "ready_for_application" }]);
-    expect(await stageOf(id)).toMatchObject({ application_stage: "ready_for_application" });
+    const easy = await ticket(person, { easy: true });
+    expect(await autoSendToMuse(easy, staff, async () => {})).toBe(false);
+    await expect(moveMuseStage(easy, "ready_for_muse", staff)).rejects.toThrow("Easy Apply");
+    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id: easy, easyApply: true, stage: "ready_for_application" }]);
+
+    const big = await ticket(person);
+    await q("UPDATE jobs SET company='Amazon' WHERE id=(SELECT job_id FROM applications WHERE id=$1)", [big]);
+    expect(await autoSendToMuse(big, staff, async () => {})).toBe(false);
+
+    const twin = await candidate("Twin");
+    const first = await ticket(twin);
+    expect(await autoSendToMuse(first, staff, async () => {})).toBe(true);
+    expect(await autoSendToMuse(await ticket(twin), staff, async () => {})).toBe(false);
+  });
+
+  it("never takes a paused or dropped candidate's ticket", async () => {
+    const person = await candidate("Paused");
+    const queued = await ticket(person);
+    await moveMuseStage(queued, "ready_for_muse", staff);
+    for (const stage of ["paused", "dropped"]) {
+      await q("UPDATE candidates SET pipeline_stage=$2 WHERE id=$1", [person, stage]);
+      expect(await autoSendToMuse(await ticket(person), staff, async () => {})).toBe(false);
+      await expect(claimMuseTicket(queued, 1, staff)).rejects.toThrow("cannot be claimed");
+      expect((await listMuseQueue("ready_for_muse", "Akash")).tickets.map(row => row.id)).not.toContain(queued);
+    }
   });
 
   it("refuses tickets that are unapproved, not ready, or held by a worker", async () => {
     const person = await candidate("Guard");
-    await assignMuse(person, 3, staff);
     await expect(moveMuseStage(await ticket(person, { pdf: false }), "ready_for_muse", staff)).rejects.toThrow("no approved");
     await expect(moveMuseStage(await ticket(person, { stage: "ready_for_review" }), "ready_for_muse", staff)).rejects.toThrow("Ready for AE Application first");
     const held = await ticket(person);

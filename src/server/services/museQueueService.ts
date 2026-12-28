@@ -1,7 +1,7 @@
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import {
-  canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
-  type MuseCandidate, type MuseQueueData, type MuseTicket,
+  canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName, VERY_LARGE_COMPANY,
+  type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
 import { query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
@@ -19,17 +19,36 @@ export const EASY_APPLY_REASON = "LinkedIn Easy Apply. A person has to apply.";
 const linkedInEasyApply = () => `COALESCE((${easyApplyProjectionSql("j")}) @> '{"mode":"native","platform":"linkedin"}'::jsonb, FALSE)`;
 
 const STAGE = "COALESCE(a.application_stage, a.ae_stage)";
+/** Refuses work on a ticket another Muse worker holds. Staff release it first; a Muse claims it first. */
+export async function assertMuseCanAct(applicationId: string, actorName: string) {
+  const ticket = await queryOne<{ stage: string; claimed_by_muse: number | null }>(
+    `SELECT ${STAGE} AS stage, k.muse_number AS claimed_by_muse
+       FROM applications a LEFT JOIN muse_claims k ON k.application_id = a.id WHERE a.id = $1`,
+    [applicationId],
+  );
+  if (ticket?.stage !== MUSE_STAGE) return;
+  const muse = museNumberFromName(actorName);
+  if (ticket.claimed_by_muse && ticket.claimed_by_muse !== muse) {
+    throw new MuseQueueError(`Muse ${ticket.claimed_by_muse} has claimed this ticket. Press Release first.`);
+  }
+  if (!ticket.claimed_by_muse && muse) throw new MuseQueueError("Claim this ticket first.");
+}
+
+/** Muse never takes work for a candidate who is inactive, paused or dropped. Needs the candidate joined as "c". */
+const WORKING = "(c.status = 'active' AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused')";
+
 const OPEN = `a.applied_at IS NULL AND a.ae_applied_at IS NULL
   AND a.status NOT IN ('applied','rejected','withdrawn','closed') AND a.source_type IS DISTINCT FROM 'custom_interview'`;
 
 /** Moves one ticket between Ready for AE Application, the Muse queue and the Grunter queue. */
 export async function moveMuseStage(applicationId: string, to: string, actor: MuseActor, reason?: string) {
-  const ticket = await queryOne<{ stage: string; muse_number: number | null; export_id: string | null; open: boolean; easy_apply: boolean }>(
-    `SELECT ${STAGE} AS stage, m.muse_number, approved_pdf.id::text AS export_id, (${OPEN}) AS open,
-         ${linkedInEasyApply()} AS easy_apply
+  await assertMuseCanAct(applicationId, actor.name);
+  const ticket = await queryOne<{ stage: string; export_id: string | null; open: boolean; easy_apply: boolean; working: boolean }>(
+    `SELECT ${STAGE} AS stage, approved_pdf.id::text AS export_id, (${OPEN}) AS open,
+         ${linkedInEasyApply()} AS easy_apply, ${WORKING} AS working
        FROM applications a
        LEFT JOIN jobs j ON j.id = a.job_id
-       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = a.candidate_id
+       LEFT JOIN candidates c ON c.id = a.candidate_id
        LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
        ${APPROVED_RESUME_PDF_JOIN}
       WHERE a.id = $1`,
@@ -42,11 +61,11 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
       : "This ticket cannot move there from its current stage.");
   }
   if (!ticket.open) throw new MuseQueueError("This ticket is already applied or closed.");
+  if (to === MUSE_STAGE && !ticket.working) {
+    throw new MuseQueueError("This candidate is inactive, paused or dropped, so Muse does not apply for them.");
+  }
   if (to === MUSE_STAGE && ticket.easy_apply) {
     throw new MuseQueueError("This is a LinkedIn Easy Apply job, so it is on the Grunter Apply Queue instead of going to Muse.");
-  }
-  if (to === MUSE_STAGE && !ticket.muse_number) {
-    throw new MuseQueueError("Choose Muse 1, 2 or 3 for this candidate first, on the Muse Apply Queue page.");
   }
   if (to === MUSE_STAGE && !ticket.export_id) {
     throw new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first.");
@@ -63,6 +82,8 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
          ae_stage_updated_at = now(), ae_stage_updated_by_user_id = $4, ae_stage_updated_by_name = $5, updated_at = now()
        WHERE a.id = $1 AND ${STAGE} = $3 AND ${OPEN} ${blocked}
        RETURNING a.id
+     ), unclaimed AS (
+       DELETE FROM muse_claims WHERE application_id IN (SELECT id FROM moved)
      ), history AS (
        INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source)
        SELECT id, $3, $2, $4, $5, $6, 'queue' FROM moved
@@ -76,41 +97,57 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
   return { id: moved.id, stage: to };
 }
 
-export async function assignMuse(candidateId: string, muse: number | null, actor: MuseActor) {
-  if (muse === null) {
-    await query("DELETE FROM muse_candidate_assignments WHERE candidate_id = $1", [candidateId]);
-    return;
-  }
-  await query(
-    `INSERT INTO muse_candidate_assignments (candidate_id, muse_number, updated_by) VALUES ($1, $2, $3)
-     ON CONFLICT (candidate_id) DO UPDATE SET muse_number = EXCLUDED.muse_number, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [candidateId, muse, actor.userId],
+/** Gives one free ticket to one Muse worker. The primary key makes two claims on a ticket impossible. */
+export async function claimMuseTicket(applicationId: string, muse: number, actor: MuseActor) {
+  const claimed = await queryOne<{ id: string }>(
+    `INSERT INTO muse_claims (application_id, muse_number, claimed_by)
+     SELECT a.id, $2, $3 FROM applications a JOIN candidates c ON c.id = a.candidate_id
+      WHERE a.id = $1 AND ${STAGE} = '${MUSE_STAGE}' AND ${OPEN} AND ${WORKING}
+     ON CONFLICT (application_id) DO NOTHING
+     RETURNING application_id AS id`,
+    [applicationId, muse, actor.userId],
   );
+  if (claimed) return;
+  const holder = await queryOne<{ muse_number: number }>("SELECT muse_number FROM muse_claims WHERE application_id = $1", [applicationId]);
+  if (holder?.muse_number === muse) return;
+  throw new MuseQueueError(holder ? `Muse ${holder.muse_number} already claimed this ticket. Pick another.` : "This ticket cannot be claimed. It left the Muse queue, or its candidate is paused or dropped.");
 }
 
-/** Sends this candidate's ready tickets, newest first, and says why any were left behind. */
-export async function sendCandidateToMuse(candidateId: string, actor: MuseActor) {
-  const ready = await query<{ id: string; app_number: number | null }>(
-    `SELECT a.id, a.app_number FROM applications a
-      WHERE a.candidate_id = $1 AND ${STAGE} = 'ready_for_application' AND ${OPEN}
-      ORDER BY a.created_at DESC LIMIT 25`,
-    [candidateId],
-  );
-  let sent = 0;
-  const skipped: string[] = [];
-  for (const ticket of ready) {
-    try {
-      await moveMuseStage(ticket.id, MUSE_STAGE, actor);
-      sent++;
-    } catch (error) {
-      if (!(error instanceof MuseQueueError)) throw error;
-      skipped.push(`A#${ticket.app_number ?? "?"}: ${error.message}`);
-    }
+export async function releaseMuseTicket(applicationId: string) {
+  await query("DELETE FROM muse_claims WHERE application_id = $1", [applicationId]);
+}
+
+/**
+ * Puts a ticket whose review just finished into the Muse queue. It stays in Ready for AE Application
+ * when Muse must not take it: LinkedIn Easy Apply, a very large company, a duplicate, an inactive or
+ * dropped candidate, or no approved résumé. Returns whether it moved.
+ */
+export async function autoSendToMuse(applicationId: string, actor: MuseActor, beforeMove: () => Promise<unknown>) {
+  try {
+    const ticket = await queryOne<{ company: string | null; eligible: boolean }>(
+      `SELECT j.company,
+         (${WORKING} AND NOT ${linkedInEasyApply()}
+           AND NOT EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
+             WHERE o.candidate_id = a.candidate_id AND o.id <> a.id
+               AND (o.applied_at IS NOT NULL OR COALESCE(o.application_stage, o.ae_stage) IN ('${MUSE_STAGE}', '${GRUNTER_STAGE}'))
+               AND (o.job_id = a.job_id OR (lower(oj.company) = lower(j.company) AND lower(oj.title) = lower(j.title))))) AS eligible
+       FROM applications a JOIN candidates c ON c.id = a.candidate_id LEFT JOIN jobs j ON j.id = a.job_id
+       WHERE a.id = $1 AND a.source_type IS DISTINCT FROM 'custom_interview'`,
+      [applicationId],
+    );
+    if (!ticket?.eligible || VERY_LARGE_COMPANY.test(ticket.company ?? "")) return false;
+    await beforeMove();
+    await moveMuseStage(applicationId, MUSE_STAGE, actor, "Review finished");
+    return true;
+  } catch (error) {
+    console.warn("[muse-queue] Reviewed ticket stays in Ready for AE Application", applicationId,
+      error instanceof Error ? error.message : typeof error);
+    return false;
   }
-  return { sent, skipped };
 }
 
 export async function askMuseQuestion(applicationId: string, question: string, actor: MuseActor) {
+  await assertMuseCanAct(applicationId, actor.name);
   const text = question.trim();
   if (!text || text.length > 2000) throw new MuseQueueError("Type the question (up to 2,000 characters).", 400);
   const saved = await queryOne<{ id: string }>(
@@ -137,11 +174,10 @@ export async function answerMuseQuestion(questionId: string, answer: string, act
 }
 
 export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_STAGE, viewerName: string): Promise<MuseQueueData> {
-  const [tickets, candidates] = await Promise.all([
-    query<MuseTicket>(
+  const tickets = await query<MuseTicket>(
       `SELECT a.id, a.app_number AS "appNumber", a.candidate_id AS "candidateId", c.name AS "candidateName",
          j.title AS "jobTitle", j.company, COALESCE(j.apply_url, j.source_url) AS "applyUrl",
-         m.muse_number AS "museNumber", approved_pdf.id::text AS "resumeExportId", a.proof_url IS NOT NULL AS "hasProof",
+         k.muse_number AS "claimedBy", k.claimed_at AS "claimedAt", approved_pdf.id::text AS "resumeExportId", a.proof_url IS NOT NULL AS "hasProof",
          (SELECT h.reason FROM application_stage_history h WHERE h.application_id = a.id AND h.to_stage = '${GRUNTER_STAGE}'
             ORDER BY h.changed_at DESC LIMIT 1) AS "stuckReason",
          a.application_stage_changed_at AS "stageChangedAt", ${STAGE} AS stage,
@@ -152,27 +188,15 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
        FROM applications a
        JOIN candidates c ON c.id = a.candidate_id
        LEFT JOIN jobs j ON j.id = a.job_id
-       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = a.candidate_id
+       LEFT JOIN muse_claims k ON k.application_id = a.id
        LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
        ${APPROVED_RESUME_PDF_JOIN}
        WHERE ${stage === GRUNTER_STAGE
          ? `(${STAGE} = $1 OR (${STAGE} = 'ready_for_application' AND ${linkedInEasyApply()}))`
-         : `${STAGE} = $1`} AND ${OPEN}
+         : `${STAGE} = $1`} AND ${OPEN} AND ${WORKING}
        ORDER BY a.application_stage_changed_at DESC NULLS LAST, a.app_number DESC NULLS LAST
        LIMIT 500`,
       [stage],
-    ),
-    query<MuseCandidate>(
-      `SELECT c.id, c.name, m.muse_number AS "museNumber",
-         count(a.id) FILTER (WHERE ${STAGE} = 'ready_for_application')::int AS "readyCount",
-         count(a.id) FILTER (WHERE ${STAGE} = '${MUSE_STAGE}')::int AS "museCount"
-       FROM candidates c
-       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = c.id
-       LEFT JOIN applications a ON a.candidate_id = c.id AND ${STAGE} IN ('ready_for_application', '${MUSE_STAGE}') AND ${OPEN}
-       GROUP BY c.id, c.name, m.muse_number
-       HAVING count(a.id) > 0 OR m.muse_number IS NOT NULL
-       ORDER BY c.name`,
-    ),
-  ]);
-  return { tickets, candidates, viewerMuse: museNumberFromName(viewerName) };
+  );
+  return { tickets, viewerMuse: museNumberFromName(viewerName) };
 }

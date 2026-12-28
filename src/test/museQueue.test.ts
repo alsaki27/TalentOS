@@ -25,7 +25,9 @@ describe("Muse queue rules", () => {
     expect(museTicketState({ questions: [q("yes")] })).toBe("answered");
   });
 
-  it("points each Muse at its own list", () => {
-    expect(museInstructions(2, "https://talent.example")).toContain("https://talent.example/ai-apply-queue/muse?muse=2");
+  it("points the lead Muse at the queue and tells it to claim", () => {
+    const text = museInstructions("https://talent.example");
+    expect(text).toContain("https://talent.example/ai-apply-queue/muse.");
+    expect(text).toContain("Claim for");
   });
 });

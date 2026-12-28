@@ -26,7 +26,7 @@ vi.mock("@/server/db/neon", () => ({ execute: mocks.execute, queryOne: mocks.que
 vi.mock("@/server/lib/waitUntil", () => ({ backgroundDispatch: vi.fn() }));
 vi.mock("@/server/repositories/applicationsRepository", () => ({
   findApplicationById: mocks.find, updateApplication: mocks.update, deleteApplication: vi.fn(),
-  ApplicationStageChangedError: mocks.StageChangedError,
+  ApplicationStageChangedError: mocks.StageChangedError, APPROVED_RESUME_PDF_JOIN: "",
 }));
 vi.mock("@/server/services/extensionActivityService", () => ({ recordExtensionActivity: mocks.recordExtensionActivity }));
 vi.mock("@/server/services/resumeSharePointArchiveService", () => ({ archiveResumeToSharePoint: mocks.archive }));
@@ -70,7 +70,8 @@ describe("reviewed AI handoff", () => {
   });
   it.each(["queued", "routing_blocked"])("loads pilot controls before Ready and links the %s ticket", async status => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
-    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ pending: true });
+    // No saved PDF to approve, then a ticket Muse may not take, then the pending AI handoff.
+    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ company: "Acme", eligible: false }).mockResolvedValueOnce({ pending: true });
     mocks.dispatch.mockResolvedValue({ status });
     const response = await patch({ ae_stage: "ready_for_application" });
     expect(response.status).toBe(200);
@@ -78,6 +79,17 @@ describe("reviewed AI handoff", () => {
     expect(mocks.refresh.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);
     expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.dispatch.mock.invocationCallOrder[0]);
     expect(mocks.dispatch).toHaveBeenCalledWith("ticket");
+  });
+  it("sends a finished review to Muse instead of AI Apply when Muse may take it", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.queryOne.mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ company: "Acme", eligible: true })
+      .mockResolvedValueOnce({ stage: "ready_for_application" })
+      .mockResolvedValueOnce({ stage: "ready_for_application", export_id: "current-export", open: true, easy_apply: false, working: true })
+      .mockResolvedValueOnce({ id: "ticket" });
+    const response = await patch({ ae_stage: "ready_for_application" });
+    expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse", application_stage: "ready_for_muse" });
+    expect(mocks.dispatch).not.toHaveBeenCalled();
   });
   it("approves the saved résumé PDF before a reviewed ticket enters Ready", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });

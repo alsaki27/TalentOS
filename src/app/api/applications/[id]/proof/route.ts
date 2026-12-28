@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { proofHref } from "@/lib/proofFiles";
+import { assertMuseCanAct, MuseQueueError } from "@/server/services/museQueueService";
 import { query, queryOne, execute } from "@/server/db/neon";
 import { uploadFile } from "@/server/storage/storageApi";
 
@@ -14,6 +15,14 @@ const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const { context, response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
   if (response) return response;
+
+  try {
+    await assertMuseCanAct(params.id, context!.profile.display_name || context!.profile.email || "Staff");
+  } catch (error) {
+    if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
+    // Proof upload must keep working for every other ticket if the claim check itself fails.
+    console.warn("[proof] Muse claim check failed", error instanceof Error ? error.message : typeof error);
+  }
 
   const formData = await req.formData();
   const file = formData.get("file") as File | null;

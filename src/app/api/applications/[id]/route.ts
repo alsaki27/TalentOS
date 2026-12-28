@@ -21,7 +21,7 @@ import {
 } from "@/server/repositories/applicationsRepository";
 import { APPLICATION_STAGES } from "@/lib/applicationStages";
 import { isMuseStage, MUSE_STAGE } from "@/lib/museQueue";
-import { moveMuseStage, MuseQueueError } from "@/server/services/museQueueService";
+import { assertMuseCanAct, autoSendToMuse, moveMuseStage, MuseQueueError } from "@/server/services/museQueueService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
   approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
@@ -221,6 +221,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     updates.ae_stage = "applied";
   }
   const marksAeApplied = updates.ae_stage === "applied" && !isCustomInterviewStatusUpdate;
+  if (marksAeApplied && effectiveStage === MUSE_STAGE) {
+    try {
+      await assertMuseCanAct(params.id, currentUser.profile.display_name || currentUser.profile.email || "Staff");
+    } catch (error) {
+      if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
+      throw error;
+    }
+  }
   if (marksAeApplied && effectiveStage === MUSE_STAGE && !prefetchedApplication?.proof_url) {
     return NextResponse.json({ error: "Upload the proof of submission first, then mark it applied." }, { status: 409 });
   }
@@ -378,8 +386,25 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
+    // A finished review goes straight into the Muse queue when Muse may take it.
+    let reviewRecorded = false;
+    const sentToMuse = effectiveStage === "ready_for_review" && updates.ae_stage === "ready_for_application" &&
+      !isCustomInterviewStatusUpdate && await autoSendToMuse(params.id, {
+        userId: currentUser.profile.user_id,
+        name: currentUser.profile.display_name || currentUser.profile.email || "Staff",
+      }, async () => {
+        // Record the review first, so the stage history reads in order.
+        await execute(
+          'INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [params.id, effectiveStage, "ready_for_application", currentUser.profile.user_id,
+            currentUser.profile.display_name || currentUser.profile.email, body.event_note ?? null, "queue"],
+        );
+        reviewRecorded = true;
+      });
+    if (sentToMuse) Object.assign(data, { ae_stage: MUSE_STAGE, application_stage: MUSE_STAGE });
+
     let aiHandoff = false;
-    if (updates.ae_reviewed_by_user_id || updates.review_status === "approved") {
+    if (!sentToMuse && (updates.ae_reviewed_by_user_id || updates.review_status === "approved")) {
       // The review and its handoff row have committed. An idle authorized worker
       // can pick up the durable handoff if this request ends before dispatch.
       // The application write has committed and the durable handoff row is
@@ -463,7 +488,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     const historyTargetStage = customInterviewTransition?.applicationStage ??
       ("ae_stage" in updates ? String(updates.ae_stage) : null);
-    if (historyTargetStage && historyTargetStage !== effectiveStage) {
+    if (!reviewRecorded && historyTargetStage && historyTargetStage !== effectiveStage) {
       backgroundTasks.push(execute(
         'INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source) VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [params.id, effectiveStage, historyTargetStage, currentUser.profile.user_id,

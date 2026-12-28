@@ -1003,7 +1003,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
       setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
-        : `Moved to "${AE_STAGE_LABELS[stage] ?? stage}".${pageNotice}` });
+        : `Moved to "${AE_STAGE_LABELS[updated?.ae_stage ?? stage] ?? stage}".${pageNotice}` });
       void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {

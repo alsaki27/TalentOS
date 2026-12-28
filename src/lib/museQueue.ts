@@ -10,6 +10,9 @@ export function isMuseStage(stage: unknown): stage is typeof MUSE_STAGE | typeof
   return stage === MUSE_STAGE || stage === GRUNTER_STAGE;
 }
 
+/** Employers too large to apply to. Skarion's list of 2026-12-25 and others clearly that size. */
+export const VERY_LARGE_COMPANY = /\b(spacex|nidec|schneider electric|lg|google|meta|amazon|aws|apple|netflix|microsoft|github|hewlett packard|ford|lenovo|gsk|ge vernova)\b/i;
+
 /** The staff logins are named "MUSE1", "Muse 2" and "Muse 3". Anyone else returns null. */
 export function museNumberFromName(name: string | null | undefined): number | null {
   const match = /^\s*muse\s*([123])\s*$/i.exec(name ?? "");
@@ -44,7 +47,9 @@ export interface MuseTicket {
   jobTitle: string | null;
   company: string | null;
   applyUrl: string | null;
-  museNumber: number | null;
+  /** The Muse worker holding the ticket, or null while it is free. */
+  claimedBy: number | null;
+  claimedAt: string | null;
   resumeExportId: string | null;
   hasProof: boolean;
   stuckReason: string | null;
@@ -54,17 +59,8 @@ export interface MuseTicket {
   questions: MuseQuestion[];
 }
 
-export interface MuseCandidate {
-  id: string;
-  name: string;
-  museNumber: number | null;
-  readyCount: number;
-  museCount: number;
-}
-
 export interface MuseQueueData {
   tickets: MuseTicket[];
-  candidates: MuseCandidate[];
   /** Set when the signed-in person is one of the Muse logins. */
   viewerMuse: number | null;
 }
@@ -76,16 +72,22 @@ export function museTicketState(ticket: Pick<MuseTicket, "questions">): MuseTick
   return ticket.questions.length ? "answered" : "waiting";
 }
 
-/** The task to paste into one Muse so it works its own list. */
-export function museInstructions(muse: number, origin: string): string {
-  return `You are Muse ${muse}. Every 30 minutes, do this in TalentOS.
+/** The task to paste into the lead Muse, which directs the three workers. */
+export function museInstructions(origin: string): string {
+  return `You lead three workers: Muse 1, Muse 2 and Muse 3. Run them every 30 minutes and give each these rules.
 
-1. Sign in with the "Muse ${muse}" login and open ${origin}/ai-apply-queue/muse?muse=${muse}
-2. Work one ticket at a time, "Answered" tickets first. Skip "Needs answer" tickets.
-3. Open the job, download the approved resume from the ticket, and apply. Send only that resume.
-4. Answer only from the candidate's TalentOS record, that resume and the answers shown on the ticket. Never guess.
-5. If a question has no answer, press "Ask a question" on the ticket, type the exact question, and go to the next ticket.
-6. If you cannot finish (CAPTCHA, LinkedIn Easy Apply, a site needing the candidate's own password, a closed job, a broken form), press "Send to Grunter queue", say why, and go to the next ticket.
-7. Press the employer's Submit only once. Then press "Upload proof", then "Mark applied".
-8. Never apply to very large companies, and never apply twice to the same job.`;
+Work only from ${origin}/ai-apply-queue/muse. Never take tickets from Ready for AE Application.
+Each worker signs in with its own TalentOS login: MUSE1, Muse 2 or Muse 3.
+
+1. Pick any ticket marked "Free" and claim it for one worker ("Claim for"). Claim one ticket per worker at a time, just before working it. A claimed ticket belongs to that worker only.
+2. Finish your "Answered" tickets first. Leave "Needs answer" tickets for staff.
+3. Open the job, download the approved resume from the ticket, and send only that resume.
+4. Answer only from the candidate's TalentOS record, that resume and the answers on the ticket. Never guess.
+5. No answer: press "Ask a question", type the exact question, and claim another ticket.
+6. Cannot finish (CAPTCHA, LinkedIn Easy Apply, the candidate's own password needed, job closed, broken form): press "Send to Grunter queue" and say why.
+7. Press the employer's Submit once. Then "Upload proof", then "Mark applied".
+8. Claimed it but will not work it now: press "Release".
+9. Never apply to very large companies, or to the same job twice.
+10. Never change tickets through the database or MCP.
+11. After each run, report what was applied, what was sent to Grunter, and open questions.`;
 }

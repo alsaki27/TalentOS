@@ -1,12 +1,12 @@
-// GET  ?view=muse|grunter -> tickets and candidate-to-Muse choices
-// POST { action } -> assign, send_candidate, move, ask, answer
+// GET  ?view=muse|grunter -> tickets and who holds them
+// POST { action } -> claim, release, move, ask, answer
 
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
-import { GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE } from "@/lib/museQueue";
+import { GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE, museNumberFromName } from "@/lib/museQueue";
 import {
-  answerMuseQuestion, askMuseQuestion, assignMuse, listMuseQueue, moveMuseStage, MuseQueueError, sendCandidateToMuse,
+  answerMuseQuestion, askMuseQuestion, claimMuseTicket, listMuseQueue, moveMuseStage, MuseQueueError, releaseMuseTicket,
 } from "@/server/services/museQueueService";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ function failure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   console.error("[muse-queue]", message);
   return NextResponse.json({
-    error: /muse_(questions|candidate_assignments)/.test(message)
+    error: /muse_(questions|claims)/.test(message)
       ? "The Muse queue's database tables are not installed yet. Run the \"Add Muse Apply Queue\" workflow."
       : "The Muse queue could not complete that. Please try again.",
   }, { status: 500 });
@@ -48,14 +48,14 @@ export async function POST(request: NextRequest) {
   try {
     let result: unknown = { ok: true };
     switch (body?.action) {
-      case "assign": {
-        const muse = body.muse === null ? null : Number(body.muse);
-        if (muse !== null && !MUSE_NUMBERS.includes(muse as 1 | 2 | 3)) throw new MuseQueueError("Choose Muse 1, 2 or 3.", 400);
-        await assignMuse(id(body.candidateId), muse, actor);
+      case "claim": {
+        const muse = Number(body.muse ?? museNumberFromName(actor.name));
+        if (!MUSE_NUMBERS.includes(muse as 1 | 2 | 3)) throw new MuseQueueError("Choose Muse 1, 2 or 3.", 400);
+        await claimMuseTicket(id(body.applicationId), muse, actor);
         break;
       }
-      case "send_candidate":
-        result = await sendCandidateToMuse(id(body.candidateId), actor);
+      case "release":
+        await releaseMuseTicket(id(body.applicationId));
         break;
       case "move":
         result = await moveMuseStage(id(body.applicationId), String(body.to), actor, String(body.reason ?? ""));
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     }
     await logActivity({
       userId: actor.userId, actorName: actor.name, type: "update", description: `Muse queue: ${body.action}`,
-      entityType: "application", entityId: body.applicationId ?? body.candidateId ?? body.questionId, metadata: { action: body.action },
+      entityType: "application", entityId: body.applicationId ?? body.questionId, metadata: { action: body.action },
     }).catch(() => console.warn("[muse-queue] activity log failed"));
     return NextResponse.json(result);
   } catch (error) {
