@@ -47,24 +47,32 @@ describe("automated recommendation admission", () => {
 });
 
 describe("evidence validation",()=> {
-  it("rejects invented resume and job quotes",()=> {
+  it("never counts a point as met on an invented resume or job quote",()=> {
     for(const field of ["resume_quote","jd_quote"] as const) {
       const a=assessment();a.requirements[0][field]="This invented certification is not in the input.";
+      const [first,second]=parseScheduledAssessment(a,JD,RESUME).requirements;
+      expect(first).toMatchObject({assessment:"unknown",[field]:""});
+      expect(second.assessment).toBe("met");
+    }
+  });
+  it("rejects an answer with nothing that can be checked",()=> {
+    for(const field of ["resume_quote","jd_quote"] as const) {
+      const a=assessment();for(const r of a.requirements) r[field]="This invented certification is not in the input.";
       expect(()=>parseScheduledAssessment(a,JD,RESUME)).toThrow(/quote/);
     }
   });
-  it("rejects repeated evidence, missing requirements, malformed arrays, and string scores",()=> {
+  it("counts a repeated job line once and rejects missing requirements, malformed arrays, and string scores",()=> {
     const a=assessment();a.requirements[1].jd_quote=a.requirements[0].jd_quote;
-    expect(()=>parseScheduledAssessment(a,JD,RESUME)).toThrow(/duplicate/);
+    expect(parseScheduledAssessment(a,JD,RESUME).requirements).toHaveLength(2);
     expect(()=>parseScheduledAssessment({...assessment(),requirements:[]},JD,RESUME)).toThrow();
     expect(()=>parsePrecisionEligibilityResponse(JSON.stringify({...result(),score:"92"}),JD,RESUME)).toThrow();
     expect(()=>parsePrecisionEligibilityResponse(JSON.stringify({...result(),hard_gates:"none"}),JD,RESUME)).toThrow();
   });
-  it("accepts whitespace differences but never paraphrased evidence",()=> {
+  it("accepts whitespace differences but never treats paraphrased evidence as met",()=> {
     const a=assessment();a.requirements[0].resume_quote="Prepared OSP construction drawings\nusing AutoCAD for fiber projects.";
-    expect(parseScheduledAssessment(a,JD,RESUME).requirements).toHaveLength(3);
+    expect(parseScheduledAssessment(a,JD,RESUME).requirements[0].assessment).toBe("met");
     a.requirements[0].resume_quote="Designed complex OSP networks and supervised engineers.";
-    expect(()=>parseScheduledAssessment(a,JD,RESUME)).toThrow();
+    expect(parseScheduledAssessment(a,JD,RESUME).requirements[0]).toMatchObject({assessment:"unknown",resume_quote:""});
   });
   it("cannot omit mandatory experience or claim it was not stated",()=> {
     expect(()=>parseScheduledAssessment(assessment(),`${JD} Minimum 5 years of GIS administration experience required.`,RESUME)).toThrow(/mandatory/);

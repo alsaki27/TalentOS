@@ -30,7 +30,9 @@ const quotable = (value: string) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N
 const quotes = (source: string, quote: string) => quotable(source).includes(quotable(quote));
 const invalid = (message: string): never => { throw new Error(`Invalid scheduled match evidence: ${message}`); };
 
-/** Quotes must be present in the exact redacted input supplied to the model. */
+/** A point is only "met" when both its quotes are in the exact redacted input
+ * supplied to the model. One that cannot be checked is kept as "unknown", for
+ * the recruiter to check, and its unverified quote is dropped. */
 export function parseScheduledAssessment(value: unknown, description: string, resume: string): ScheduledMatchAssessment {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid("assessment is missing");
   const row = value as Record<string, unknown>;
@@ -42,24 +44,29 @@ export function parseScheduledAssessment(value: unknown, description: string, re
     return invalid("three to ten core requirements are required");
   }
   const seen = new Set<string>();
-  const requirements = row.requirements.map((item: unknown): MatchRequirementEvidence => {
+  let claimedMet = 0;
+  const requirements = row.requirements.flatMap((item: unknown): MatchRequirementEvidence[] => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return invalid("requirement is invalid");
     const r = item as Record<string, unknown>;
-    if (typeof r.requirement !== "string" || !r.requirement.trim() || r.requirement.length > 160) return invalid("requirement label is invalid");
+    if (typeof r.requirement !== "string" || !r.requirement.trim()) return invalid("requirement label is invalid");
     if (!["met", "gap", "unknown"].includes(String(r.assessment))) return invalid("requirement assessment is invalid");
-    if (typeof r.jd_quote !== "string" || r.jd_quote.trim().length < 20 || r.jd_quote.length > 300 || !quotes(description, r.jd_quote)) {
-      return invalid("job quote is missing or is not in the supplied description");
+    const jdQuote = typeof r.jd_quote === "string" && r.jd_quote.trim().length >= 20 && r.jd_quote.length <= 300
+      && quotes(description, r.jd_quote) ? r.jd_quote.trim() : "";
+    const resumeQuote = typeof r.resume_quote === "string" && r.resume_quote.length <= 300 && r.resume_quote.trim()
+      && quotes(resume, r.resume_quote) ? r.resume_quote.trim() : "";
+    if (jdQuote) {
+      // The same job line twice is one requirement.
+      if (seen.has(normalize(jdQuote))) return [];
+      seen.add(normalize(jdQuote));
     }
-    const key = normalize(r.jd_quote);
-    if (seen.has(key)) return invalid("duplicate job requirement quote");
-    seen.add(key);
-    if (typeof r.resume_quote !== "string" || r.resume_quote.length > 300) return invalid("resume quote is invalid");
-    if (r.assessment === "met" && (r.resume_quote.trim().length < 20 || !quotes(resume, r.resume_quote))) {
-      return invalid("a met requirement has no supporting resume quote");
-    }
-    if (r.resume_quote && !quotes(resume, r.resume_quote)) return invalid("resume quote is not in the supplied resume");
-    return { requirement: r.requirement.trim(), assessment: r.assessment as MatchRequirementEvidence["assessment"], jd_quote: r.jd_quote.trim(), resume_quote: r.resume_quote.trim() };
+    let assessment = r.assessment as MatchRequirementEvidence["assessment"];
+    if (assessment === "met") claimedMet++;
+    if (!jdQuote || (assessment === "met" && resumeQuote.length < 20)) assessment = "unknown";
+    return [{ requirement: r.requirement.trim().slice(0, 160), assessment, jd_quote: jdQuote, resume_quote: resumeQuote }];
   });
+  // Nothing checkable is not a partial answer: it is a made-up one.
+  if (!requirements.some(r => r.jd_quote)) return invalid("no job quote is in the supplied description");
+  if (claimedMet && !requirements.some(r => r.assessment === "met")) return invalid("no met requirement has a supporting quote");
   // An attractive set of three easy duties must not hide an explicit mandatory
   // experience/credential clause elsewhere in the JD. Ambiguous omissions hold
   // the pair rather than manufacture a positive recommendation.
@@ -69,6 +76,7 @@ export function parseScheduledAssessment(value: unknown, description: string, re
       || !/\b(years?|yrs?|licen[cs]e|licensure|certification|clearance)\b/.test(mandatory)) continue;
     const years=mandatory.match(/\b\d+(?:\s*[-–]\s*\d+)?\+?\s*(?:years?|yrs?)\b/)?.[0];
     if (!requirements.some(r => {
+      if (!r.jd_quote) return false;
       const quote=normalize(r.jd_quote).replace(/[.!?;]+$/, "");
       return (clause.includes(quote) || quote.includes(clause))
         && (years ? quote.includes(years) : /\b(years?|yrs?|licen[cs]e|licensure|certification|clearance)\b/.test(quote));

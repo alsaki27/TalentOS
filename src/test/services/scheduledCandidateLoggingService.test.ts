@@ -194,6 +194,23 @@ describe("runScheduledCandidateLogging", () => {
     expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("attempts=GREATEST(attempts-1,0)"), expect.arrayContaining([eventId]));
   });
 
+  it("asks again about an answer that was discarded over unverifiable quotes", async () => {
+    wireQueryOne({ priorDecisionsByCandidate: { [candidateAId]: { status: "below_threshold",
+      reason: "Invalid scheduled match evidence: resume quote is not in the supplied resume", updated_at: "2026-12-28T01:00:00Z" } as never } });
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM scheduled_job_ingestion_events e JOIN jobs j")) return [job()];
+      if (sql.includes("FROM candidates c")) return [candidateRow(candidateAId)];
+      if (sql.includes("FROM base_resumes WHERE candidate_id")) return [resumeRow(resumeAId, candidateAId)];
+      return [];
+    });
+    mocks.scoreStage1.mockReturnValue({ bestResume: resumeRow(resumeAId, candidateAId), bestScore: 90, hardGates: [], rankedResumes: [] });
+    mocks.scoreStage2.mockResolvedValue({ status: "scored", tier: "reject", score: 10, reason: "No.", hardGates: [], provider: "opencode", model: "glm-5.3-flash", inputTokens: 1, outputTokens: 1 });
+
+    await runScheduledCandidateLogging({ triggerType: "manual" });
+
+    expect(mocks.scoreStage2).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks unresolved mandatory gates before spending on Stage 2", async () => {
     wireQueryOne();
     mocks.query.mockImplementation(async (sql: string) => {
