@@ -1,0 +1,28 @@
+name: Add very large company list
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: add-very-large-companies
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply only migration 226 and verify it
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            -f sql/neon_fixes/226_very_large_companies.sql \
+            -c "SELECT count(*) FROM very_large_companies" 2>/dev/null
+          then
+            echo "::error::Migration 226 failed or could not be verified."
+            exit 1
+          fi
