@@ -15,28 +15,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const closeNote = body.closeNote as string | undefined;
   const proofRequired = body.proofRequired as boolean | undefined;
 
-  let existingApplication;
-  existingApplication = await queryOne<{ proof_required: boolean | null }>(
-    'SELECT proof_required FROM applications WHERE id = $1',
-    [params.id]
-  );
-  const requiresProof = proofRequired ?? existingApplication?.proof_required ?? false;
-
-  if (requiresProof) {
-    let count: number | null = null;
-    const row = await queryOne<{ count: number }>(
-      'SELECT COUNT(*)::int as count FROM application_proofs WHERE application_id = $1',
-      [params.id]
-    );
-    count = row?.count ?? null;
-    if (!count) {
-      return NextResponse.json(
-        { error: "Proof of submission is required before closing this ticket. Upload a screenshot first." },
-        { status: 400 },
-      );
-    }
-  }
-
   const updates: Record<string, unknown> = {
     status: "closed",
     completed_at: new Date().toISOString(),

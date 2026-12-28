@@ -8,7 +8,7 @@ import { APPLICATION_WORKER_ROLES } from "@/lib/auth";
 import { GRUNTER_STAGE, MUSE_STAGE } from "@/lib/museQueue";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
-import { manualApplyBlockedFor, museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
+import { manualApplyBlockedFor, museMoveBlockedSql, unconfirmedSubmissionSql } from "@/server/repositories/aiApplyQueueProjection";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
@@ -42,7 +42,7 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
   const candidate = String(input.candidate ?? "").trim();
   // Same hold rule as marking applied: Muse's stuck tickets are held only while a worker or a submission is open.
   const held = isAiApplyQueueEnabled()
-    ? `AND NOT (CASE WHEN ${STAGE} = '${GRUNTER_STAGE}' THEN (${museMoveBlockedSql("a")}) ELSE (${manualApplyBlockedFor("a", true)}) END)`
+    ? `AND NOT (CASE WHEN ${STAGE} = '${GRUNTER_STAGE}' THEN (${museMoveBlockedSql("a")}) ELSE (${manualApplyBlockedFor("a", true)}) END) AND NOT ${unconfirmedSubmissionSql("a")}`
     : "";
   const rows = await query<{
     application_id: string; ticket_number: number | null; candidate_name: string; job_title: string | null;

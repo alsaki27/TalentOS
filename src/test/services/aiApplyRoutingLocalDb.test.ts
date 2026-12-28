@@ -1982,6 +1982,28 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
   });
 
+  it("lets a person record an unconfirmed submission without proof once the worker is no longer sending it", async () => {
+    await withQuestionLoopAts(async fixtures => {
+      const f = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/640", true);
+      fixtures.push(f);
+      try {
+      await db.client!.query(`UPDATE browser_worker_queue_jobs SET status='failed',completed_at=now(),
+        result='{"status":"failed","reason":"worker_lease_expired"}',result_hash=repeat('c',64) WHERE id=$1`, [f.run]);
+      await db.client!.query(`INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at)
+        VALUES($1,$2,'fixture','fixture',repeat('a',64),now()+interval '1 minute')`, [f.run, f.ticket]);
+      const apply = () => updateApplication(f.ticket, { ae_stage: "applied", application_stage: "applied", status: "applied",
+        applied_at: new Date().toISOString() });
+      await expect(apply()).rejects.toThrow(/AI Apply/);
+      await db.client!.query("UPDATE browser_worker_submission_attempts SET started_at=now()-interval '10 minutes', expires_at=now()-interval '1 second' WHERE application_id=$1", [f.ticket]);
+      await apply();
+      expect((await db.client!.query("SELECT status FROM applications WHERE id=$1", [f.ticket])).rows[0].status).toBe("applied");
+      } finally {
+        // Fixture cleanup deletes the application.
+        await db.client!.query("DELETE FROM browser_worker_submission_attempts WHERE application_id=$1", [f.ticket]);
+      }
+    });
+  });
+
   it("records an application a person already made while its run is only waiting, and no worker claims it", async () => {
     await withQuestionLoopAts(async fixtures => {
       const waiting = await resetFixture("unused", false, questionLoopOrigin + "/synthetic/jobs/639", true);
