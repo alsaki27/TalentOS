@@ -1,3 +1,4 @@
+import { classifyAccountMail } from "@/lib/integrations/accountMail";
 import { GmailHttpError, gmailFetch } from "@/lib/integrations/gmailApi";
 import { portalKey } from "@/lib/employerAccountObservation";
 import { queryOne } from "@/server/db/neon";
@@ -154,7 +155,8 @@ export function matchRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
 }
 
 /** The same check, naming the first rule that failed with a fixed code. */
-export function checkRecoveryEmail(scope: RecoveryEmailScope, message: MetadataMessage, mailboxEmail: string):
+export function checkRecoveryEmail(scope: RecoveryEmailScope, message: MetadataMessage, mailboxEmail: string,
+  subjectAllowed = (subject: string) => subjectKind(subject) === scope.kind):
   { evidence: RecoveryEmailEvidence } | { failed: string } {
   const requested = Date.parse(scope.requestedAt);
   const received = Number(message.internalDate);
@@ -188,7 +190,7 @@ export function checkRecoveryEmail(scope: RecoveryEmailScope, message: MetadataM
   if (!recipient || recipient !== scope.recipient) return { failed: "recipient" };
   if (!deliveryMatches) return { failed: isForwarded ? "forwarded_delivery" : "direct_delivery" };
   if (!senderAllowed) return { failed: "sender_portal" };
-  if (!rawSubject || subjectKind(rawSubject) !== scope.kind) return { failed: "subject" };
+  if (!rawSubject || !subjectAllowed(rawSubject)) return { failed: "subject" };
   if (!signedDate || values(headers, "date").length !== 1) return { failed: "date" };
   const authentication = authenticationFailure(headers, senderDomain);
   if (authentication) return { failed: `authentication:${authentication}` };
@@ -283,6 +285,45 @@ export async function traceAccountMail(address?: string, employer?: string, only
 
 type DbScope = { candidate_id: string; job_url: string; portal_origin: string; portal_key: string;
   login_email: string; event_type: string; occurred_at: string; identity_matched: boolean };
+
+/**
+ * Authentic account emails of one kind for one address and employer site from the last half hour, newest first,
+ * held to the same sender, recipient and signature rules as the worker's lookup. Employers word their subjects
+ * differently, so any subject that reads as that kind counts. Opens headers only.
+ */
+export async function findRecentEmployerAccountEmails(input: {
+  ticketId: string; candidateId: string; recipient: string; portalDomain: string;
+  kind: RecoveryEmailScope["kind"]; mailboxAccountId: string;
+}): Promise<{ matches: RecoveryEmailEvidence[]; failed: string[] } | null> {
+  const account = await getDecryptedGmailAccount(input.mailboxAccountId);
+  if (!account || account.status !== "active" || account.candidate_id !== null) return null;
+  const mailbox = email(account.email ?? "");
+  if (!mailbox || email(input.recipient) !== input.recipient) return null;
+  const requested = Date.now() - windowMs + 60_000;
+  const scope: RecoveryEmailScope = { ...input, sourceObservationId: input.ticketId, requestedAt: new Date(requested).toISOString() };
+  const token = await ensureFreshAccessToken(account);
+  const senderFilter = `{${[input.portalDomain, ...recoverySenderDomains].map(domain => `from:${domain}`).join(" ")}}`;
+  const q = `to:${input.recipient} ${senderFilter} after:${Math.floor((requested - 60_000) / 1000) - 1}`;
+  const list = await readGmailList(await gmailFetch(`/messages?${new URLSearchParams({ q, maxResults: String(maxMessages), fields: "messages/id" })}`,
+    token, { signal: AbortSignal.timeout(8_000) }));
+  const failed = new Set<string>();
+  const matches: RecoveryEmailEvidence[] = [];
+  const category = input.kind === "password_reset" ? "password_reset" : "verification";
+  const reads = (subject: string) => classifyAccountMail({ direction: "inbound", subject, bodyText: "" }) === category;
+  // Gmail lists the newest first, so the first match is the one a repeated request just sent.
+  for (const item of (list.messages ?? []).slice(0, maxMessages)) {
+    if (typeof item.id !== "string" || !messageIdPattern.test(item.id)) continue;
+    const params = new URLSearchParams({ format: "metadata", metadataHeaders: "From" });
+    for (const name of ["To", "Subject", "Date", "Delivered-To", "Received", "Authentication-Results", "DKIM-Signature", "X-Forwarded-To", "Resent-To", "ARC-Authentication-Results", "ARC-Seal", "ARC-Message-Signature"]) params.append("metadataHeaders", name);
+    const message = await (await gmailFetch(`/messages/${encodeURIComponent(item.id)}?${params}`, token,
+      { signal: AbortSignal.timeout(8_000) })).json() as MetadataMessage;
+    const checked = checkRecoveryEmail(scope, message, mailbox, reads);
+    if ("evidence" in checked) matches.push(checked.evidence);
+    else failed.add(checked.failed);
+    if (matches.length === 3) break;
+  }
+  return { matches, failed: [...failed] };
+}
 
 /** Resolve the exact ticket and its candidate-attested account observation before touching Gmail. */
 export async function locateEmployerAccountRecoveryEmail(target: RecoveryEmailTarget, trace?: RecoveryEmailTrace): Promise<RecoveryEmailResult> {

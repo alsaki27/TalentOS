@@ -17,6 +17,8 @@ export const EXTENSION_SCOPES = {
   applicationAssign: "extension:application:assign",
   submissionRecordsWrite: "extension:submission-records:write",
   credentialsWrite: "extension:credentials:write",
+  // Granted by hand to the Muse agent key only; not offered when creating keys.
+  accountReset: "extension:account:reset",
 } as const;
 
 export type ExtensionScope = typeof EXTENSION_SCOPES[keyof typeof EXTENSION_SCOPES];
