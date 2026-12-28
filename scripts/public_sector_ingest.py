@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import collections
 import io
+import itertools
 import json
 import os
 import re
@@ -744,12 +745,31 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
     return jobs, failed
 
 
+def check(sources: List[Source]) -> None:
+    """For trying out sources: the first postings listed, and whether one reads."""
+    for source in sources:
+        sid = source["id"]
+        list_fn, detail = KINDS[source["kind"]]
+        try:
+            stubs = list(itertools.islice(list_fn(source), 40))
+            if not stubs:
+                print(f"[check] {sid} EMPTY", flush=True)
+                continue
+            full = detail(source, stubs[0]) if detail else stubs[0]
+            size = len(full.get("description") or "")
+            print(f"[check] {sid} {'OK' if size > 100 else 'NOTEXT'} listed={len(stubs)} chars={size}", flush=True)
+        except Exception as exc:  # noqa: BLE001 — report it and try the next
+            print(f"[check] {sid} FAIL {type(exc).__name__}: {str(exc)[:160]}", flush=True)
+
+
 def main() -> None:
     with open(SOURCES_FILE, encoding="utf-8") as handle:
         sources = json.load(handle)["sources"]
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", default="all", choices=["all", *[s["id"] for s in sources]])
+    parser.add_argument("--source", default="all", help="A source id, several joined by commas, or all.")
+    parser.add_argument("--check", action="store_true",
+                        help="Only test that each source lists postings and one can be read. Sends nothing.")
     parser.add_argument("--match", default="fields", choices=["fields", "titles"])
     parser.add_argument("--role-group", default="all", choices=["all", *get_role_group_ids()],
                         help="Only with --match titles.")
@@ -759,6 +779,13 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--active-file", help="Dry runs only: read the active-fields totals from a file.")
     args = parser.parse_args()
+    wanted = set(args.source.split(","))
+    unknown = wanted - {"all", *[s["id"] for s in sources]}
+    if unknown:
+        parser.error(f"unknown source: {', '.join(sorted(unknown))}")
+    if args.check:
+        check([s for s in sources if "all" in wanted or s["id"] in wanted])
+        return
 
     secret = os.environ.get("INGEST_SECRET", "")
     if not args.dry_run and not secret:
@@ -776,7 +803,7 @@ def main() -> None:
         print(f"[public-sector] candidates being placed={active.get('candidates')}, "
               f"fields={len(active.get('fields') or [])}")
 
-    chosen = [s for s in sources if args.source in ("all", s["id"])]
+    chosen = [s for s in sources if "all" in wanted or s["id"] in wanted]
     if not (os.environ.get("USAJOBS_API_KEY") and os.environ.get("USAJOBS_EMAIL")):
         if any(s["kind"] == "usajobs" for s in chosen):
             print("[publicsector-usajobs] skipped: USAJOBS_API_KEY and USAJOBS_EMAIL are not set")
