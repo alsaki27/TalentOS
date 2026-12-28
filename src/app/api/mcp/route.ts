@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertTicketAllowed } from "@/server/services/ticketGate";
 import { authenticateMcp, auditMcp, type McpScope } from "@/lib/mcpAuth";
 import { query, queryOne } from "@/server/db/neon";
-import { getApplyQueue, getTicketAnswers, markApplied, recordTicketAnswer, resolveKeyActor } from "@/server/services/mcpApplyService";
+import { assertNotWithMuse, getApplyQueue, getTicketAnswers, markApplied, recordTicketAnswer, resolveKeyActor } from "@/server/services/mcpApplyService";
 import { retryWorkflow, regenerateAiWorkflowForApplication, triggerAiWorkflowForApplication } from "@/server/services/applicationAiWorkflowService";
 
 export const dynamic = "force-dynamic";
@@ -72,7 +72,8 @@ export async function POST(req: NextRequest) {
     if (tool === "change_application_stage") {
       // Earlier stages have résumé, review and queue checks that only the TalentOS pages and mark_applied run.
       const allowed=["screening","interview","offer","rejected","withdrawn","on_hold","closed"]; if(!allowed.includes(String(a.to_stage))) throw new Error("Unsupported application stage. Use mark_applied for applied; move tickets between earlier stages in TalentOS.");
-      const existing=await queryOne<any>("SELECT id,application_stage FROM applications WHERE id=$1",[a.application_id]); if(!existing) throw new Error("Application not found");
+      const existing=await queryOne<any>("SELECT id,application_stage,ae_stage FROM applications WHERE id=$1",[a.application_id]); if(!existing) throw new Error("Application not found");
+      assertNotWithMuse(existing.application_stage ?? existing.ae_stage);
       const marker=`[${a.idempotency_key}]`;
       const prior=await queryOne<any>("SELECT id FROM application_stage_history WHERE application_id=$1 AND strpos(reason,$2)>0 LIMIT 1",[a.application_id,marker]);
       if(prior) result={idempotent:true,application_id:a.application_id,to_stage:a.to_stage}; else {
