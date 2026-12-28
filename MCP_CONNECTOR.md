@@ -55,8 +55,33 @@ JSON-RPC error, but this endpoint is HTTP-only.
 }
 ```
 
+## Application engineer apply work from a chat
+
+1. A manager or admin opens `/account/mcp-keys` and creates a key **named with the AE's TalentOS email**. Keep the default read scopes and add `mcp:applications:stage` and `mcp:applications:comment`. Use one key per AE.
+2. Connect the chat client to the endpoint with that key, using whichever of these the AE has:
+   - **claude.ai or the Claude app:** Customize > Connectors > Add custom connector. Enter the endpoint URL, choose **No sign-in**, and under **Request headers** add `authorization` with the value `Bearer mcp_live_...`. Request headers are in beta, so the section may not appear for every account.
+   - **Claude Code:** `claude mcp add --transport http talentos https://talent.skarion.com/api/mcp --header "Authorization: Bearer mcp_live_..."`
+   - **Claude Desktop:** the `mcp-remote` configuration above.
+3. The AE signs in to TalentOS in their browser, so the résumé links open.
+
+Things the AE can say:
+
+- "Show me my next 10 tickets to apply." (`get_apply_queue`)
+- "Show the queue for <candidate name>."
+- "I submitted the <company> one. The page said application received." (`mark_applied`)
+- "That posting is closed." (`change_application_stage`)
+- "The form asks about relocation. Answer yes." (`record_ticket_answer`)
+
+For a form question, Claude reads `get_ticket_answers` first and asks the AE about anything it does not cover. A saved reply stays on that ticket. To reuse an answer on other applications, approve it in TalentOS.
+
+`mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key.
+
 ## Current tools
 
+- `get_apply_queue`
+- `mark_applied`
+- `get_ticket_answers`
+- `record_ticket_answer`
 - `list_active_candidates`
 - `list_recent_jobs`
 - `get_candidate_base_resumes`
@@ -74,7 +99,7 @@ JSON-RPC error, but this endpoint is HTTP-only.
 
 `rank_jobs_for_candidate` compares fresh, unlogged jobs against every available base resume and returns the winning resume, score, and evidence terms. It is a deterministic prefilter intended to give an external model a smaller, explainable candidate set.
 
-Stage changes are restricted to the canonical stage vocabulary and write `application_stage_history`. Workflow retries call the existing application workflow service. SharePoint audits look for a created SharePoint export on applied or later-stage applications.
+`change_application_stage` accepts `screening`, `interview`, `offer`, `rejected`, `withdrawn`, `on_hold` and `closed`, and writes `application_stage_history`. Earlier stages move in the TalentOS pages or through `mark_applied`. Workflow retries call the existing application workflow service. SharePoint audits look for a created SharePoint export on applied or later-stage applications.
 
 ## Scopes
 
