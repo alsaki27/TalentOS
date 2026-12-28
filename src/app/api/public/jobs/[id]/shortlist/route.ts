@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
             preferred_locations, work_authorization, resume_url, resume_filename, avatar_url
        FROM candidates
       WHERE status = 'active'
-        AND COALESCE(pipeline_stage, 'not_started') <> 'paused'
+        AND COALESCE(pipeline_stage, 'not_started') NOT IN ('paused', 'dropped')
       ORDER BY created_at DESC LIMIT 500`,
     []
   );
