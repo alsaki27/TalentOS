@@ -56,10 +56,12 @@ export function parseUsageResponse(body: unknown): UsageWindows {
 
 /** A key saved for another host must never be sent to opencode.ai. */
 export function belongsToOpenCode(row: Pick<KeyRow, "base_url" | "chat_endpoint">): boolean {
+  const base = row.base_url?.trim() || OPENCODE_USAGE_URL;
   return [row.base_url, row.chat_endpoint].every((value) => {
     if (!value?.trim()) return true;
     try {
-      const host = new URL(value).hostname;
+      // chat_endpoint is usually a path ("/chat/completions") on the base URL.
+      const host = new URL(value.trim(), base).hostname;
       return host === "opencode.ai" || host.endsWith(".opencode.ai");
     } catch {
       return false;

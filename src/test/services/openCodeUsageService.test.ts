@@ -4,7 +4,7 @@ const { query, execute, decryptSecret } = vi.hoisted(() => ({ query: vi.fn(), ex
 vi.mock("@/server/db/neon", () => ({ query, execute }));
 vi.mock("@/server/security/secretCrypto", () => ({ decryptSecret }));
 
-import { checkOpenCodeUsage, parseUsageResponse, OPENCODE_USAGE_URL } from "@/server/services/openCodeUsageService";
+import { belongsToOpenCode, checkOpenCodeUsage, parseUsageResponse, OPENCODE_USAGE_URL } from "@/server/services/openCodeUsageService";
 
 const row = (extra: Record<string, unknown> = {}) => ({
   id: "k1", label: "Go 1", is_enabled: true, encrypted_key: "enc:x", base_url: null, chat_endpoint: null, provider_config: {}, ...extra,
@@ -51,6 +51,12 @@ describe("OpenCode usage", () => {
     expect(await checkOpenCodeUsage()).toEqual({ checked: 1, failed: 1 });
     expect(stored()).toMatchObject({ readAt: "2026-12-28T10:00:00Z", windows, error: "OpenCode refused this key (HTTP 401)." });
     expect(execute.mock.calls[0][1][0]).not.toContain("secret-key");
+  });
+
+  it("reads a key whose chat endpoint is a path on an OpenCode base URL", () => {
+    expect(belongsToOpenCode({ base_url: "https://opencode.ai/zen/go/v1", chat_endpoint: "/chat/completions" })).toBe(true);
+    expect(belongsToOpenCode({ base_url: "https://example.com/v1", chat_endpoint: "/chat/completions" })).toBe(false);
+    expect(belongsToOpenCode({ base_url: null, chat_endpoint: "//example.com/chat" })).toBe(false);
   });
 
   it("never sends a key saved for another host", async () => {
