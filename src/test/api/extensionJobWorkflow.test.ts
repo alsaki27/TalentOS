@@ -106,7 +106,8 @@ describe("team extension job workflow", () => {
     vi.clearAllMocks();
     mocks.authenticate.mockResolvedValue({ key: { id: "key-1", owner_user_id: actorId, scopes: ["extension:job:capture", "extension:application:assign"] } });
     mocks.queryOne.mockImplementation(async (sql: string, params: unknown[] = []) => defaultQueryOneImpl(sql, params));
-    mocks.query.mockResolvedValue([{ user_id: ownerId, display_name: "Assigned AE", email: "ae@example.com", role: "application_engineer" }]);
+    mocks.query.mockImplementation(async (sql: string) => /FROM jobs j\s+JOIN applications o|very_large_companies/.test(sql) ? []
+      : [{ user_id: ownerId, display_name: "Assigned AE", email: "ae@example.com", role: "application_engineer" }]);
     mocks.execute.mockResolvedValue({ rowCount: 1 });
     mocks.createJob.mockResolvedValue({ status: "created", job: { id: jobId, title: "GIS Analyst", company: "Northwind" } });
     mocks.recordActivity.mockResolvedValue(undefined);

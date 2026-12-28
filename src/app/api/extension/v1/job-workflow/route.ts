@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  assertTicketAllowed, recordTicketOverride, ticketSigner, TicketWarningError, type TicketWarnings,
+} from "@/server/services/ticketGate";
 import { detectJobEligibilityRestrictions } from "@/lib/jobEligibilityRestrictions";
 import { checkIdempotencyKey, checkRequiredHeaders, authenticateExtension, extensionError, EXTENSION_SCOPES, withExtensionCors } from "@/lib/extensionAuth";
 import { createJob } from "@/server/repositories/jobsRepository";
@@ -14,6 +17,7 @@ import { backgroundDispatch } from "@/server/lib/waitUntil";
 import { cleanCapturedCompany, resolveJobCaptureTarget } from "@/server/services/jobCaptureStatusService";
 
 type CaptureBody = {
+  warning_signature?: unknown;
   action?: "capture" | "assign";
   title?: string;
   company?: string | null;
@@ -226,6 +230,20 @@ export const POST = withExtensionCors(async (request) => {
         }
 
         const { candidate, resume } = await validateExtensionResumeMatch(job.id, selection.candidateId, selection.baseResumeId);
+        const keyOwner = await queryOne<{ display_name: string | null; email: string | null }>(
+          "SELECT display_name, email FROM profiles WHERE user_id = $1", [auth.key.owner_user_id]);
+        const signer = keyOwner ? ticketSigner(keyOwner) : "";
+        let warnings: TicketWarnings;
+        try {
+          warnings = await assertTicketAllowed({
+            candidateIds: [selection.candidateId], jobId: job.id, signer: signer || null, signature: body.warning_signature,
+          });
+        } catch (error) {
+          if (!(error instanceof TicketWarningError)) throw error;
+          results.push({ candidateId: selection.candidateId, candidateName: candidate.candidateName,
+            status: "needs_signature", signer, error: error.message });
+          continue;
+        }
         const hasApprovedMatchScore = resume.scoreType === "approved_profile" && resume.score !== null;
         const resumeScoreSummary = hasApprovedMatchScore
           ? `TalentOS match ${resume.score}/100${resume.tier ? ` (Tier ${resume.tier})` : " (review below recommendation threshold)"}.`
@@ -306,6 +324,10 @@ export const POST = withExtensionCors(async (request) => {
           continue;
         }
         if (aiStatus === "pending") pendingAiIds.push(queueRow.id);
+        await recordTicketOverride({
+          warnings, candidateId: selection.candidateId, jobId: job.id,
+          actor: { userId: auth.key.owner_user_id, email: keyOwner?.email }, signature: String(body.warning_signature ?? ""), via: "extension",
+        });
 
         await recordExtensionActivity({
           actorUserId: auth.key.owner_user_id,

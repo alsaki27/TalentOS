@@ -3,6 +3,7 @@ import { applicationAutomation } from "@/lib/applicationAutomation";
 import { pageParams, pickFields, requirePublicApiScope } from "@/lib/publicApiAuth";
 import { query, queryOne } from "@/server/db/neon";
 import { createApplicationEvent } from "@/server/repositories/applicationsRepository";
+import { assertTicketAllowed, TicketWarningError } from "@/server/services/ticketGate";
 
 const APPLICATION_FIELDS = [
   "candidate_id", "job_id", "status", "resume_url", "resume_filename", "resume_id",
@@ -118,6 +119,7 @@ export async function POST(req: NextRequest) {
     }
   }
   try {
+    await assertTicketAllowed({ candidateIds: [row.candidate_id], jobId: row.job_id, signer: null });
     const sanitizedRow: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(row)) {
       if (value !== undefined) sanitizedRow[key] = value;
@@ -136,6 +138,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json(data, { status: 201 });
   } catch (err: any) {
+    if (err instanceof TicketWarningError) return NextResponse.json(err.body(), { status: 409 });
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

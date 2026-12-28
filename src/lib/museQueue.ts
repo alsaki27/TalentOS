@@ -10,9 +10,6 @@ export function isMuseStage(stage: unknown): stage is typeof MUSE_STAGE | typeof
   return stage === MUSE_STAGE || stage === GRUNTER_STAGE;
 }
 
-/** Employers too large to apply to. Skarion's list of 2026-12-25 and others clearly that size. */
-export const VERY_LARGE_COMPANY = /\b(spacex|nidec|schneider electric|lg|google|meta|amazon|aws|apple|netflix|microsoft|github|hewlett packard|ford|lenovo|gsk|ge vernova)\b/i;
-
 /** The staff logins are named "MUSE1", "Muse 2" and "Muse 3". Anyone else returns null. */
 export function museNumberFromName(name: string | null | undefined): number | null {
   const match = /^\s*muse\s*([123])\s*$/i.exec(name ?? "");

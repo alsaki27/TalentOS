@@ -1,3 +1,4 @@
+import { fetchWithSignature } from "@/lib/signedFetch";
 export type Selection = { candidate: string; resume: string; job: string };
 export type ReviewItem = Selection & {
   name: string; resumeName: string; number: number; title: string; company: string;
@@ -34,7 +35,7 @@ export async function requestBatch(items: ReviewItem[], owner: string, userId: s
       if (item.existing || !item.eligible) continue;
       update(index, { message: "Requesting tailoring…" });
       try {
-        const response = await fetch("/api/applications", {
+        const response = await fetchWithSignature("/api/applications", {
           method: "POST", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({candidate_id:item.candidate, job_id:item.job, base_resume_id:item.resume,
             source_type:"base_resume", status:"assigned", assigned_to_user_id:userId, assigned_to:owner,

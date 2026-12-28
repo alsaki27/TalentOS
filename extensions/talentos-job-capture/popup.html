@@ -72,6 +72,17 @@
           </div>
         </div>
 
+        <div id="signaturePrompt" class="eligibility-prompt" role="alert">
+          <div class="eligibility-title"><span aria-hidden="true">!</span><strong>Check before adding this ticket</strong></div>
+          <div id="signatureText" class="eligibility-text"></div>
+          <label class="eligibility-text" for="signatureName">Type your TalentOS name as your signature to add it anyway. Your name and the time are saved.</label>
+          <input id="signatureName" type="text" autocomplete="off" />
+          <div class="eligibility-actions">
+            <button id="confirmSignature" class="button button-warning" type="button">Sign and add anyway</button>
+            <button id="cancelSignature" class="button button-secondary" type="button">Don't add it</button>
+          </div>
+        </div>
+
         <div id="matchResults" class="match-results"></div>
         <button id="logSelected" class="button button-primary" type="button">Log job to selected candidates</button>
         <button class="button button-link" id="openLink" type="button">↗ Open job in TalentOS</button>

@@ -1,4 +1,5 @@
 "use client";
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -1256,7 +1257,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     const failMessages: string[] = [];
     for (const item of targets) {
       try {
-        const res = await fetch(`/api/applications/${item.id}/transfer-candidate`, {
+        const res = await fetchWithSignature(`/api/applications/${item.id}/transfer-candidate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ candidateId: target.id }),

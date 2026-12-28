@@ -1,4 +1,5 @@
 "use client";
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { useRef, useState } from "react";
 
 export default function ConfirmTicket({job,candidate,resume,owner,userId}: {
@@ -12,7 +13,7 @@ export default function ConfirmTicket({job,candidate,resume,owner,userId}: {
     sent.current = true;
     setStatus("Creating ticket…");
     try {
-      const response = await fetch("/api/applications", {
+      const response = await fetchWithSignature("/api/applications", {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({candidate_id:candidate,job_id:job,base_resume_id:resume,
           source_type:"base_resume",status:"assigned",assigned_to_user_id:userId,assigned_to:owner,

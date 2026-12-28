@@ -483,7 +483,26 @@ async function loadCandidateResumeOptions(candidateId) {
   }
 }
 
-async function logSelectedCandidates() {
+// TalentOS refuses a possible duplicate or a very large company until the person types their own name.
+function showSignaturePrompt(blocked, onSign) {
+  $('signatureText').textContent = blocked.map((x) => x.error).join(' ');
+  $('signatureName').value = '';
+  $('signaturePrompt').style.display = 'block';
+  const close = () => {
+    $('signaturePrompt').style.display = 'none';
+    $('confirmSignature').onclick = null;
+    $('cancelSignature').onclick = null;
+  };
+  $('confirmSignature').onclick = async () => {
+    const name = $('signatureName').value.trim();
+    if (!name) return;
+    close();
+    try { await onSign(name); } catch (e) { setStatus(e.message, 'error', 0); }
+  };
+  $('cancelSignature').onclick = () => { close(); setStatus('Not added. No further changes were made.', '', 0); };
+}
+
+async function logSelectedCandidates(signature) {
   if (!selectedCandidates.length) { setStatus('Select at least one candidate first.', 'error', 100); return; }
   const selections = selectedCandidates.map((candidate) => ({ candidateId: candidate.candidateId, baseResumeId: candidate.selectedResumeId }));
   $('logSelected').disabled = true;
@@ -500,12 +519,13 @@ async function logSelectedCandidates() {
       body: JSON.stringify({ action: 'assign', jobId: currentJobId, selections, assignmentStatus,
         assignedToUserId: $('assignmentOwner')?.value || defaultOwnerUserId,
         assignmentDueAt: $('assignmentDueAt')?.value || null, assignmentNote: $('assignmentNote')?.value || '',
-        acknowledgeEligibility: !!currentEligibility?.eligibilityRestricted }) });
+        acknowledgeEligibility: !!currentEligibility?.eligibilityRestricted,
+        ...(typeof signature === 'string' ? { warning_signature: signature } : {}) }) });
     if (result.assignmentMode !== 'human_review' || result.results.some((x) => x.status === 'logged')) {
       throw new Error('The server returned a legacy direct-logging response. Human review was not confirmed; check TalentOS before retrying this job.');
     }
     const submitted = result.results.filter((x) => x.status === 'submitted_for_review').length;
-    const failed = result.results.filter((x) => x.status === 'failed').length;
+    const failed = result.results.filter((x) => x.status === 'failed' || x.status === 'needs_signature').length;
     const already = result.results.filter((x) => x.status === 'already_logged' || x.status === 'already_pending_review').length;
     const details = result.results.map((x) => {
       if (x.status === 'already_logged') return `${x.candidateName || x.candidateId}: ${x.message || 'already logged to this job; no duplicate was created'}`;
@@ -528,6 +548,8 @@ async function logSelectedCandidates() {
     const summary = `Finished: ${submitted} submitted for review, ${already} already logged/pending, ${failed} failed.`;
     setStatus(`${summary}${details ? ` ${details}` : ''}`, failed ? 'error' : 'success', 100);
     $('status').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const blocked = result.results.filter((x) => x.status === 'needs_signature');
+    if (blocked.length) showSignaturePrompt(blocked, logSelectedCandidates);
     void refreshCandidateOptions({ preserveStatus: true });
   } catch (e) {
     if (e.code === 'eligibility_ack_required') { showEligibilityPrompt(e.details || {}, logSelectedCandidates); setStatus('Confirm this restriction before logging candidates.', 'error', 75); }

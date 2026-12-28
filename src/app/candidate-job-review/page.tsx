@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, ExternalLink, CheckCircle2, XCircle, Inbox, AlertCircle, AlertTriangle, RotateCw, ChevronDown, ChevronUp } from "lucide-react";
@@ -199,7 +200,7 @@ export default function CandidateJobReviewPage() {
         if (answer === null) { setBusy(null); return; }
         note = REJECT_REASONS[Number(answer.trim()) - 1] ?? answer.trim();
       }
-      const response = await fetch(`/api/admin/candidate-job-review/${id}/${action}`, {
+      const response = await fetchWithSignature(`/api/admin/candidate-job-review/${id}/${action}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note }), signal:controller.signal,
       });
       const data = await response.json();
@@ -247,7 +248,7 @@ export default function CandidateJobReviewPage() {
       const data = await response.json();
       if(controller.signal.aborted) return;
       if (!response.ok) throw new Error(data.error || "Bulk approve failed.");
-      setNotice(`Approved ${data.approved} item(s).${data.failed?.length ? ` ${data.failed.length} failed.` : ""}`);
+      setNotice(`Approved ${data.approved} item(s).${data.failed?.length ? ` ${data.failed.length} not approved. Approve those one at a time to see why.` : ""}`);
       await load(true);
     } catch (err: any) {
       if(!controller.signal.aborted) setError(err.message || "Bulk approve failed.");

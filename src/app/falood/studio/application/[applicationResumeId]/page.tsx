@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -888,7 +889,7 @@ export default function ApplicationResumeStudioPage() {
         return;
       }
 
-      const createRes = await fetch("/api/applications", {
+      const createRes = await fetchWithSignature("/api/applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ candidate_id: appResume.candidate_id, job_id: jobId, status: "in_progress" }),

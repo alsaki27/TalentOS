@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCurrentUser } from "@/lib/auth";
 import { queryOne, execute } from "@/server/db/neon";
 import { createApplications } from "@/server/repositories/applicationsRepository";
+import {
+  assertTicketAllowed, ticketSigner, TicketWarningError, recordTicketOverride,
+} from "@/server/services/ticketGate";
 import { createJob } from "@/server/repositories/jobsRepository";
 import { notifyInteractiveDuplicateBlocked } from "@/lib/jobDuplicateNotify";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
@@ -59,6 +62,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!job) return NextResponse.json({ error: "Could not create job record." }, { status: 500 });
 
   const existing = await queryOne<{ id: string }>("SELECT id FROM applications WHERE candidate_id = $1 AND job_id = $2", [task.candidate_id, job.id]);
+  let signedFor: Awaited<ReturnType<typeof assertTicketAllowed>> = { duplicates: [], largeCompany: null };
+  if (!existing) {
+    try {
+      signedFor = await assertTicketAllowed({
+        candidateIds: [task.candidate_id], jobId: job.id,
+        signer: ticketSigner(context!.profile), signature: body?.warning_signature,
+      });
+    } catch (error) {
+      if (error instanceof TicketWarningError) return NextResponse.json(error.body(), { status: 409 });
+      throw error;
+    }
+  }
   const application = existing || (await createApplications([{
     candidate_id: task.candidate_id,
     job_id: job.id,
@@ -70,6 +85,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!application) return NextResponse.json({ error: "Could not create application record." }, { status: 500 });
 
   if (!existing) {
+    await recordTicketOverride({
+      warnings: signedFor, candidateId: task.candidate_id, jobId: job.id, applicationId: application.id,
+      actor: { userId: context!.profile.user_id, email: context!.profile.email },
+      signature: String(body?.warning_signature ?? ""), via: "action_item",
+    });
     await recordExtensionActivity({
       actorUserId: context!.profile.user_id,
       eventType: "application_applied",

@@ -1,3 +1,4 @@
+import { assertTicketAllowed, recordTicketOverride } from "@/server/services/ticketGate";
 import { randomUUID } from "crypto";
 import { evaluateCandidateJob } from "@/lib/candidateJobMatcher";
 import { sha256Hex } from "@/lib/sha256";
@@ -297,6 +298,7 @@ export async function approveCandidateJobMatch(options: {
   actorName: string;
   assignedToUserId?: string | null;
   note?: string | null;
+  warningSignature?: unknown;
 }) {
   const decision = await queryOne<any>(
     `SELECT d.*, br.content AS resume_content, p.resume_content_hash,
@@ -323,6 +325,10 @@ export async function approveCandidateJobMatch(options: {
   const assignedTo = await resolveDefaultApplicationEngineer(options.assignedToUserId ?? decision.assigned_to_user_id);
   if (!assignedTo) throw new Error("An active Application Engineer is required");
   const idempotencyKey = `candidate-job-match:${decision.id}`;
+  const signedFor = await assertTicketAllowed({
+    candidateIds: [decision.candidate_id], jobId: decision.job_id,
+    signer: options.actorName, signature: options.warningSignature,
+  });
   const created = await queryOne<{ application_id: string }>(
     `WITH locked AS (
        SELECT d.id, d.candidate_id, d.job_id, d.base_resume_id, d.score, d.reason
@@ -386,6 +392,10 @@ export async function approveCandidateJobMatch(options: {
     }
     throw new Error("Approval did not create an application; the job may already have an application or is no longer fresh");
   }
+  await recordTicketOverride({
+    warnings: signedFor, candidateId: decision.candidate_id, jobId: decision.job_id, applicationId: created.application_id,
+    actor: { userId: options.actorUserId }, signature: String(options.warningSignature ?? ""), via: "candidate_match",
+  });
   try {
     const workflow = await triggerAiWorkflowForApplication(created.application_id, options.actorUserId, decision.base_resume_id);
     return { applicationId: created.application_id, workflowStarted: workflow.started, workflow, idempotent: false };

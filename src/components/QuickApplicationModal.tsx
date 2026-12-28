@@ -9,6 +9,7 @@
 
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -334,7 +335,7 @@ export default function QuickApplicationModal({ onClose, userRole = "" }: Props)
     if (assignedTo.trim()) body.assigned_to_user_id = assignedTo.trim();
     if (assignmentNote.trim()) body.assignment_note = assignmentNote.trim();
 
-    const res = await fetch("/api/applications", {
+    const res = await fetchWithSignature("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
