@@ -13,6 +13,8 @@
     { "id": "nyc", "kind": "nyc", "employer": "City of New York", "state": "NY", "base": "https://data.cityofnewyork.us/resource/kpav-sd4t.json" },
     { "id": "karnes-tx", "kind": "county_pdf", "employer": "Karnes County, Texas", "county": "Karnes County", "state": "TX", "base": "https://www.co.karnes.tx.us/page/karnes.Jobs.Openings" },
     { "id": "guadalupe-tx", "kind": "county_pdf", "employer": "Guadalupe County, Texas", "county": "Guadalupe County", "state": "TX", "base": "https://www.guadalupetx.gov/page/hr.jobs", "section": "Job Postings" },
+    { "id": "potter-tx", "kind": "county_pdf", "employer": "Potter County, Texas", "county": "Potter County", "state": "TX", "base": "https://www.co.potter.tx.us/page/Jobs.Openings" },
+    { "id": "bastrop-tx", "kind": "county_pdf", "employer": "Bastrop County, Texas", "county": "Bastrop County", "state": "TX", "base": "https://www.bastropcounty.gov/page/hr.jobs" },
     { "id": "usajobs", "kind": "usajobs", "employer": "U.S. Federal Government", "state": "", "base": "https://data.usajobs.gov/api/search" }
   ]
 }
