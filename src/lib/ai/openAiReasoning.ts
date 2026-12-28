@@ -8,7 +8,7 @@ export const isOpenAiLuna = (model: string | null | undefined): model is string 
 
 export function openAiReasoningEfforts(model: string | null | undefined): readonly string[] {
   const id = model?.toLowerCase().replace(/-\d{4}-\d{2}-\d{2}$/, "");
-  if (id === "gpt-6-astra" || id === "gpt-6.1-sol") return EXTENDED_EFFORTS;
+  if (id === "gpt-6-astra" || id === "gpt-6.3-astra" || id === "gpt-6.1-sol") return EXTENDED_EFFORTS;
   if (isOpenAiLuna(model) || id === "gpt-6-sol" || id === "gpt-6.1-terra" ||
       id === "gpt-5.6" || id === "gpt-5.6-sol" || id === "gpt-5.6-terra") return EXTENDED_WITH_OFF;
   if (id === "gpt-5.5" || id === "gpt-5.4") return STANDARD_WITH_OFF;
