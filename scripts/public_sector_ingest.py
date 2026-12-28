@@ -57,6 +57,7 @@ from agency_sources_common import (  # noqa: E402
 )
 from job_pool.inflow import _NOT_FOR_US  # noqa: E402  (internships, faculty posts)
 from job_pool.match import Profile, evaluate, load_profiles  # noqa: E402
+from job_pool.boards import request_json  # noqa: E402  (paces Workday, honours Retry-After)
 from job_pool.pool import region_code  # noqa: E402
 
 SOURCES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public_sector_sources.json")
@@ -127,11 +128,15 @@ def successfactors_list(source: Source) -> Iterator[Stub]:
         html = fetch(source, f"{source['base']}/search/?q=&sortColumn=referencedate&sortDirection=desc&startrow={start}").text
         rows = re.findall(r'<tr class="data-row">(.*?)</tr>', html, re.DOTALL)
         total = re.search(r'paginationLabel"[^>]*>.*?of <b>([\d,]+)</b>', html, re.DOTALL)
+        if not rows:  # Illinois shows tiles instead of a table
+            rows = re.findall(r'<li class="job-tile\b(.*?)(?=<li class="job-tile\b|</ul>)', html, re.DOTALL)
+            total = total or re.search(r'tile-search-results-label">Showing [\d,]+ to [\d,]+ of ([\d,]+)', html)
         for row in rows:
-            link = re.search(r'<a href="(/job/[^"]+/(\d+)/)" class="jobTitle-link">(.*?)</a>', row, re.DOTALL)
+            link = re.search(r'<a\b[^>]*?href="(/job/[^"]+/(\d+)/)"[^>]*>(.*?)</a>', row, re.DOTALL)
             if not link:
                 continue
-            location = re.search(r'<span class="jobLocation">\s*([^<]+)', row)
+            location = (re.search(r'<span class="jobLocation">\s*([^<]+)', row)
+                        or re.search(r'section-location-value">\s*([^<]+)', row))
             yield {"id": link.group(2), "url": source["base"] + link.group(1), "title": text_of(link.group(3)),
                    "location": text_of(location.group(1)) if location else ""}
         start += len(rows)
@@ -343,6 +348,50 @@ def county_pdf_detail(source: Source, stub: Stub) -> Stub:
     return {**stub, "description": text}
 
 
+# ─── Workday (NC, NE) ────────────────────────────────────────────────
+
+
+def workday_list(source: Source) -> Iterator[Stub]:
+    host, api = workday_urls(source)
+    offset, total = 0, 0
+    while True:
+        url = f"{api}/jobs"
+        if not allowed_by_robots(url):
+            raise FetchError(f"robots.txt disallows {url}")
+        data = request_json("POST", url, json={"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
+        total = data.get("total") or total  # only the first page reports it
+        postings = data.get("jobPostings") or []
+        for job in postings:
+            path = job.get("externalPath")
+            if path:
+                yield {"id": path.rstrip("/").rsplit("/", 1)[-1][-120:], "url": source["base"] + path,
+                       "path": path, "title": job.get("title", ""), "location": job.get("locationsText", "")}
+        offset += len(postings)
+        if not postings or offset >= total:
+            check_complete(offset, total)
+            return
+
+
+def workday_detail(source: Source, stub: Stub) -> Stub:
+    url = workday_urls(source)[1] + stub["path"]
+    if not allowed_by_robots(url):
+        raise FetchError(f"robots.txt disallows {url}")
+    info = request_json("GET", url).get("jobPostingInfo") or {}
+    return {**stub, "description": html_to_text(info.get("jobDescription") or ""),
+            "location": info.get("location") or stub.get("location", ""),
+            "posted_at": parse_date(str(info.get("startDate") or "")),
+            "closing_date": parse_date(str(info.get("endDate") or "")),
+            "employment_type": info.get("timeType")}
+
+
+def workday_urls(source: Source) -> tuple:
+    """(site root, API root) from a career site address."""
+    parts = urlsplit(source["base"])
+    tenant = parts.netloc.split(".")[0]
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return origin, f"{origin}/wday/cxs/{tenant}/{parts.path.strip('/')}"
+
+
 # ─── APIs that return the full posting in the list (NYC, USAJOBS) ────────────
 
 
@@ -410,6 +459,7 @@ def usajobs_list(source: Source) -> Iterator[Stub]:
 
 
 KINDS = {
+    "workday": (workday_list, workday_detail),
     "successfactors": (successfactors_list, successfactors_detail),
     "pageup": (pageup_list, jsonld_detail),
     "jobaps": (jobaps_list, jsonld_detail),

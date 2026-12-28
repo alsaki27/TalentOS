@@ -70,6 +70,20 @@ class ParserTests(unittest.TestCase):
             got = list(ingest.pageup_list({"base": "https://x.test"}))
         self.assertEqual(len(got), 1)
 
+    def test_successfactors_reads_tiles(self):
+        html = ('<span id="tile-search-results-label">Showing 1 to 1 of 1 Jobs</span><ul>'
+                '<li class="job-tile job-id-7"><a class="jobTitle-link x" href="/job/Dixon-Clerk/7/"> Clerk </a>'
+                '<div id="job-7-desktop-section-location-value">Dixon, IL, US </div></li></ul>')
+        with pages(html):
+            stubs = list(ingest.successfactors_list({"base": "https://x.test"}))
+        self.assertEqual([(s["id"], s["title"], s["location"]) for s in stubs], [("7", "Clerk", "Dixon, IL, US")])
+
+    def test_workday_urls(self):
+        source = {"base": "https://nc.wd108.myworkdayjobs.com/NC_Careers"}
+        self.assertEqual(ingest.workday_urls(source),
+                         ("https://nc.wd108.myworkdayjobs.com",
+                          "https://nc.wd108.myworkdayjobs.com/wday/cxs/nc/NC_Careers"))
+
     def test_county_titles_and_uploads(self):
         self.assertEqual(ingest.county_pdf_title("Click Here", "Engineering Tech Job Description 2025-10-01.pdf"), "Engineering Tech")
         self.assertEqual(ingest.county_pdf_title("description of IT position", "10132026 IT Technician Position.pdf"), "IT Technician")
