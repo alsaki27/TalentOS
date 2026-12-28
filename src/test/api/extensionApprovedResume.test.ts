@@ -36,7 +36,16 @@ describe("approved résumé download for API clients", () => {
     const response = await call();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/pdf");
-    expect(response.headers.get("content-disposition")).toBe('attachment; filename="Ada _R_sum__.pdf"');
+    expect(response.headers.get("content-disposition")).toBe(`attachment; filename="Ada _Resume_.pdf"; filename*=UTF-8''Ada%20%22R%C3%A9sum%C3%A9%22.pdf`);
+    expect(await response.text()).toBe("%PDF-1.7");
+  });
+
+  it("names the download after the candidate and company", async () => {
+    queryOne.mockResolvedValueOnce({ export_id: "x1", candidate_id: "c1" }).mockResolvedValueOnce({ candidate: "ADA LOVELACE", company: "Acme" });
+    const response = await call();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="Ada Lovelace - Acme.pdf"');
     expect(await response.text()).toBe("%PDF-1.7");
   });
 

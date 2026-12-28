@@ -487,3 +487,28 @@
   .table tr { grid-template-columns: minmax(0, 1fr); }
   .recordLinks .control { flex: 1 1 100%; justify-content: flex-start; }
 }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.stat {
+  padding: .75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.stat dt {
+  color: var(--ink-soft);
+  font-size: .82rem;
+}
+
+.stat dd {
+  margin: .2rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}

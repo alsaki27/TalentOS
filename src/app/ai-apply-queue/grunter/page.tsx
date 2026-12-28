@@ -1,5 +1,6 @@
-import { MuseBoard } from "../MuseBoard";
+import { redirect } from "next/navigation";
 
-export default function GrunterApplyQueuePage() {
-  return <MuseBoard view="grunter" />;
+/** The old address of the AE queue. */
+export default function OldAeQueuePage() {
+  redirect("/ai-apply-queue/ae");
 }

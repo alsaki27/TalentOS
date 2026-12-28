@@ -227,7 +227,8 @@ export interface ApplicationQueueStats {
   all: number;
   mine: number;
   pendingAeReview: number;
-  pendingAeApplication: number;
+  withMuse: number;
+  withAes: number;
   aiPipeline: number;
   failed: number;
 }
@@ -829,7 +830,7 @@ export async function listApplicationQueue(
     ${aiApplyFilter}
     ${platformFilter}
     ${routeFilter}
-    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : `AND NOT (${aiApplyOwnsTicket})` : aiView ? "AND FALSE" : ""}
+    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : "" : aiView ? "AND FALSE" : ""}
     AND
     (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
       " OR ai_state.status IN ('submission_unknown','receipt_sync_pending')" : ""})
@@ -854,6 +855,9 @@ export async function listApplicationQueue(
   const activity = (timestamp: string) => `(settings.cutoff IS NULL OR ${timestamp} >= settings.cutoff)`;
   const reviewActivity = activity("review_entry.pending_since");
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
+  // Tickets AI Apply is working on are left to it. They still count as waiting for an AE, so "With AEs"
+  // and "With Muse" together cover every reviewed ticket that is not applied.
+  const notAiOwned = aiEnabled && !aiView ? ` AND NOT (${aiApplyOwnsTicket})` : "";
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyInProgress : "FALSE",
     ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
@@ -863,14 +867,15 @@ export async function listApplicationQueue(
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
       ? nativeEasyApplySql()
       : "FALSE",
-    all: defaultActivity,
-    mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer`,
-    ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'`,
-    ae_application: `${defaultActivity} AND ${effectiveStage} = 'ready_for_application'`,
-    workflow: `${defaultActivity} AND ${effectiveStage} = 'in_ai_pipeline'`,
-    failed: `${activity("w.updated_at")} AND w.status = 'failed'`,
-    overdue: `${defaultActivity} AND a.assignment_due_at <= settings.today`,
-    review: `${defaultActivity} AND a.review_status = 'pending'`,
+    all: `${defaultActivity}${notAiOwned}`,
+    mine: `${defaultActivity} AND COALESCE(a.assigned_to_user_id::text, a.assigned_to) = settings.viewer${notAiOwned}`,
+    ae_review: `${reviewActivity} AND ${effectiveStage} = 'ready_for_review'${notAiOwned}`,
+    with_muse: `${defaultActivity} AND ${effectiveStage} = 'ready_for_muse'`,
+    with_ae: `${defaultActivity} AND ${effectiveStage} IN ('ready_for_application', 'grunter_apply')`,
+    workflow: `${defaultActivity} AND ${effectiveStage} = 'in_ai_pipeline'${notAiOwned}`,
+    failed: `${activity("w.updated_at")} AND w.status = 'failed'${notAiOwned}`,
+    overdue: `${defaultActivity} AND a.assignment_due_at <= settings.today${notAiOwned}`,
+    review: `${defaultActivity} AND a.review_status = 'pending'${notAiOwned}`,
   };
   const requestedView = queryParams.view || "all";
   const view = Object.prototype.hasOwnProperty.call(viewPredicates, requestedView)
@@ -1000,7 +1005,7 @@ export async function listApplicationQueue(
   `;
   // Count only what the response reports: the open view's total and the tab badges.
   const countedViews = new Set<keyof typeof viewPredicates>(
-    [view, "all", "mine", "ae_review", "ae_application", "workflow", "failed",
+    [view, "all", "mine", "ae_review", "with_muse", "with_ae", "workflow", "failed",
       ...(aiEnabled && aiView ? ["ai_apply_open", "ai_apply", "ai_apply_attention", "ai_apply_applied"] as const : [])]);
   const statsSql = `
     SELECT ${[...countedViews].map(name =>
@@ -1053,7 +1058,8 @@ export async function listApplicationQueue(
       all: counts?.all ?? 0,
       mine: counts?.mine ?? 0,
       pendingAeReview: counts?.ae_review ?? 0,
-      pendingAeApplication: counts?.ae_application ?? 0,
+      withMuse: counts?.with_muse ?? 0,
+      withAes: counts?.with_ae ?? 0,
       aiPipeline: counts?.workflow ?? 0,
       failed: counts?.failed ?? 0,
     },

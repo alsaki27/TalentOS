@@ -3,6 +3,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
+import { attachmentHeader } from "@/lib/resumeFileName";
+import { approvedResumeFileName } from "@/server/services/approvedResumeFileName";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
 import { findResumeVersionById } from "@/server/repositories/applicationResumeVersionsRepository";
 import { downloadFromSharePoint } from "@/lib/integrations/sharepoint";
@@ -46,7 +48,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       return new NextResponse(new Blob([new Uint8Array(bytes)]), {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${archivedName || "Approved resume.pdf"}"`,
+          "Content-Disposition": attachmentHeader(await approvedResumeFileName(params.id, archivedName || "Approved resume.pdf")),
           "Cache-Control": "private, no-store",
         },
       });
@@ -75,7 +77,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         headers: {
           "Content-Type": contentType,
           "Cache-Control": "private, no-store",
-          "Content-Disposition": `attachment; filename="${exportRecord.file_name || stored.fileName}"`,
+          "Content-Disposition": attachmentHeader(exportRecord.export_type === "pdf"
+            ? await approvedResumeFileName(params.id, exportRecord.file_name || stored.fileName)
+            : exportRecord.file_name || stored.fileName),
         },
       });
     } catch (err: any) {
@@ -104,7 +108,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       status: 200,
       headers: {
         "Content-Type": result.contentType,
-        "Content-Disposition": `attachment; filename="${exportRecord.file_name}"`,
+        "Content-Disposition": attachmentHeader(exportRecord.export_type === "pdf"
+          ? await approvedResumeFileName(params.id, exportRecord.file_name)
+          : exportRecord.file_name),
       },
     });
   } catch (err: any) {

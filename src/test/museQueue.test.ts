@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { canMoveMuseStage, museInstructions, museNumberFromName, museTicketState } from "@/lib/museQueue";
+import {
+  canMoveMuseStage, museInstructions, museNumberFromName, museTicketState, queueSummary, type MuseQueueData, type MuseTicket,
+} from "@/lib/museQueue";
+import { attachmentHeader, resumeFileName } from "@/lib/resumeFileName";
 
 describe("Muse queue rules", () => {
   it("reads the Muse number from the three staff logins only", () => {
@@ -29,5 +32,32 @@ describe("Muse queue rules", () => {
     const text = museInstructions("https://talent.example");
     expect(text).toContain("https://talent.example/ai-apply-queue/muse.");
     expect(text).toContain("Claim for");
+  });
+});
+
+describe("queue summary and résumé file names", () => {
+  const ticket = (candidateId: string, over: Partial<MuseTicket> = {}) =>
+    ({ candidateId, stage: "ready_for_muse", claimedBy: null, questions: [], stuckReason: null, ...over }) as MuseTicket;
+  const data: MuseQueueData = {
+    viewerMuse: null,
+    tickets: [ticket("a", { claimedBy: 2, easyApply: true }), ticket("a"), ticket("b", { stage: "grunter_apply", stuckReason: "CAPTCHA on the form" })],
+    appliedToday: [{ candidateId: "a", candidateName: "A" }],
+    sentToGrunterToday: [{ candidateId: "b", candidateName: "B" }],
+  };
+
+  it("counts all candidates or one", () => {
+    expect(queueSummary(data, "")).toMatchObject({
+      waiting: 3, free: 2, claimed: { 1: 0, 2: 1, 3: 0 }, stuck: 1, easyApply: 1, otherWaiting: 1,
+      reasons: [{ reason: "CAPTCHA", count: 1 }], appliedToday: 1, sentToGrunterToday: 1,
+    });
+    expect(queueSummary(data, "b")).toMatchObject({ waiting: 1, appliedToday: 0, sentToGrunterToday: 1 });
+  });
+
+  it("names a résumé after the candidate and company", () => {
+    expect(resumeFileName("FAHIM MOSTAZIR", "UL Solutions")).toBe("Fahim Mostazir - UL Solutions.pdf");
+    expect(resumeFileName("Amani Islam", "A/B: \"Labs\" Inc.")).toBe("Amani Islam - A B Labs Inc.pdf");
+    expect(resumeFileName("José McKay", null)).toBe("José McKay.pdf");
+    expect(resumeFileName("  ", "Acme")).toBeNull();
+    expect(attachmentHeader("José McKay.pdf")).toBe("attachment; filename=\"Jose McKay.pdf\"; filename*=UTF-8''Jos%C3%A9%20McKay.pdf");
   });
 });

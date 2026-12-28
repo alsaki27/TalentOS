@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 const queues = [
   ["/ai-apply-queue", "AI Apply workers"],
   ["/ai-apply-queue/muse", "Muse Apply Queue"],
-  ["/ai-apply-queue/grunter", "Grunter Apply Queue"],
+  ["/ai-apply-queue/ae", "Application Engineer (AE) Queue"],
 ] as const;
 
 /** The dropdown that switches between the three AI apply queues. */

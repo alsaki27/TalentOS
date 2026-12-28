@@ -1,9 +1,10 @@
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
-import { isVeryLargeCompany } from "@/server/services/veryLargeCompanyService";
+import { isOnCompanyList, STARTING_VERY_LARGE_COMPANIES } from "@/lib/veryLargeCompanies";
+import { isVeryLargeCompany, listVeryLargeCompanies } from "@/server/services/veryLargeCompanyService";
 import { sameOpeningSql } from "@/server/services/ticketGate";
 import {
   canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
-  type MuseQueueData, type MuseTicket,
+  type MuseQueueData, type MuseQueueEvent, type MuseTicket,
 } from "@/lib/museQueue";
 import { query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
@@ -42,7 +43,7 @@ const WORKING = "(c.status = 'active' AND c.pipeline_stage IS DISTINCT FROM 'dro
 const OPEN = `a.applied_at IS NULL AND a.ae_applied_at IS NULL
   AND a.status NOT IN ('applied','rejected','withdrawn','closed') AND a.source_type IS DISTINCT FROM 'custom_interview'`;
 
-/** Moves one ticket between Ready for AE Application, the Muse queue and the Grunter queue. */
+/** Moves one ticket between Ready for AE Application, the Muse queue and the AE queue. */
 export async function moveMuseStage(applicationId: string, to: string, actor: MuseActor, reason?: string) {
   await assertMuseCanAct(applicationId, actor.name);
   const ticket = await queryOne<{ stage: string; export_id: string | null; open: boolean; easy_apply: boolean; working: boolean }>(
@@ -67,7 +68,7 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
     throw new MuseQueueError("This candidate is inactive, paused or dropped, so Muse does not apply for them.");
   }
   if (to === MUSE_STAGE && ticket.easy_apply) {
-    throw new MuseQueueError("This is a LinkedIn Easy Apply job, so it is on the Grunter Apply Queue instead of going to Muse.");
+    throw new MuseQueueError("This is a LinkedIn Easy Apply job, so it is on the AE queue instead of going to Muse.");
   }
   if (to === MUSE_STAGE && !ticket.export_id) {
     throw new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first.");
@@ -119,6 +120,12 @@ export async function releaseMuseTicket(applicationId: string) {
   await query("DELETE FROM muse_claims WHERE application_id = $1", [applicationId]);
 }
 
+/** Another ticket for the same opening is already applied or queued. Needs the application "a" and its job "j". */
+const APPLIED_OR_QUEUED_ELSEWHERE = `EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
+  WHERE o.candidate_id = a.candidate_id AND o.id <> a.id
+    AND (o.applied_at IS NOT NULL OR COALESCE(o.application_stage, o.ae_stage) IN ('${MUSE_STAGE}', '${GRUNTER_STAGE}'))
+    AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")}))`;
+
 /**
  * Puts a ticket whose review just finished into the Muse queue. It stays in Ready for AE Application
  * when Muse must not take it: LinkedIn Easy Apply, a very large company, a duplicate, an inactive or
@@ -129,10 +136,7 @@ export async function autoSendToMuse(applicationId: string, actor: MuseActor, be
     const ticket = await queryOne<{ company: string | null; eligible: boolean }>(
       `SELECT j.company,
          (${WORKING} AND NOT ${linkedInEasyApply()}
-           AND NOT EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
-             WHERE o.candidate_id = a.candidate_id AND o.id <> a.id
-               AND (o.applied_at IS NOT NULL OR COALESCE(o.application_stage, o.ae_stage) IN ('${MUSE_STAGE}', '${GRUNTER_STAGE}'))
-               AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")}))) AS eligible
+           AND NOT ${APPLIED_OR_QUEUED_ELSEWHERE}) AS eligible
        FROM applications a JOIN candidates c ON c.id = a.candidate_id LEFT JOIN jobs j ON j.id = a.job_id
        WHERE a.id = $1 AND a.source_type IS DISTINCT FROM 'custom_interview'`,
       [applicationId],
@@ -175,7 +179,8 @@ export async function answerMuseQuestion(questionId: string, answer: string, act
   if (!saved) throw new MuseQueueError("Question not found", 404);
 }
 
-export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_STAGE, viewerName: string): Promise<MuseQueueData> {
+export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_STAGE, viewerName: string,
+  since = new Date(new Date().setUTCHours(0, 0, 0, 0))): Promise<MuseQueueData> {
   const tickets = await query<MuseTicket>(
       `SELECT a.id, a.app_number AS "appNumber", a.candidate_id AS "candidateId", c.name AS "candidateName",
          j.title AS "jobTitle", j.company, COALESCE(j.apply_url, j.source_url) AS "applyUrl",
@@ -183,7 +188,9 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
          (SELECT h.reason FROM application_stage_history h WHERE h.application_id = a.id AND h.to_stage = '${GRUNTER_STAGE}'
             ORDER BY h.changed_at DESC LIMIT 1) AS "stuckReason",
          a.application_stage_changed_at AS "stageChangedAt", ${STAGE} AS stage,
-         ${linkedInEasyApply()} AS "easyApply",
+         ${linkedInEasyApply()} AS "easyApply", ${APPLIED_OR_QUEUED_ELSEWHERE} AS duplicate,
+         EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id = a.id
+           AND r.queue_lane = 'ai_apply' AND r.status = 'queued') AS "aiApplyQueued",
          COALESCE((SELECT json_agg(json_build_object('id', q.id, 'question', q.question, 'askedAt', q.asked_at,
              'answer', q.answer, 'answeredBy', q.answered_by_name, 'answeredAt', q.answered_at) ORDER BY q.asked_at)
            FROM muse_questions q WHERE q.application_id = a.id), '[]'::json) AS questions
@@ -193,12 +200,32 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
        LEFT JOIN muse_claims k ON k.application_id = a.id
        LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
        ${APPROVED_RESUME_PDF_JOIN}
+       -- The AE queue is every reviewed ticket that is not with Muse, whoever the candidate is.
        WHERE ${stage === GRUNTER_STAGE
-         ? `(${STAGE} = $1 OR (${STAGE} = 'ready_for_application' AND ${linkedInEasyApply()}))`
-         : `${STAGE} = $1`} AND ${OPEN} AND ${WORKING}
+         ? `${STAGE} IN ($1, 'ready_for_application') AND ${OPEN} AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused'`
+         : `${STAGE} = $1 AND ${OPEN} AND ${WORKING}`}
        ORDER BY a.application_stage_changed_at DESC NULLS LAST, a.app_number DESC NULLS LAST
        LIMIT 500`,
       [stage],
   );
-  return { tickets, viewerMuse: museNumberFromName(viewerName) };
+  // The AE queue also applies tickets straight from Ready for AE Application.
+  const appliedFrom = stage === GRUNTER_STAGE
+    ? `h.from_stage IN ('${GRUNTER_STAGE}', 'ready_for_application')`
+    : `h.from_stage = '${MUSE_STAGE}'`;
+  const movedSince = (condition: string) => query<MuseQueueEvent>(
+    `SELECT DISTINCT ON (a.id) a.candidate_id AS "candidateId", c.name AS "candidateName"
+       FROM application_stage_history h
+       JOIN applications a ON a.id = h.application_id
+       JOIN candidates c ON c.id = a.candidate_id
+       LEFT JOIN jobs j ON j.id = a.job_id
+      WHERE h.changed_at >= $1 AND ${condition}`,
+    [since.toISOString()],
+  );
+  const [appliedToday, sentToGrunterToday] = await Promise.all([
+    movedSince(`h.to_stage = 'applied' AND ${appliedFrom}`),
+    movedSince(`h.to_stage = '${GRUNTER_STAGE}'`),
+  ]);
+  const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
+  for (const ticket of tickets) ticket.veryLargeCompany = isOnCompanyList(ticket.company, big);
+  return { tickets, appliedToday, sentToGrunterToday, viewerMuse: museNumberFromName(viewerName) };
 }

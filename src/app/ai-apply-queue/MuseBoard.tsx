@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE, museInstructions, museTicketState,
+  aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE, museInstructions, museTicketState, queueSummary,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
 import { QueueSwitcher } from "./QueueSwitcher";
@@ -38,20 +38,22 @@ function TextAction({ label, prompt, submit, disabled, onSubmit }: {
   </form>;
 }
 
-export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
+export function MuseBoard({ view }: { view: "muse" | "ae" }) {
   const [data, setData] = useState<MuseQueueData | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   // "all", "free", "1", "2" or "3".
   const [filter, setFilter] = useState("all");
+  const [candidate, setCandidate] = useState("");
   const [copied, setCopied] = useState(false);
   const working = useRef(false);
-  const grunter = view === "grunter";
+  const ae = view === "ae";
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch(`/api/muse-queue?view=${view}`, { cache: "no-store" });
+      const midnight = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
+      const response = await fetch(`/api/muse-queue?view=${view}&since=${encodeURIComponent(midnight)}`, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not load the queue.");
       setData(body);
@@ -119,26 +121,35 @@ export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
     });
   };
 
+  // Anyone with a ticket here or a number today, so finished candidates can still be picked.
+  const candidates = [...new Map([...(data?.tickets ?? []), ...(data?.appliedToday ?? []), ...(data?.sentToGrunterToday ?? [])]
+    .map(row => [row.candidateId, row.candidateName] as const))].sort((first, second) => first[1].localeCompare(second[1]));
   const tickets = (data?.tickets ?? [])
-    .filter(ticket => grunter || filter === "all" || String(ticket.claimedBy ?? "free") === filter)
+    .filter(ticket => !candidate || ticket.candidateId === candidate)
+    .filter(ticket => ae || filter === "all" || String(ticket.claimedBy ?? "free") === filter)
     .sort((first, second) => stateOrder[museTicketState(first)] - stateOrder[museTicketState(second)]);
-  const needsAnswer = tickets.filter(ticket => museTicketState(ticket) === "needs_answer").length;
-  const free = (data?.tickets ?? []).filter(ticket => !ticket.claimedBy).length;
+  const summary = data ? queueSummary(data, candidate) : null;
+  const numbers: [string, number][] = !summary ? [] : ae
+    ? [["Waiting", summary.waiting], ["Muse got stuck", summary.stuck], ["LinkedIn Easy Apply", summary.easyApply],
+      ["Other", summary.otherWaiting], ["Applied today", summary.appliedToday]]
+    : [["In the queue", summary.waiting], ["Free", summary.free],
+      ...MUSE_NUMBERS.map(number => [`Muse ${number} working`, summary.claimed[number]] as [string, number]),
+      ["Need an answer", summary.needsAnswer], ["Applied today", summary.appliedToday], ["Sent to AEs today", summary.sentToGrunterToday]];
 
   return <main className={`app-queue-page ${styles.page}`}>
     <header className={styles.header}>
       <div>
-        <h1>{grunter ? "Grunter Apply Queue" : "Muse Apply Queue"}</h1>
-        <small className={styles.updated}>{grunter
-          ? "LinkedIn Easy Apply jobs and tickets Muse could not finish. Open the job, apply, then press Mark applied."
+        <h1>{ae ? "Application Engineer (AE) Queue" : "Muse Apply Queue"}</h1>
+        <small className={styles.updated}>{ae
+          ? "Every reviewed ticket that is not with Muse. Open the job, apply, then press Mark applied."
           : "Reviewed tickets arrive here by themselves. Muse claims any free one. You answer its questions."}</small>
       </div>
-      <QueueSwitcher current={grunter ? "/ai-apply-queue/grunter" : "/ai-apply-queue/muse"} />
+      <QueueSwitcher current={ae ? "/ai-apply-queue/ae" : "/ai-apply-queue/muse"} />
     </header>
     {error && <p className="alert alert-error" role="alert">{error}</p>}
     {message && <p className={styles.resetSummary} role="status">{message}</p>}
 
-    {!grunter && data && <section aria-label="Start Muse" className={styles.panel} style={{ padding: "1rem" }}>
+    {!ae && data && <section aria-label="Start Muse" className={styles.panel} style={{ padding: "1rem" }}>
       <details>
         <summary><strong>Start Muse</strong> (paste this into your lead Muse once)</summary>
         <button type="button" className={styles.control} onClick={() => {
@@ -149,28 +160,41 @@ export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
       </details>
     </section>}
 
+    {summary && <section aria-label="Summary">
+      <dl className={styles.stats}>{numbers.map(([label, value]) => <div key={label} className={styles.stat}>
+        <dt>{label}</dt><dd>{value}</dd>
+      </div>)}</dl>
+      {ae && summary.reasons.length > 0 && <p className={styles.updated}>
+        Why Muse got stuck: {summary.reasons.map(row => `${row.reason} (${row.count})`).join(", ")}
+      </p>}
+    </section>}
+
     <section aria-label="Tickets" className={styles.panel} style={{ padding: "1rem" }} aria-busy={!data}>
       <div className={styles.viewBar}>
-        {!grunter && <label>Show <select className="input" style={{ width: "auto" }} value={filter} onChange={event => setFilter(event.target.value)}>
+        <label>Candidate <select className="input" style={{ width: "auto" }} value={candidate} onChange={event => setCandidate(event.target.value)}>
+          <option value="">All candidates</option>
+          {candidates.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>
+        {!ae && <label>Show <select className="input" style={{ width: "auto" }} value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="all">All tickets</option>
-          <option value="free">Free ({free})</option>
+          <option value="free">Free ({summary?.free ?? 0})</option>
           {MUSE_NUMBERS.map(number => <option key={number} value={number}>Claimed by Muse {number}</option>)}
         </select></label>}
-        <small className={styles.updated}>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}{needsAnswer ? `, ${needsAnswer} waiting for your answer` : ""}</small>
+        <small className={styles.updated}>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"} shown</small>
       </div>
       {!data && !error && <p className={styles.empty} role="status">Loading tickets…</p>}
-      {data && tickets.length === 0 && <p className={styles.empty} role="status">{grunter ? "Nothing to apply by hand." : "No tickets are with Muse."}</p>}
+      {data && tickets.length === 0 && <p className={styles.empty} role="status">{candidate || filter !== "all" ? "No tickets match." : ae ? "Nothing waiting for an AE." : "No tickets are with Muse."}</p>}
       {tickets.length > 0 && <div className={styles.scroll}><table className={styles.table}>
-        <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">{grunter ? "Why it is stuck" : "Status and questions"}</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">{ae ? "Why it is here" : "Status and questions"}</th><th scope="col">Actions</th></tr></thead>
         <tbody>{tickets.map(ticket => {
           const state = museTicketState(ticket);
           const viewer = data?.viewerMuse ?? null;
           // Staff may act on a free ticket. A claimed ticket belongs to its worker until released.
-          const mayAct = grunter || (ticket.claimedBy ? ticket.claimedBy === viewer : !viewer);
+          const mayAct = ae || (ticket.claimedBy ? ticket.claimedBy === viewer : !viewer);
           return <tr key={ticket.id}>
             <td data-label="Candidate / ticket"><Link className={styles.name} href={`/candidates/${ticket.candidateId}`}>{ticket.candidateName}</Link>
               <small className={styles.line}><Link className={styles.textLink} href={`/application-queue?applicationId=${ticket.id}`}>{ticket.appNumber ? `A#${ticket.appNumber}` : "Open ticket"}</Link>
-                {!grunter && <>{" · "}<strong>{ticket.claimedBy ? `Claimed by Muse ${ticket.claimedBy}` : "Free"}</strong></>}</small>
+                {!ae && <>{" · "}<strong>{ticket.claimedBy ? `Claimed by Muse ${ticket.claimedBy}` : "Free"}</strong></>}</small>
             </td>
             <td data-label="Job"><strong>{ticket.jobTitle || "Job unavailable"}</strong>
               <small className={styles.line}>{ticket.company}</small>
@@ -180,8 +204,8 @@ export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
                 ? <a className={styles.textLink} href={`/api/applications/${ticket.id}/resume-exports/${ticket.resumeExportId}/download`}>Download approved résumé</a>
                 : "No approved résumé PDF"}</small>
             </td>
-            <td data-label={grunter ? "Why it is stuck" : "Status and questions"}>
-              {grunter ? <p>{ticket.stage === GRUNTER_STAGE ? ticket.stuckReason || "No reason was saved." : "LinkedIn Easy Apply. A person has to apply."}</p> : <strong>{state === "waiting" ? (ticket.claimedBy ? "Muse is working on it" : "Waiting to be claimed") : stateLabels[state]}</strong>}
+            <td data-label={ae ? "Why it is here" : "Status and questions"}>
+              {ae ? <p>{aeQueueReason(ticket)}</p> : <strong>{state === "waiting" ? (ticket.claimedBy ? "Muse is working on it" : "Waiting to be claimed") : stateLabels[state]}</strong>}
               {ticket.questions.map(question => <div key={question.id} style={{ marginTop: ".5rem", whiteSpace: "pre-wrap" }}>
                 <div>Q: {question.question}</div>
                 {question.answer
@@ -194,8 +218,8 @@ export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
             </td>
             <td data-label="Actions"><div className={styles.rowActions}>
               <Link className={styles.control} href={`/application-queue?applicationId=${ticket.id}`}>Open in App Queue</Link>
-              {grunter
-                ? !ticket.easyApply && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
+              {ae
+                ? ticket.stage === GRUNTER_STAGE && !ticket.easyApply && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
                     { action: "move", applicationId: ticket.id, to: MUSE_STAGE }, "Sent back to Muse.")}>Retry with Muse</button>
                 : <>
                   {!ticket.claimedBy && <select className="input" style={{ width: "auto" }} aria-label={`Claim A#${ticket.appNumber}`} disabled={busy} value=""
@@ -208,13 +232,13 @@ export function MuseBoard({ view }: { view: "muse" | "grunter" }) {
                     { action: "release", applicationId: ticket.id }, "Released. Any Muse can claim it now.")}>Release</button>}
                   {mayAct && <><TextAction label="Ask a question" prompt="Exact question from the form" submit="Ask" disabled={busy}
                     onSubmit={question => post({ action: "ask", applicationId: ticket.id, question }, "Question saved for staff.")} />
-                  <TextAction label="Send to Grunter queue" prompt="Why can Muse not finish this?" submit="Send to Grunter" disabled={busy}
-                    onSubmit={reason => post({ action: "move", applicationId: ticket.id, to: GRUNTER_STAGE, reason }, "Sent to the Grunter Apply Queue.")} /></>}
+                  <TextAction label="Send to AE queue" prompt="Why can Muse not finish this?" submit="Send to AEs" disabled={busy}
+                    onSubmit={reason => post({ action: "move", applicationId: ticket.id, to: GRUNTER_STAGE, reason }, "Sent to the AE queue.")} /></>}
                 </>}
               {mayAct && <>
               <button type="button" className={styles.control} disabled={busy} onClick={() => uploadProof(ticket)}>{ticket.hasProof ? "Replace proof" : "Upload proof"}</button>
-              <button type="button" className="btn-primary btn-compact" disabled={busy || (!grunter && !ticket.hasProof)}
-                title={!grunter && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
+              <button type="button" className="btn-primary btn-compact" disabled={busy || (!ae && !ticket.hasProof)}
+                title={!ae && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
               {ticket.stage !== "ready_for_application" && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
                 { action: "move", applicationId: ticket.id, to: "ready_for_application" },
                 "Moved to Ready for AE Application. To have a worker try it now, press Reset on it in AI Apply workers.")}>Back to AI Apply</button>}

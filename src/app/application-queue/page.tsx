@@ -120,7 +120,8 @@ interface QueueStats {
   all: number;
   mine: number;
   pendingAeReview: number;
-  pendingAeApplication: number;
+  withMuse: number;
+  withAes: number;
   aiPipeline: number;
   failed: number;
 }
@@ -133,7 +134,7 @@ interface LiveQueueWorkflow {
   match_score: number | null;
 }
 
-type TabView = "all" | "mine" | "ae_review" | "ae_application" | "workflow" | "failed";
+type TabView = "all" | "mine" | "ae_review" | "with_muse" | "with_ae" | "workflow" | "failed";
 
 const STATUS_ICONS: Record<string, string> = {
   assigned: "📋",
@@ -162,7 +163,7 @@ const AE_STAGE_LABELS: Record<string, string> = {
   ready_for_review: "🔍 Ready for AE Review",
   ready_for_application: "📤 Ready for AE Application",
   ready_for_muse: "🤖 Ready for Muse AI Apply",
-  grunter_apply: "🧰 Grunter Apply (Muse stuck)",
+  grunter_apply: "🧰 AE Queue (Muse stuck)",
   applied: "✅ AE Applied",
 };
 
@@ -389,7 +390,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [page, setPage] = useState(1);
   const [pageSize] = useState(50);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState<QueueStats>({ all: 0, mine: 0, pendingAeReview: 0, pendingAeApplication: 0, aiPipeline: 0, failed: 0 });
+  const [stats, setStats] = useState<QueueStats>({ all: 0, mine: 0, pendingAeReview: 0, withMuse: 0, withAes: 0, aiPipeline: 0, failed: 0 });
   const [stageFilter, setStageFilter] = useState("");
   const [fitScoreFilter, setFitScoreFilter] = useState("");
   const [ownerFilter, setOwnerFilter] = useState("");
@@ -558,7 +559,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
           .then((summary) => {
             if (requestId !== loadRequestRef.current || currentQuery !== currentQueryRef.current) return;
             setTotal(summary.total ?? 0);
-            setStats(summary.stats ?? { all: 0, mine: 0, pendingAeReview: 0, pendingAeApplication: 0, aiPipeline: 0, failed: 0 });
+            setStats(summary.stats ?? { all: 0, mine: 0, pendingAeReview: 0, withMuse: 0, withAes: 0, aiPipeline: 0, failed: 0 });
             setStatsLoaded(true);
           })
           .catch(() => {
@@ -1382,7 +1383,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     { key: "all", label: "All tickets", count: stats.all },
     { key: "mine", label: "Mine", count: stats.mine },
     { key: "ae_review", label: "AE Review pending", count: stats.pendingAeReview },
-    { key: "ae_application", label: "AE Application pending", count: stats.pendingAeApplication },
+    { key: "with_muse", label: "With Muse", count: stats.withMuse },
+    { key: "with_ae", label: "With AEs", count: stats.withAes },
     { key: "workflow", label: "AI Pipeline", count: stats.aiPipeline },
     { key: "failed", label: "Failed", count: stats.failed },
   ];

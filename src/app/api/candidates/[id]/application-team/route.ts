@@ -30,7 +30,7 @@ export async function PUT(request: Request, { params }: Params) {
   }
   if (!isApplicationFactUuid(params.id)) return error("Invalid candidate ID.",400);
   const team = parseApplicationTeam(await request.json().catch(() => null));
-  if (!team) return error("Select one manager and distinct grunters, or clear the assignments.",400);
+  if (!team) return error("Select one manager and distinct Application Engineers, or clear the assignments.",400);
   const result = await saveCandidateApplicationTeam(params.id,team,context.user.id);
   if (result === "not_found") return error("Candidate not found.",404);
   if (result === "invalid_members") return error("Select active team members eligible for each assignment.",400);
