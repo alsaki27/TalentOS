@@ -1,0 +1,38 @@
+name: Switch on matching for applying candidates
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: switch-on-matching-candidates
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply migration 228 and print counts only
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 --single-transaction \
+            -f sql/neon_fixes/228_switch_on_matching_candidates.sql \
+            -c "WITH a AS (SELECT c.id, r.is_enabled, btrim(COALESCE(r.preferences->>'roles','')) <> ''
+                    OR NULLIF(btrim(COALESCE(c.target_roles::text,''), '{}[]\" '), '') IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM base_resumes br WHERE br.candidate_id=c.id AND br.status='approved'
+                         AND NULLIF(btrim(COALESCE(br.target_roles::text,''), '{}[]\" '), '') IS NOT NULL) AS has_role,
+                    EXISTS (SELECT 1 FROM base_resumes br WHERE br.candidate_id=c.id AND br.status='approved') AS has_resume
+                  FROM candidates c LEFT JOIN scheduled_candidate_logging_candidate_rules r ON r.candidate_id=c.id
+                 WHERE c.status='active' AND c.pipeline_stage='applying')
+                SELECT count(*) AS applying, count(*) FILTER (WHERE is_enabled) AS switched_on,
+                       count(*) FILTER (WHERE NOT has_role) AS no_target_role,
+                       count(*) FILTER (WHERE NOT has_resume) AS no_approved_resume,
+                       (SELECT count(*) FROM scheduled_candidate_rules_backup_228 WHERE is_enabled) AS on_before_incl_inactive FROM a" 2>/dev/null
+          then
+            echo "::error::Migration 228 failed or could not be verified."
+            exit 1
+          fi
