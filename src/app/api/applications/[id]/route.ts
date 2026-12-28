@@ -20,7 +20,7 @@ import {
   deleteApplication,
 } from "@/server/repositories/applicationsRepository";
 import { APPLICATION_STAGES } from "@/lib/applicationStages";
-import { isMuseStage, MUSE_STAGE } from "@/lib/museQueue";
+import { isMuseStage, MUSE_PROOF_REQUIRED, MUSE_STAGE } from "@/lib/museQueue";
 import { assertMuseCanAct, autoSendToMuse, moveMuseStage, MuseQueueError } from "@/server/services/museQueueService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
@@ -229,7 +229,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       throw error;
     }
   }
-  if (marksAeApplied && effectiveStage === MUSE_STAGE && !prefetchedApplication?.proof_url) {
+  if (MUSE_PROOF_REQUIRED && marksAeApplied && effectiveStage === MUSE_STAGE && !prefetchedApplication?.proof_url) {
     return NextResponse.json({ error: "Upload the proof of submission first, then mark it applied." }, { status: 409 });
   }
   const reapproveResume = body.approve_resume === true;

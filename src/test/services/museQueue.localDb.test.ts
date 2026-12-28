@@ -133,6 +133,13 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     expect((await listMuseQueue("ready_for_muse", "Akash")).tickets).toEqual([]);
     const museToday = await listMuseQueue("ready_for_muse", "Akash", new Date(Date.now() - 3600_000));
     expect(museToday.appliedToday.length + museToday.sentToGrunterToday.length).toBeGreaterThan(0);
+
+    // Proof is optional, so a ticket applied from the Muse queue without one is listed for checking.
+    await q("INSERT INTO application_stage_history(application_id,from_stage,to_stage,changed_by_name) VALUES($1,'ready_for_muse','applied','Muse 1')", [id]);
+    expect(museToday.appliedWithoutProof).toEqual([]);
+    expect((await listMuseQueue("ready_for_muse", "Akash")).appliedWithoutProof).toMatchObject([{ id, markedBy: "Muse 1", candidateName: "Flow" }]);
+    await q("UPDATE applications SET proof_url='p' WHERE id=$1", [id]);
+    expect((await listMuseQueue("ready_for_muse", "Akash")).appliedWithoutProof).toEqual([]);
   });
 
   it("gives a ticket to only one of two workers claiming at once", async () => {

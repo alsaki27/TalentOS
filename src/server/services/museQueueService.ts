@@ -4,7 +4,7 @@ import { isVeryLargeCompany, listVeryLargeCompanies } from "@/server/services/ve
 import { sameOpeningSql } from "@/server/services/ticketGate";
 import {
   canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
-  type MuseQueueData, type MuseQueueEvent, type MuseTicket,
+  type MuseQueueData, type MuseQueueEvent, type MuseUnproven, type MuseTicket,
 } from "@/lib/museQueue";
 import { query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
@@ -227,5 +227,18 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
   ]);
   const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
   for (const ticket of tickets) ticket.veryLargeCompany = isOnCompanyList(ticket.company, big);
-  return { tickets, appliedToday, sentToGrunterToday, viewerMuse: museNumberFromName(viewerName) };
+  const appliedWithoutProof = stage === MUSE_STAGE ? await query<MuseUnproven>(
+    `SELECT a.id, a.app_number AS "appNumber", c.name AS "candidateName", j.company, j.title AS "jobTitle",
+         h.changed_by_name AS "markedBy", h.changed_at AS "markedAt"
+       FROM applications a
+       JOIN candidates c ON c.id = a.candidate_id
+       LEFT JOIN jobs j ON j.id = a.job_id
+       JOIN LATERAL (SELECT changed_by_name, changed_at FROM application_stage_history
+         WHERE application_id = a.id AND from_stage = '${MUSE_STAGE}' AND to_stage = 'applied'
+         ORDER BY changed_at DESC LIMIT 1) h ON true
+      WHERE ${STAGE} = 'applied' AND a.proof_url IS NULL
+      ORDER BY h.changed_at DESC LIMIT 100`,
+    [],
+  ) : [];
+  return { tickets, appliedToday, sentToGrunterToday, appliedWithoutProof, viewerMuse: museNumberFromName(viewerName) };
 }

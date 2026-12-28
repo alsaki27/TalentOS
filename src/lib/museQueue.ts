@@ -61,7 +61,26 @@ export interface MuseTicket {
   questions: MuseQuestion[];
 }
 
+/**
+ * Off since 2026-12-28: a Muse ticket can be marked applied without a proof upload, and is then
+ * listed as "no proof" on the Muse page. Set to true to require proof again.
+ */
+export const MUSE_PROOF_REQUIRED: boolean = false;
+
+/** A ticket marked applied from the Muse queue that still has no proof. */
+export interface MuseUnproven {
+  id: string;
+  appNumber: number | null;
+  candidateName: string;
+  company: string | null;
+  jobTitle: string | null;
+  markedBy: string | null;
+  markedAt: string | null;
+}
+
 export interface MuseQueueData {
+  /** Muse view only, newest first. */
+  appliedWithoutProof?: MuseUnproven[];
   tickets: MuseTicket[];
   /** Applications marked applied from this queue since the viewer's midnight. */
   appliedToday: MuseQueueEvent[];
@@ -93,7 +112,9 @@ Each worker signs in with its own TalentOS login: MUSE1, Muse 2 or Muse 3. Never
 6. Answer only from the candidate's TalentOS record, that resume and the answers on the ticket. Never guess.
 7. No answer: press "Ask a question", type the exact question, and claim another ticket.
 8. Only when you tried and cannot finish (CAPTCHA, LinkedIn Easy Apply, an existing password you do not have, a human verification check, job closed, broken form): press "Send to AE queue" and say what stopped you.
-9. Press the employer's Submit once. Then "Upload proof", then "Mark applied". Never mark applied without proof.
+9. Press the employer's Submit once. ${MUSE_PROOF_REQUIRED
+    ? 'Then "Upload proof", then "Mark applied". Never mark applied without proof.'
+    : 'Then "Mark applied" once the employer confirms it. A proof upload is not needed. Never mark applied if it was not submitted.'}
 10. Claimed it but will not work it now: press "Release".
 11. Never apply to very large companies, or to the same job twice.
 12. Never change tickets, accounts or passwords through the database or MCP.
