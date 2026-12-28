@@ -1093,7 +1093,7 @@ export async function callWithUsageTracking<T>(
         }
         console.warn(
           `[routing] ${automationId}: ${resolved.name}/${resolved.model ?? "default"} ` +
-            `failed with ${errorCode}, retrying (route advances ${routeAdvances}/${MAX_RETRIES}` +
+            `failed with ${errorCode} (${String(errorMessage).slice(0, 160)}), retrying (route advances ${routeAdvances}/${MAX_RETRIES}` +
             (boundRetriesByRouteRank ? `, same-rank retries ${sameRankRetries}/${MAX_SAME_RANK_ITERATIONS})` : `)`)
         );
         continue;

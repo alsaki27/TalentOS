@@ -20,6 +20,8 @@ export interface ExecutionState {
   startedEventIds: string[];
   completedEventIds: string[];
   recoveries: number;
+  /** AI provider failures in a row; a few pause the run. */
+  providerFailures?: number;
 }
 export interface LoggingRun {
   id: string;
