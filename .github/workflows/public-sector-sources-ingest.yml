@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: neon-cloudflare-migration
+          ref: ${{ github.event.inputs.check == 'true' && github.ref_name || 'neon-cloudflare-migration' }}
 
       - uses: actions/setup-python@v5
         with:
