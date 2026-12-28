@@ -255,7 +255,7 @@ const PROVIDER_PAUSE_MS = 15 * 60_000;
 // enough AI checks that the checks do not stop them first. These replace the
 // saved per-run limits for matching on arrival.
 export const DAILY_REVIEW_LIMIT = 300;
-export const DAILY_AI_CHECKS = 2000;
+export const DAILY_AI_CHECKS = 5000;
 // Decisions made before the matching rules last changed are made again while
 // the job is still fresh.
 export const MATCH_RULES_SINCE = "2026-12-27T23:20:00Z";
