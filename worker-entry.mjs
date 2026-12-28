@@ -143,6 +143,14 @@ export default {
       });
       if (!response.ok) throw new Error(`Answer audit failed with HTTP ${response.status}`);
     })());
+    // Hourly: how much each OpenCode key has left.
+    if (isMinuteTick && new Date(controller.scheduledTime).getUTCMinutes() === 7) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/opencode-usage`, {
+        method: "POST", signal: AbortSignal.timeout(120_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`OpenCode limit check failed with HTTP ${response.status}`);
+    })());
     // Once a day, at 06:17 Asia/Dhaka.
     if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true" &&
         new Date(controller.scheduledTime).getUTCHours() === 0 && new Date(controller.scheduledTime).getUTCMinutes() === 17) tasks.push((async () => {

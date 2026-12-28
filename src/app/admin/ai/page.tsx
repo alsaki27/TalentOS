@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { evidenceRouteId, LEGACY_RESUME_STAGES } from "@/lib/ai/application-agents/workflowStages";
 import { PROVIDER_LABELS, PROVIDER_NATIVE_DEFAULTS, PROVIDER_MODEL_PRESETS } from "@/lib/ai/providerPresets";
 import { isOpenAiLuna, openAiReasoningEfforts } from "@/lib/ai/openAiReasoning";
+import OpenCodeLimitsTab from "./OpenCodeLimitsTab";
 
 // ── Types ──
 
@@ -215,7 +216,7 @@ interface UsageMetrics {
   totalCost: number; avgLatency: number; p95Latency: number; successRate: number;
 }
 
-const TAB_NAMES = ["Overview", "API Keys", "Agents & Routing", "Usage & Logs"] as const;
+const TAB_NAMES = ["Overview", "API Keys", "Agents & Routing", "Usage & Logs", "OpenCode Limits"] as const;
 type Tab = typeof TAB_NAMES[number];
 
 const STATUS_BADGE: Record<string, string> = {
@@ -329,6 +330,7 @@ export default function AiControlCenterPage() {
       {tab === "API Keys" && <ApiKeysTab onError={setGlobalError} />}
       {tab === "Agents & Routing" && <AgentsTab onError={setGlobalError} />}
       {tab === "Usage & Logs" && <UsageTab onError={setGlobalError} />}
+      {tab === "OpenCode Limits" && <OpenCodeLimitsTab onError={setGlobalError} />}
     </div>
   );
 }
