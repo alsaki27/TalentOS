@@ -171,7 +171,7 @@ def pageup_list(source: Source) -> Iterator[Stub]:
         for wait in (30, 120, 300, 0):
             html = fetch(source, f"{source['base']}/jobs/search?page={page}").text
             links = re.findall(r'<a id="link_job_title[^"]*"[^>]*?href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL)
-            if links or len(seen) >= total * 0.95:
+            if links or (total and len(seen) >= total * 0.95):
                 break
             time.sleep(wait)  # a busy board answers with no rows for a while
         count = re.search(r"Displaying.{0,80}?of\s*<b>([\d,]+)</b>", html, re.DOTALL)
