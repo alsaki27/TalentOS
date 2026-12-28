@@ -60,7 +60,7 @@ interface QueueItem {
   proof_filename: string | null;
   proof_uploaded_at: string | null;
   source_type: string | null;
-  ae_stage: "in_ai_pipeline" | "ready_for_review" | "ready_for_application" | "applied";
+  ae_stage: "in_ai_pipeline" | "ready_for_review" | "ready_for_application" | "ready_for_muse" | "grunter_apply" | "applied";
   effective_application_stage?: string | null;
   ae_review_pending_since?: string | null;
   ae_stage_updated_at: string | null;
@@ -160,6 +160,8 @@ const AE_STAGE_LABELS: Record<string, string> = {
   in_ai_pipeline: "🤖 In AI Pipeline",
   ready_for_review: "🔍 Ready for AE Review",
   ready_for_application: "📤 Ready for AE Application",
+  ready_for_muse: "🤖 Ready for Muse AI Apply",
+  grunter_apply: "🧰 Grunter Apply (Muse stuck)",
   applied: "✅ AE Applied",
 };
 
@@ -176,6 +178,8 @@ const AE_STAGE_STYLES: Record<string, { background: string; border: string; colo
   in_ai_pipeline: { background: "rgba(139,92,246,0.16)", border: "rgba(139,92,246,0.55)", color: "#c4b5fd" },
   ready_for_review: { background: "rgba(245,158,11,0.16)", border: "rgba(245,158,11,0.55)", color: "#fbbf24" },
   ready_for_application: { background: "rgba(14,165,233,0.16)", border: "rgba(14,165,233,0.55)", color: "#7dd3fc" },
+  ready_for_muse: { background: "rgba(168,85,247,0.16)", border: "rgba(168,85,247,0.55)", color: "#d8b4fe" },
+  grunter_apply: { background: "rgba(249,115,22,0.16)", border: "rgba(249,115,22,0.55)", color: "#fdba74" },
   applied: { background: "rgba(16,185,129,0.16)", border: "rgba(16,185,129,0.55)", color: "#6ee7b7" },
 };
 

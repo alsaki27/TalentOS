@@ -2,6 +2,8 @@ export const APPLICATION_STAGES = [
   "in_ai_pipeline",
   "ready_for_review",
   "ready_for_application",
+  "ready_for_muse",
+  "grunter_apply",
   "applied",
   "screening",
   "interview",
