@@ -67,7 +67,17 @@ export interface MuseTicket {
  */
 export const MUSE_PROOF_REQUIRED: boolean = false;
 
+/** A ticket Muse has ever sent to the AE queue, and where it is now. */
+export interface FromMuse {
+  candidateId: string;
+  /** Sent since the viewer's midnight. */
+  today: boolean;
+  now: "open" | "applied" | "back_with_muse" | "other";
+}
+
 export interface MuseQueueData {
+  /** AE view only. One row per ticket, however many times it was sent. */
+  fromMuse?: FromMuse[];
   tickets: MuseTicket[];
   /** Applications marked applied from this queue since the viewer's midnight. */
   appliedToday: MuseQueueEvent[];
@@ -78,6 +88,14 @@ export interface MuseQueueData {
 }
 
 export type MuseTicketState = "needs_answer" | "answered" | "waiting";
+
+/** Today's and all-time totals of what Muse passed on. "all" is always open + applied + back + other. */
+export function fromMuseTotals(data: MuseQueueData, candidateId: string) {
+  const rows = (data.fromMuse ?? []).filter(row => !candidateId || row.candidateId === candidateId);
+  const count = (now: FromMuse["now"]) => rows.filter(row => row.now === now).length;
+  return { today: rows.filter(row => row.today).length, all: rows.length, open: count("open"), applied: count("applied"),
+    backWithMuse: count("back_with_muse"), other: count("other") };
+}
 
 export function museTicketState(ticket: Pick<MuseTicket, "questions">): MuseTicketState {
   if (ticket.questions.some(question => !question.answer)) return "needs_answer";

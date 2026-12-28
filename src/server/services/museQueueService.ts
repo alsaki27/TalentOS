@@ -4,7 +4,7 @@ import { isVeryLargeCompany, listVeryLargeCompanies } from "@/server/services/ve
 import { sameOpeningSql } from "@/server/services/ticketGate";
 import {
   canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
-  type MuseQueueData, type MuseQueueEvent, type MuseTicket,
+  type MuseQueueData, type MuseQueueEvent, type FromMuse, type MuseTicket,
 } from "@/lib/museQueue";
 import { query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
@@ -231,5 +231,18 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
   ]);
   const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
   for (const ticket of tickets) ticket.veryLargeCompany = isOnCompanyList(ticket.company, big);
-  return { tickets, appliedToday, sentToGrunterToday, viewerMuse: museNumberFromName(viewerName) };
+  const fromMuse = stage === GRUNTER_STAGE ? await query<FromMuse>(
+    `SELECT a.candidate_id AS "candidateId", s.last >= $1 AS today,
+         CASE WHEN ${STAGE} = 'applied' THEN 'applied'
+           WHEN ${STAGE} = '${MUSE_STAGE}' THEN 'back_with_muse'
+           WHEN ${STAGE} IN ('${GRUNTER_STAGE}', 'ready_for_application') AND ${OPEN}
+             AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused' THEN 'open'
+           ELSE 'other' END AS now
+       FROM (SELECT application_id, max(changed_at) AS last FROM application_stage_history
+              WHERE to_stage = '${GRUNTER_STAGE}' GROUP BY application_id) s
+       JOIN applications a ON a.id = s.application_id
+       JOIN candidates c ON c.id = a.candidate_id`,
+    [since.toISOString()],
+  ) : undefined;
+  return { tickets, appliedToday, sentToGrunterToday, fromMuse, viewerMuse: museNumberFromName(viewerName) };
 }

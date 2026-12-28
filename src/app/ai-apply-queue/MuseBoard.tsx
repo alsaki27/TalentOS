@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_PROOF_REQUIRED, MUSE_STAGE, museInstructions, museTicketState, queueSummary,
+  aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_PROOF_REQUIRED, MUSE_STAGE, museInstructions, museTicketState, queueSummary, fromMuseTotals,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
 import { QueueSwitcher } from "./QueueSwitcher";
@@ -141,6 +141,13 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       ...MUSE_NUMBERS.map(number => [`Muse ${number} working`, summary.claimed[number]] as [string, number]),
       ["Need an answer", summary.needsAnswer], ["Applied today", summary.appliedToday], ["Sent to AEs today", summary.sentToGrunterToday]];
 
+  const sent = ae && data?.fromMuse ? fromMuseTotals(data, candidate) : null;
+  // Parts that are usually zero only show when they are not, so the row always adds up.
+  const sentNumbers: [string, number][] = !sent ? [] : [["Received today", sent.today], ["Received in all", sent.all],
+    ["Still here", sent.open], ["Applied", sent.applied],
+    ...(sent.backWithMuse ? [["Back with Muse", sent.backWithMuse] as [string, number]] : []),
+    ...(sent.other ? [["Closed or set aside", sent.other] as [string, number]] : [])];
+
   return <main className={`app-queue-page ${styles.page}`}>
     <header className={styles.header}>
       <div>
@@ -169,6 +176,12 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       <dl className={styles.stats}>{numbers.map(([label, value]) => <div key={label} className={styles.stat}>
         <dt>{label}</dt><dd>{value}</dd>
       </div>)}</dl>
+      {sent && <>
+        <h2 style={{ fontSize: "1rem", margin: ".5rem 0" }}>Sent by Muse</h2>
+        <dl className={styles.stats}>{sentNumbers.map(([label, value]) => <div key={label} className={styles.stat}>
+          <dt>{label}</dt><dd>{value}</dd>
+        </div>)}</dl>
+      </>}
       {ae && summary.reasons.length > 0 && <p className={styles.updated}>
         Why Muse got stuck: {summary.reasons.map(row => `${row.reason} (${row.count})`).join(", ")}
       </p>}
