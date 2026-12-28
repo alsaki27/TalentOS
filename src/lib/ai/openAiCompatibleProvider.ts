@@ -117,7 +117,7 @@ export function buildOpenAiResponseFormat(
 
 export function createOpenAiCompatibleProvider(config: OpenAiCompatibleConfig): AiProvider {
   return {
-    async send({ system, messages, tools, temperature, maxTokens, timeoutMs, signal, responseSchema, responseMimeType }) {
+    async send({ system, messages, tools, temperature, maxTokens, timeoutMs, signal, responseSchema, responseMimeType, reasoningEffort }) {
       var controller = new AbortController();
       var timer: ReturnType<typeof setTimeout> | undefined;
       if (timeoutMs && timeoutMs > 0) {
@@ -147,6 +147,8 @@ export function createOpenAiCompatibleProvider(config: OpenAiCompatibleConfig): 
           temperature: temperature ?? config.temperature ?? 0.4,
           stream: false,
           ...config.extraBody,
+          // Sent only when a caller asks: not every backend accepts it.
+          ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
           ...(tools.length > 0 ? { tools: toOpenAiTools(tools) } : {}),
           ...(() => {
             const responseFormat = buildOpenAiResponseFormat(responseSchema, responseMimeType);

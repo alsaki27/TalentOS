@@ -13,7 +13,7 @@ describe("structured eligibility output and scoped retry policy",()=>{
   beforeEach(()=>{
     vi.resetAllMocks();mocks.query.mockResolvedValue([]);
     mocks.send.mockResolvedValue({content:[{type:"text",text:JSON.stringify({tier:"strong",score:90,reason:"Supported fit",hard_gates:[]})}],stopReason:"end_turn"});
-    mocks.call.mockImplementation(async(_automation,_ctx,fn)=>({result:await fn({send:mocks.send}),providerName:"opencode",model:"glm-5.3-flash",inputTokens:10,outputTokens:5,latencyMs:20}));
+    mocks.call.mockImplementation(async(_automation,_ctx,fn)=>({result:await fn({send:mocks.send},{name:"opencode",model:"glm-5.3-flash"}),providerName:"opencode",model:"glm-5.3-flash",inputTokens:10,outputTokens:5,latencyMs:20}));
   });
   it("opts in only for the scheduled executor, constrains JSON and checks truncation",async()=>{
     const deadline=Date.now()+20000;
@@ -26,11 +26,12 @@ describe("structured eligibility output and scoped retry policy",()=>{
     const result=await scoreStage2({...input,scheduledExecution:{deadlineAt:deadline}});
     expect(result.status).toBe("scored");
     expect(mocks.call.mock.calls[0][1]).toEqual({scheduledPoolRecovery:true,deadlineAt:deadline});
-    expect(mocks.send.mock.calls[0][0]).toMatchObject({maxTokens:2800,responseMimeType:"application/json",responseSchema:{required:["tier","score","reason","hard_gates","assessment","base_resume_id"]}});
+    expect(mocks.send.mock.calls[0][0]).toMatchObject({maxTokens:4500,reasoningEffort:"low",responseMimeType:"application/json",responseSchema:{required:["tier","score","reason","hard_gates","assessment","base_resume_id"]}});
     expect(mocks.truncation).toHaveBeenCalledOnce();
   });
   it("also constrains manual review output without enabling scheduled recovery by default",async()=>{
     await scoreStage2(input);
+    expect(mocks.send.mock.calls[0][0]).not.toHaveProperty("reasoningEffort");
     expect(mocks.call.mock.calls[0][1]).toEqual({});
     expect(mocks.send.mock.calls[0][0]).toHaveProperty("responseSchema");
     expect(mocks.truncation).toHaveBeenCalledOnce();
