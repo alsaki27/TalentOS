@@ -6,6 +6,7 @@
     { "id": "vt", "kind": "successfactors", "employer": "State of Vermont", "state": "VT", "base": "https://careers.vermont.gov" },
     { "id": "az", "kind": "pageup", "employer": "State of Arizona", "state": "AZ", "base": "https://www.azstatejobs.gov", "delay": 5 },
     { "id": "va", "kind": "pageup", "employer": "Commonwealth of Virginia", "state": "VA", "base": "https://www.jobs.virginia.gov", "delay": 5 },
+    { "id": "de", "kind": "jobaps", "employer": "State of Delaware", "state": "DE", "base": "https://www.jobapscloud.com/DE/" },
     { "id": "ct", "kind": "jobaps", "employer": "State of Connecticut", "state": "CT", "base": "https://www.jobapscloud.com/CT/" },
     { "id": "md", "kind": "jobaps", "employer": "State of Maryland", "state": "MD", "base": "https://www.jobapscloud.com/MD/" },
     { "id": "ny", "kind": "statejobsny", "employer": "State of New York", "state": "NY", "base": "https://statejobs.ny.gov/public/" },
