@@ -5,7 +5,7 @@
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { APPLICATION_WORKER_ROLES } from "@/lib/auth";
-import { GRUNTER_STAGE } from "@/lib/museQueue";
+import { GRUNTER_STAGE, MUSE_STAGE } from "@/lib/museQueue";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
 import { manualApplyBlockedFor, museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
@@ -142,9 +142,17 @@ export async function markApplied(input: { application_id?: unknown; confirmatio
   return { idempotent: false, application_id: applicationId, stage: "applied", applied_by: actor.name };
 }
 
+/** Tickets in the Muse Apply Queue change only from that queue, so chat never writes to them. */
+export function assertNotWithMuse(stage: string | null | undefined) {
+  if (stage === MUSE_STAGE) {
+    throw new Error("This ticket is in the Muse Apply Queue. Move it to the AE queue in TalentOS first.");
+  }
+}
+
 async function ticketOwner(applicationId: unknown) {
-  const ticket = await queryOne<{ id: string; candidate_id: string; job_id: string | null }>(
-    "SELECT id, candidate_id, job_id FROM applications WHERE id = $1", [String(applicationId ?? "")],
+  const ticket = await queryOne<{ id: string; candidate_id: string; job_id: string | null; stage: string | null }>(
+    "SELECT id, candidate_id, job_id, COALESCE(application_stage, ae_stage) AS stage FROM applications WHERE id = $1",
+    [String(applicationId ?? "")],
   );
   if (!ticket) throw new Error("Application not found");
   return ticket;
@@ -175,6 +183,7 @@ export async function recordTicketAnswer(
   const actor = await resolveKeyActor(keyName);
   if (!actor) throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
   const ticket = await ticketOwner(input.application_id);
+  assertNotWithMuse(ticket.stage);
   await execute(
     `INSERT INTO muse_questions (application_id, question, asked_by, answer, answered_by, answered_by_name, answered_at)
      VALUES ($1, $2, $3, $4, $3, $5, now())`,

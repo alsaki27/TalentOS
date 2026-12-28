@@ -141,6 +141,16 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     });
   });
 
+  it("never takes or changes a ticket in the Muse queue", async () => {
+    const id = await ticket({ stage: "ready_for_muse" });
+    const queue = await call("get_apply_queue", { limit: 50 });
+    expect(queue.map((t: any) => t.application_id)).not.toContain(id);
+    await expect(call("mark_applied", { application_id: id, confirmation: "x" })).rejects.toThrow("Only reviewed tickets");
+    await expect(call("record_ticket_answer", { application_id: id, question: "q", answer: "a" })).rejects.toThrow("Muse Apply Queue");
+    await expect(call("change_application_stage", { application_id: id, to_stage: "closed", reason: "x", idempotency_key: "m" })).rejects.toThrow("Muse Apply Queue");
+    expect(await q("SELECT application_stage, ae_stage FROM applications WHERE id=$1", [id])).toEqual([{ application_stage: "ready_for_muse", ae_stage: "ready_for_muse" }]);
+  });
+
   it("records a later stage once per idempotency key", async () => {
     const id = await ticket();
     const args = { application_id: id, to_stage: "closed", reason: "Posting removed", idempotency_key: "close-1" };

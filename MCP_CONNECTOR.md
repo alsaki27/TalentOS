@@ -74,7 +74,7 @@ Things the AE can say:
 
 For a form question, Claude reads `get_ticket_answers` first and asks the AE about anything it does not cover. A saved reply stays on that ticket. To reuse an answer on other applications, approve it in TalentOS.
 
-`mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key.
+`mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key. Tickets in the Muse Apply Queue are not listed, and the apply tools and stage changes refuse them.
 
 ## Current tools
 
