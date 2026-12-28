@@ -34,6 +34,7 @@ given written permission.
 | ar, fl, vt | State boards of Arkansas, Florida, Vermont | 227, 929, 163 |
 | az, va | State boards of Arizona, Virginia (5 s between requests) | 434, 3,974 |
 | ct, md | State boards of Connecticut, Maryland (JobAps) | 144, 278 |
+| de | State of Delaware (JobAps), added 2026-12-28 | 210 |
 | ny | New York State | 1,742 |
 | tasa | Texas school districts (TASA Career Center) | 306 |
 | nyc | City of New York open data | 1,472 |
