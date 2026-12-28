@@ -20,6 +20,9 @@ import { triggerWebhooks } from "@/lib/webhookEngine";
 import { queryOne, execute } from "@/server/db/neon";
 import { findApplicationById, createApplications, deleteApplication } from "@/server/repositories/applicationsRepository";
 import { triggerAiWorkflowForApplication } from "@/server/services/applicationAiWorkflowService";
+import {
+  assertTicketAllowed, ticketSigner, TicketWarningError, recordTicketOverride,
+} from "@/server/services/ticketGate";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +86,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: "That candidate already has an application logged for this job." }, { status: 409 });
   }
 
+  const signer = ticketSigner(currentUser.profile);
+  const signature = body?.warning_signature;
+  let signedFor;
+  try {
+    signedFor = await assertTicketAllowed({ candidateIds: [newCandidateId], jobId: oldApplication.job_id, signer, signature });
+  } catch (error) {
+    if (error instanceof TicketWarningError) return NextResponse.json(error.body(), { status: 409 });
+    throw error;
+  }
+
   let created;
   try {
     // status "in_ai_pipeline" deliberately isn't one of createApplications'
@@ -108,6 +121,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Could not create the new application." }, { status: 500 });
   }
+
+  await recordTicketOverride({
+    warnings: signedFor, candidateId: newCandidateId, jobId: String(oldApplication.job_id), applicationId: created.id,
+    actor: { userId: currentUser.profile.user_id, email: currentUser.profile.email },
+    signature: String(signature ?? ""), via: "transfer_candidate",
+  });
 
   // The old ticket must disappear from the previous candidate immediately -
   // reuse the exact same deletion path "Remove ticket" already uses, so

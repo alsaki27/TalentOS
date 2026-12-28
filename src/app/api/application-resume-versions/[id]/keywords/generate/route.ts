@@ -1,6 +1,7 @@
 // src/app/api/application-resume-versions/[id]/keywords/generate/route.ts
 // POST -> find/create application for this resume version, generate keywords
 
+import { assertTicketAllowed, TicketWarningError } from "@/server/services/ticketGate";
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
@@ -50,6 +51,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   );
 
   if (!application) {
+    try {
+      await assertTicketAllowed({ candidateIds: [appResume.candidate_id], jobId: targetJob.job_id, signer: null });
+    } catch (error) {
+      if (error instanceof TicketWarningError) return NextResponse.json(error.body(), { status: 409 });
+      throw error;
+    }
+
     let newApp: any;
     let createError: any;
 

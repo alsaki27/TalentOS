@@ -1,6 +1,8 @@
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { isVeryLargeCompany } from "@/server/services/veryLargeCompanyService";
+import { sameOpeningSql } from "@/server/services/ticketGate";
 import {
-  canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName, VERY_LARGE_COMPANY,
+  canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
 import { query, queryOne } from "@/server/db/neon";
@@ -117,9 +119,6 @@ export async function releaseMuseTicket(applicationId: string) {
   await query("DELETE FROM muse_claims WHERE application_id = $1", [applicationId]);
 }
 
-/** A posting's text without spacing or case, so two copies of one posting compare as equal. Empty when unknown. */
-const postingText = (job: string) => `translate(lower(COALESCE(${job}.description_text, '')), ' ' || chr(9) || chr(10) || chr(13), '')`;
-
 /**
  * Puts a ticket whose review just finished into the Muse queue. It stays in Ready for AE Application
  * when Muse must not take it: LinkedIn Easy Apply, a very large company, a duplicate, an inactive or
@@ -133,14 +132,12 @@ export async function autoSendToMuse(applicationId: string, actor: MuseActor, be
            AND NOT EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
              WHERE o.candidate_id = a.candidate_id AND o.id <> a.id
                AND (o.applied_at IS NOT NULL OR COALESCE(o.application_stage, o.ae_stage) IN ('${MUSE_STAGE}', '${GRUNTER_STAGE}'))
-               -- The same title at the same company is a different opening when the two postings read differently.
-               AND (o.job_id = a.job_id OR (lower(oj.company) = lower(j.company) AND lower(oj.title) = lower(j.title)
-                 AND (${postingText("oj")} = ${postingText("j")} OR ${postingText("oj")} = '' OR ${postingText("j")} = ''))))) AS eligible
+               AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")}))) AS eligible
        FROM applications a JOIN candidates c ON c.id = a.candidate_id LEFT JOIN jobs j ON j.id = a.job_id
        WHERE a.id = $1 AND a.source_type IS DISTINCT FROM 'custom_interview'`,
       [applicationId],
     );
-    if (!ticket?.eligible || VERY_LARGE_COMPANY.test(ticket.company ?? "")) return false;
+    if (!ticket?.eligible || await isVeryLargeCompany(ticket.company)) return false;
     await beforeMove();
     await moveMuseStage(applicationId, MUSE_STAGE, actor, "Review finished");
     return true;

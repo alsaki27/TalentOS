@@ -3,7 +3,7 @@ $sourceRoot = Split-Path -Parent $PSScriptRoot
 $repoRoot = Resolve-Path (Join-Path $sourceRoot '..\..')
 $stageRoot = Join-Path $env:TEMP "talentos-job-capture-package-$([guid]::NewGuid().ToString('N'))"
 $sourceUri = [System.Uri]($sourceRoot.TrimEnd('\') + '\')
-$outputPath = Join-Path $repoRoot 'outputs\talentos-job-capture-1.4.9-2026-12-16.zip'
+$outputPath = Join-Path $repoRoot 'outputs\talentos-job-capture-1.4.10-2026-12-28.zip'
 
 New-Item -ItemType Directory -Path $stageRoot | Out-Null
 try {

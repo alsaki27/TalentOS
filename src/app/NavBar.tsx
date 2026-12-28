@@ -175,6 +175,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
     { href: "/job-agent/review",      label: "Job Agent Review",      show: canSources },
     { href: "/job-agent/tokens",      label: "Job Agent Tokens",      show: isAdmin },
     { href: "/candidate-job-matches", label: "Candidate Match Review", show: canJobs },
+    { href: "/very-large-companies",  label: "Very Large Companies",  show: isAdmin || role === "manager" || role === "recruiter" },
     { href: "/admin/ai",              label: "AI Control Center",     show: isAdmin },
     { href: "/admin/extension-keys",  label: "Extension API Keys",    show: isAdmin },
     { href: "/admin/extension-reports", label: "Team Activity Reports", show: isAdmin },

@@ -1,4 +1,6 @@
-# TalentOS Job Capture 1.4.9
+# TalentOS Job Capture 1.4.10
+
+Version 1.4.10 asks for your typed name before logging a possible duplicate or a ticket at a very large company.
 
 This folder is the source for the packaged extension. Version 1.4.9 adds full-posting route observations to capture and duplicate recapture. It preserves the original posting URL, reports source-board native, external, direct-site, closed or unknown, and sends route evidence separately from job fields. Search cards remain unknown until their full posting is opened. External URLs remain unverified hints; a safe temporary tab may observe a selected Apply link, but the extension never fills or submits a form. `identityUrls` remains duplicate-matching evidence only.
 

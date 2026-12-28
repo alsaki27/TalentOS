@@ -13,6 +13,9 @@ import {
   findExistingCandidateIdsForJob,
   createApplications,
 } from "@/server/repositories/applicationsRepository";
+import {
+  assertTicketAllowed, ticketSigner, TicketWarningError, recordTicketOverride,
+} from "@/server/services/ticketGate";
 import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
 import { triggerAiWorkflowForApplication } from "@/server/services/applicationAiWorkflowService";
 import { backgroundDispatch } from "@/server/lib/waitUntil";
@@ -110,6 +113,12 @@ export async function POST(req: NextRequest) {
     body.candidate_resumes && typeof body.candidate_resumes === "object" ? body.candidate_resumes : {};
 
   try {
+    const signedFor = await assertTicketAllowed({
+      candidateIds: newCandidateIds,
+      jobId: body.job_id,
+      signer: ticketSigner(currentUser.profile),
+      signature: body.warning_signature,
+    });
     const data = await createApplications(newCandidateIds.map((candidateId) => ({
       candidate_id: candidateId,
       job_id: body.job_id ?? null,
@@ -135,6 +144,14 @@ export async function POST(req: NextRequest) {
       adhoc_job_raw_text: body.adhoc_job_raw_text ?? null,
       source_type: body.source_type ?? "base_resume",
     })));
+
+    for (const application of data) {
+      await recordTicketOverride({
+        warnings: signedFor, candidateId: application.candidate_id, jobId: body.job_id, applicationId: application.id,
+        actor: { userId: currentUser.profile.user_id, email: currentUser.profile.email },
+        signature: String(body.warning_signature ?? ""), via: "applications",
+      });
+    }
 
     if (hasJobId) {
       for (const application of data) {
@@ -266,6 +283,7 @@ export async function POST(req: NextRequest) {
       skipped: candidateIds.length - newCandidateIds.length,
     }, { status: 201 });
   } catch (error: any) {
+    if (error instanceof TicketWarningError) return NextResponse.json(error.body(), { status: 409 });
     if (error?.code === "23505" || error?.message?.includes("unique constraint") || error?.message?.includes("23505")) {
       return NextResponse.json({ error: "Candidate already has an application for this job." }, { status: 409 });
     }

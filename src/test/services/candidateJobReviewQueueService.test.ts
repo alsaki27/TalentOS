@@ -159,7 +159,8 @@ describe("candidateJobReviewQueueService", () => {
       expect(mocks.createApplications).not.toHaveBeenCalled();
     });
     it("approves every pending item matching the given tiers and reports failures separately", async () => {
-      mocks.query.mockResolvedValue([{ id: "q-1" }, { id: "q-2" }]);
+      mocks.query.mockImplementation(async (sql: string) =>
+        sql.includes("FROM candidate_job_review_queue q") ? [{ id: "q-1" }, { id: "q-2" }] : []);
       let call = 0;
       mocks.queryOne.mockImplementation(async (sql: string) => {
         if (sql.includes("FROM candidate_job_review_queue WHERE id")) {

@@ -5,6 +5,7 @@
 // data via natural language. Each tool caps its own row limit to keep token usage
 // (and API cost) bounded.
 
+import { assertTicketAllowed } from "@/server/services/ticketGate";
 import { query, execute } from "@/server/db/neon";
 import { listCandidates, countCandidates } from "@/server/repositories/candidatesRepository";
 import { listJobs, countJobs } from "@/server/repositories/jobsRepository";
@@ -309,6 +310,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         const candidateId = String(input.candidate_id ?? "");
         const jobId = String(input.job_id ?? "");
         if (!candidateId || !jobId) return JSON.stringify({ error: "candidate_id and job_id are required" });
+        await assertTicketAllowed({ candidateIds: [candidateId], jobId, signer: null });
         const rows = await createApplications([{
           candidate_id: candidateId,
           job_id: jobId,

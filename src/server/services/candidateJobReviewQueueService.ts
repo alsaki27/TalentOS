@@ -16,6 +16,7 @@ import { scoreStage2, type ScoringJob, type ScoringCandidate, type ScoringResume
 import {candidateReviewFilterSql, type CandidateReviewFilters} from "@/lib/candidateReviewFilters";
 import { scheduledSuggestionQuality, type ScheduledMatchQuality } from "@/lib/scheduledMatchQuality";
 import { sha256Hex } from "@/lib/sha256";
+import { assertTicketAllowed, ticketSigner, recordTicketOverride } from "@/server/services/ticketGate";
 
 export interface ReviewQueueRow {
   id: string;
@@ -47,7 +48,11 @@ async function requirePendingOrApproved(id: string): Promise<ReviewQueueRow> {
   return row;
 }
 
-export async function approveReviewItem(id: string, actorUserId: string): Promise<{ applicationId: string }> {
+export async function approveReviewItem(
+  id: string,
+  actorUserId: string,
+  warningSignature?: unknown,
+): Promise<{ applicationId: string }> {
   const row = await requirePendingOrApproved(id);
   if (row.status === "rejected") throw new Error("This item was already rejected. Nothing to approve.");
 
@@ -87,6 +92,12 @@ export async function approveReviewItem(id: string, actorUserId: string): Promis
   if (!job.is_active) throw new Error("This job is no longer active.");
   if (!candidate || candidate.status !== "active") throw new Error("This candidate is no longer active.");
   if (existingApplication) throw new Error("This candidate already has an application for this job.");
+  const actor = await queryOne<{ display_name: string | null; email: string | null }>(
+    "SELECT display_name, email FROM profiles WHERE user_id = $1", [actorUserId]);
+  const signedFor = await assertTicketAllowed({
+    candidateIds: [row.candidate_id], jobId: row.job_id,
+    signer: actor ? ticketSigner(actor) : null, signature: warningSignature,
+  });
 
   // Same automatic follow-up/due-date scheduling the extension's direct-
   // assign flow used to apply at creation time - now applied here, at
@@ -114,6 +125,10 @@ export async function approveReviewItem(id: string, actorUserId: string): Promis
     notes: row.ai_reason ?? (row.ats_score != null ? `Keyword/ATS score ${row.ats_score}/100.` : null),
     created_by: actorUserId,
   }]);
+  await recordTicketOverride({
+    warnings: signedFor, candidateId: row.candidate_id, jobId: row.job_id, applicationId: created.id,
+    actor: { userId: actorUserId, email: actor?.email }, signature: String(warningSignature ?? ""), via: "review_queue",
+  });
 
   // createApplications maps status "assigned" to ae_stage "ready_for_review"
   // by default; this feature always wants the AI pipeline to start on

@@ -66,7 +66,7 @@ describe("Review Queue permissions for admin, manager and Application Engineer",
     });
     it("passes the authenticated actor to approve, reject and bulk approval",async()=>{
       await handlers[1][1]();await handlers[2][1]();await handlers[3][1]();
-      expect(mocks.approve).toHaveBeenCalledWith(review,actor);
+      expect(mocks.approve).toHaveBeenCalledWith(review,actor,undefined);
       expect(mocks.reject).toHaveBeenCalledWith(review,actor,"Recorded reason");
       expect(mocks.bulk).toHaveBeenCalledWith(["strong"],actor,expect.any(Object));
     });

@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { useState } from "react";
 
 // Relocated from candidate-dashboard/page.tsx (was EmailTaskRow there,
@@ -59,7 +60,7 @@ export default function EmailTaskRow({
     if (!company.trim() || !jobTitle.trim()) return;
     setBusy(true);
     try {
-      const response = await fetch("/api/action-items/" + task.id + "/add-application", {
+      const response = await fetchWithSignature("/api/action-items/" + task.id + "/add-application", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ company, jobTitle, applyUrl }),
       });

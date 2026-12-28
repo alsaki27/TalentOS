@@ -1,6 +1,7 @@
 // src/app/jobs/page.tsx
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Papa from "papaparse";
@@ -2012,7 +2013,7 @@ function LogApplicationModal({ job, onClose, onLogged }: { job: Job; onClose: ()
       };
     }
 
-    const res = await fetch("/api/applications", {
+    const res = await fetchWithSignature("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2394,7 +2395,7 @@ function BulkLogApplicationModal({ jobs, onClose, onLogged }: { jobs: Job[]; onC
     const outcomes: { job: Job; ok: boolean; message?: string }[] = [];
     for (const job of jobs) {
       try {
-        const res = await fetch("/api/applications", {
+        const res = await fetchWithSignature("/api/applications", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchWithSignature } from "@/lib/signedFetch";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw, ExternalLink, CheckCircle2, XCircle, Inbox, AlertCircle } from "lucide-react";
@@ -55,7 +56,7 @@ export default function CandidateJobMatchesPage() {
   async function decide(id: string, action: "approve" | "reject") {
     setBusy(id); setError(""); setNotice("");
     const note = action === "reject" ? window.prompt("Optional rejection reason") ?? "" : "Approved after AE review";
-    const response = await fetch(`/api/admin/candidate-job-matches/${id}/${action}`, {
+    const response = await fetchWithSignature(`/api/admin/candidate-job-matches/${id}/${action}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note }),
     });
     const data = await response.json();
