@@ -19,7 +19,7 @@ export interface MuseActor { userId: string; name: string }
 
 export const EASY_APPLY_REASON = "LinkedIn Easy Apply. A person has to apply.";
 /** True only for a job verified as LinkedIn Easy Apply. Needs the job joined as "j". */
-const linkedInEasyApply = () => `COALESCE((${easyApplyProjectionSql("j")}) @> '{"mode":"native","platform":"linkedin"}'::jsonb, FALSE)`;
+export const linkedInEasyApply = () => `COALESCE((${easyApplyProjectionSql("j")}) @> '{"mode":"native","platform":"linkedin"}'::jsonb, FALSE)`;
 
 const STAGE = "COALESCE(a.application_stage, a.ae_stage)";
 /** Refuses work on a ticket another Muse worker holds. Staff release it first; a Muse claims it first. */

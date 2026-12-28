@@ -1,0 +1,184 @@
+/**
+ * The AE's apply work over the MCP connector: list reviewed tickets and record a submitted one.
+ * Marking applied follows the same rules and writes as the Application Queue's own button.
+ */
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { applicationAutomation } from "@/lib/applicationAutomation";
+import { APPLICATION_WORKER_ROLES } from "@/lib/auth";
+import { GRUNTER_STAGE } from "@/lib/museQueue";
+import { execute, query, queryOne } from "@/server/db/neon";
+import { APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
+import { manualApplyBlockedFor, museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
+import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
+import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
+import { recordExtensionActivity } from "@/server/services/extensionActivityService";
+import { linkedInEasyApply } from "@/server/services/museQueueService";
+import { sameOpeningSql } from "@/server/services/ticketGate";
+
+const BASE_URL = "https://talent.skarion.com";
+const STAGE = "COALESCE(a.application_stage, a.ae_stage)";
+/** The stages the AE queue applies from: reviewed tickets, and tickets Muse could not finish. */
+const APPLY_FROM = ["ready_for_application", GRUNTER_STAGE];
+const OPEN = `a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND a.status NOT IN ('applied','rejected','withdrawn','closed') AND a.source_type IS DISTINCT FROM 'custom_interview'`;
+
+export interface AeActor { userId: string; name: string }
+
+/**
+ * The AE a connector key belongs to. A manager names the key with that person's TalentOS email,
+ * so every application recorded through chat carries a real name.
+ */
+export async function resolveKeyActor(keyName: string): Promise<AeActor | null> {
+  const profile = await queryOne<{ user_id: string; display_name: string | null; email: string; role: string }>(
+    "SELECT user_id, display_name, email, role FROM profiles WHERE lower(email) = lower($1) AND is_active = true",
+    [keyName.trim()],
+  );
+  if (!profile || !(APPLICATION_WORKER_ROLES as string[]).includes(profile.role)) return null;
+  return { userId: profile.user_id, name: profile.display_name || profile.email };
+}
+
+export async function getApplyQueue(input: { candidate?: unknown; limit?: unknown }) {
+  const limit = Math.min(50, Math.max(1, Math.trunc(Number(input.limit)) || 10));
+  const candidate = String(input.candidate ?? "").trim();
+  // Same hold rule as marking applied: Muse's stuck tickets are held only while a worker or a submission is open.
+  const held = isAiApplyQueueEnabled()
+    ? `AND NOT (CASE WHEN ${STAGE} = '${GRUNTER_STAGE}' THEN (${museMoveBlockedSql("a")}) ELSE (${manualApplyBlockedFor("a", true)}) END)`
+    : "";
+  const rows = await query<{
+    application_id: string; ticket_number: number | null; candidate_name: string; job_title: string | null;
+    company: string | null; apply_url: string | null; resume_export_id: string | null; stage: string;
+    review_status: string | null; linkedin_easy_apply: boolean; possible_duplicate: boolean; muse_stuck_reason: string | null;
+  }>(
+    `SELECT a.id AS application_id, a.app_number AS ticket_number, c.name AS candidate_name,
+        j.title AS job_title, j.company, COALESCE(j.apply_url, j.source_url) AS apply_url,
+        approved_pdf.id::text AS resume_export_id, ${STAGE} AS stage, a.review_status,
+        ${linkedInEasyApply()} AS linkedin_easy_apply,
+        EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
+          WHERE o.candidate_id = a.candidate_id AND o.id <> a.id AND o.applied_at IS NOT NULL
+            AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")})) AS possible_duplicate,
+        (SELECT h.reason FROM application_stage_history h WHERE h.application_id = a.id AND h.to_stage = '${GRUNTER_STAGE}'
+          ORDER BY h.changed_at DESC LIMIT 1) AS muse_stuck_reason
+      FROM applications a
+      JOIN candidates c ON c.id = a.candidate_id
+      LEFT JOIN jobs j ON j.id = a.job_id
+      LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
+      ${APPROVED_RESUME_PDF_JOIN}
+     WHERE ${STAGE} = ANY($1::text[]) AND ${OPEN} ${held}
+       AND c.status = 'active' AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused'
+       AND COALESCE(a.review_status, '') NOT IN ('pending', 'changes_requested')
+       AND ($2 = '' OR c.name ILIKE '%' || $2 || '%' OR a.candidate_id::text = $2)
+     ORDER BY a.application_stage_changed_at DESC NULLS LAST, a.app_number DESC NULLS LAST
+     LIMIT $3`,
+    [APPLY_FROM, candidate, limit],
+  );
+  return rows.map(({ resume_export_id, ...row }) => ({
+    ...row,
+    approved_resume_url: resume_export_id
+      ? `${BASE_URL}/api/applications/${row.application_id}/resume-exports/${resume_export_id}/download`
+      : null,
+  }));
+}
+
+export async function markApplied(input: { application_id?: unknown; confirmation?: unknown }, keyName: string) {
+  const applicationId = String(input.application_id ?? "");
+  const confirmation = String(input.confirmation ?? "").trim().slice(0, 1000);
+  if (!confirmation) throw new Error("Say what the employer site showed after you submitted.");
+  const actor = await resolveKeyActor(keyName);
+  if (!actor) {
+    throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
+  }
+
+  const current = await queryOne<{
+    id: string; candidate_id: string; job_id: string | null; status: string | null; stage: string | null;
+    ae_stage: string | null; application_stage: string | null; review_status: string | null;
+    applied_at: string | null; completed_at: string | null; ae_applied_at: string | null; export_id: string | null;
+  }>(
+    `SELECT a.id, a.candidate_id, a.job_id, a.status, ${STAGE} AS stage, a.ae_stage, a.application_stage, a.review_status,
+        a.applied_at, a.completed_at, a.ae_applied_at, approved_pdf.id::text AS export_id
+      FROM applications a
+      LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
+      ${APPROVED_RESUME_PDF_JOIN}
+     WHERE a.id = $1`,
+    [applicationId],
+  );
+  if (!current) throw new Error("Application not found");
+  if (current.applied_at || current.ae_applied_at) return { idempotent: true, application_id: applicationId, stage: current.stage };
+  if (!current.stage || !APPLY_FROM.includes(current.stage)) {
+    throw new Error(`This ticket is at "${current.stage}". Only reviewed tickets on the AE queue can be marked applied.`);
+  }
+  if (current.review_status === "pending" || current.review_status === "changes_requested") {
+    throw new Error("Manager review must be approved before marking this application applied.");
+  }
+  if (!current.export_id) throw new Error("This ticket has no approved résumé PDF. Approve the résumé in TalentOS first.");
+
+  const now = new Date().toISOString();
+  const updates = buildAppliedApplicationUpdates(current as Parameters<typeof buildAppliedApplicationUpdates>[0], actor, now);
+  const automated = applicationAutomation({
+    status: "applied", explicitFollowUp: false, explicitNextAction: false, explicitAssignmentDue: false,
+  });
+  await updateApplication(applicationId, { ...automated, ...updates }, { stage: current.stage, reviewStatus: current.review_status });
+
+  await execute(
+    "INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source) VALUES ($1, $2, 'applied', $3, $4, $5, 'mcp')",
+    [applicationId, current.stage, actor.userId, actor.name, confirmation],
+  );
+  await execute(
+    "INSERT INTO application_events (application_id, from_status, to_status, note) VALUES ($1, $2, 'applied', $3)",
+    [applicationId, current.status, confirmation],
+  );
+  // Team reports count this event. A failure here must not undo a recorded application.
+  try {
+    await recordExtensionActivity({
+      actorUserId: actor.userId,
+      eventType: "application_applied",
+      applicationId,
+      jobId: current.job_id,
+      candidateId: current.candidate_id,
+      metadata: { fromStage: current.stage, toStage: "applied", via: "mcp" },
+    });
+  } catch (error) {
+    console.error("[mcp] Could not record team application action", error);
+  }
+  return { idempotent: false, application_id: applicationId, stage: "applied", applied_by: actor.name };
+}
+
+async function ticketOwner(applicationId: unknown) {
+  const ticket = await queryOne<{ id: string; candidate_id: string; job_id: string | null }>(
+    "SELECT id, candidate_id, job_id FROM applications WHERE id = $1", [String(applicationId ?? "")],
+  );
+  if (!ticket) throw new Error("Application not found");
+  return ticket;
+}
+
+/** What may be typed into this ticket's form: staff-approved answers, and replies already given on the ticket. */
+export async function getTicketAnswers(input: { application_id?: unknown }) {
+  const ticket = await ticketOwner(input.application_id);
+  if (!ticket.job_id) throw new Error("This ticket has no job.");
+  const [approved, asked] = await Promise.all([
+    getApprovedApplicationAnswers(ticket.candidate_id, ticket.job_id),
+    query<{ question: string; answer: string | null; answered_by_name: string | null }>(
+      "SELECT question, answer, answered_by_name FROM muse_questions WHERE application_id = $1 ORDER BY asked_at",
+      [ticket.id],
+    ),
+  ]);
+  return { approved_answers: approved.answers, do_not_answer: approved.blocked, ticket_questions: asked };
+}
+
+/** Keeps the AE's reply on the ticket. It is not an approved answer for other applications. */
+export async function recordTicketAnswer(
+  input: { application_id?: unknown; question?: unknown; answer?: unknown }, keyName: string,
+) {
+  const question = String(input.question ?? "").trim();
+  const answer = String(input.answer ?? "").trim();
+  if (!question || question.length > 2000) throw new Error("Give the exact question from the form (up to 2,000 characters).");
+  if (!answer || answer.length > 4000) throw new Error("Give the person's answer (up to 4,000 characters).");
+  const actor = await resolveKeyActor(keyName);
+  if (!actor) throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
+  const ticket = await ticketOwner(input.application_id);
+  await execute(
+    `INSERT INTO muse_questions (application_id, question, asked_by, answer, answered_by, answered_by_name, answered_at)
+     VALUES ($1, $2, $3, $4, $3, $5, now())`,
+    [ticket.id, question, actor.userId, answer, actor.name],
+  );
+  return { application_id: ticket.id, saved: true, answered_by: actor.name };
+}
