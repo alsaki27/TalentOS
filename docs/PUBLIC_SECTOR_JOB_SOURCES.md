@@ -38,8 +38,12 @@ given written permission.
 | tasa | Texas school districts (TASA Career Center) | 306 |
 | nyc | City of New York open data | 1,472 |
 | karnes-tx, guadalupe-tx | County PDF postings | 8, 19 |
-| potter-tx, bastrop-tx | County PDF postings, added 2026-12-28 (robots.txt could not be read beforehand; the script checks it on each run) | 8, 18 |
+| 64 more Texas counties (`*-tx` in the sources file) | County PDF postings, added 2026-12-28. Listings were read with a page fetcher; robots.txt was not readable beforehand | varies, often none |
 | usajobs | Federal jobs; needs a free API key | not tested |
+
+The script reads a county only if its robots.txt allows the page or the site has
+none; one that refuses or does not answer is skipped. A county that lists
+nothing or fails gives a warning, not a failed run.
 
 NYC publishes no page per job, so its link is the dataset record and the way to
 apply is in the description.

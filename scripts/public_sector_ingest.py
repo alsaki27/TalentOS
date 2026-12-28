@@ -293,6 +293,21 @@ def tasa_detail(source: Source, stub: Stub) -> Stub:
 # ─── Texas county sites that post each opening as a PDF ──────────────────────
 
 
+# Where CIRA, which hosts many Texas county sites, keeps some of their uploads.
+_CIRA_UPLOADS = "newtools.cira.state.tx.us"
+# Link text that names no job, so the file name has to.
+_NO_TITLE = re.compile(r"(?i)^(?:(?:click )?here|link|view|pdf|description of .*)?$")
+
+
+def county_pdf_title(label: str, name: str) -> str:
+    clean = (r"(?i)[._]pdf$|\bjob (?:posting|post|description)\b|^\d{8}\b|\b\d{4}-\d{2}-\d{2}\b"
+             r"|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\bposition$")
+    title = re.sub(clean, "", label).strip(" -")
+    if _NO_TITLE.match(title):
+        title = re.sub(clean, "", re.sub(r"(?i)[._]pdf$", "", name)).strip(" -")
+    return " ".join(title.split())
+
+
 def county_pdf_list(source: Source) -> Iterator[Stub]:
     html = fetch(source, source["base"]).text
     section = source.get("section")
@@ -300,17 +315,18 @@ def county_pdf_list(source: Source) -> Iterator[Stub]:
         # e.g. Guadalupe lists openings under "Job Postings" and standing role
         # descriptions, which are not openings, under "Job Descriptions".
         html = "".join(re.findall(rf"{section}</(.*?)(?=Job Descriptions</|$)", html, re.DOTALL))
+    # On some sites the file linked for an opening is its job description.
+    skip = r"(?i)application" if source.get("posts_descriptions") else r"(?i)application|job description"
+    hosts = {urlsplit(source["base"]).netloc, _CIRA_UPLOADS}
     seen: set = set()
     for href, label in re.findall(r'<a\b[^>]*?href="([^"]+)"[^>]*>(.*?)</a>', html, re.DOTALL):
         url = urljoin(source["base"], href.replace("&amp;", "&")).replace(" ", "%20")
         path = urlsplit(url).path
         name = unquote(path.rsplit("/", 1)[-1])
-        if not re.search(r"[._]pdf$", path, re.IGNORECASE) or urlsplit(url).netloc != urlsplit(source["base"]).netloc:
+        if not re.search(r"[._]pdf$", path, re.IGNORECASE) or urlsplit(url).netloc not in hosts:
             continue
-        title = re.sub(r"(?i)[._]pdf$|\bjob (?:posting|post)\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", "", text_of(label)).strip(" -")
-        if title.lower() in ("", "here"):
-            title = re.sub(r"(?i)[._]pdf$|\bjob (?:posting|post)\b", "", name).strip(" -")
-        if url in seen or re.search(r"(?i)application|job description", f"{title} {name}"):
+        title = county_pdf_title(text_of(label), name)
+        if not title or url in seen or re.search(skip, f"{title} {name}"):
             continue
         seen.add(url)
         yield {"id": re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"), "url": url, "title": title,
@@ -613,13 +629,16 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
             print(f"::error::[publicsector-{sid}] {type(exc).__name__}: {exc}")
             failed.append(sid)
             continue
+        if cut_short and source["kind"] == "county_pdf":
+            print(f"::warning::[publicsector-{sid}] {type(cut_short).__name__}: {cut_short}")
+            continue
         print(f"[publicsector-{sid}] listed={listed[sid]}, worth reading={len(found)}", flush=True)
         if isinstance(cut_short, ListTimeUp):
             print(f"::warning::[publicsector-{sid}] {cut_short}")
         elif cut_short:
             print(f"::error::[publicsector-{sid}] {type(cut_short).__name__}: {cut_short}")
             failed.append(sid)
-        elif listed[sid] == 0 and source["kind"] != "usajobs":
+        elif listed[sid] == 0 and source["kind"] not in ("usajobs", "county_pdf"):
             print(f"::error::[publicsector-{sid}] the board listed no postings, so its page layout has probably changed")
             failed.append(sid)
         queues[sid] = [(source, stub) for stub in found]
@@ -667,8 +686,9 @@ def collect(sources: List[Source], args, base_url: str, secret: str, active: Dic
     for sid, batch in waiting.items():
         send(sid, batch)
 
+    counties = {s["id"] for s in sources if s["kind"] == "county_pdf"}
     for sid, count in errors.items():
-        if count and not jobs.get(sid):
+        if count and not jobs.get(sid) and sid not in counties:
             print(f"::error::[publicsector-{sid}] {count} postings failed and none worked")
             failed.append(sid)
     return jobs, failed

@@ -64,6 +64,16 @@ class ParserTests(unittest.TestCase):
             stubs = list(ingest.county_pdf_list(source))
         self.assertEqual([s["title"] for s in stubs], ["GIS Intern"])
 
+    def test_county_titles_and_uploads(self):
+        self.assertEqual(ingest.county_pdf_title("Click Here", "Engineering Tech Job Description 2025-10-01.pdf"), "Engineering Tech")
+        self.assertEqual(ingest.county_pdf_title("description of IT position", "10132026 IT Technician Position.pdf"), "IT Technician")
+        self.assertEqual(ingest.county_pdf_title("Job Description - Veterans Specialist", "v.pdf"), "Veterans Specialist")
+        html = ('<a href="https://newtools.cira.state.tx.us/upload/1/Job%20Description%20Clerk.pdf">Clerk</a>'
+                '<a href="https://elsewhere.test/Aide.pdf">Aide</a>')
+        source = {"base": "https://x.test/page", "county": "Some County", "posts_descriptions": True}
+        with pages(html):
+            self.assertEqual([s["title"] for s in ingest.county_pdf_list(source)], ["Clerk"])
+
     def test_payload(self):
         source = {"id": "fl", "employer": "State of Florida", "state": "FL"}
         stub = {"id": "1", "title": "Clerk", "url": "https://x.test/job/1/", "location": "TALLAHASSEE, FL, US, 32399",
