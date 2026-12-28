@@ -35,6 +35,8 @@ given written permission.
 | az, va | State boards of Arizona, Virginia (5 s between requests) | 434, 3,974 |
 | ct, md | State boards of Connecticut, Maryland (JobAps) | 144, 278 |
 | de | State of Delaware (JobAps), added 2026-12-28 | 210 |
+| il, in | State boards of Illinois, Indiana (SuccessFactors), added 2026-12-28; no terms seen on the boards | 366, 470 |
+| nc, ne | State boards of North Carolina, Nebraska (Workday), added 2026-12-28; no terms seen on the pages read | 922, 317 |
 | ny | New York State | 1,742 |
 | tasa | Texas school districts (TASA Career Center) | 306 |
 | nyc | City of New York open data | 1,472 |
@@ -62,6 +64,8 @@ It is written from the API documentation and has not run against the API.
 - NEOGOV / GovernmentJobs boards: their terms forbid automated access.
 - ESC13's job board: its terms bar copying and commercial use.
 - Minnesota: the board blocks automated clients.
+- Oklahoma and Oregon (Workday): their robots.txt answered 429 (too many
+  requests) to the script on 2026-12-28.
 - Georgia: the search page has a bot check.
 
 ## Adding a source
