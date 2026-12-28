@@ -64,6 +64,12 @@ class ParserTests(unittest.TestCase):
             stubs = list(ingest.county_pdf_list(source))
         self.assertEqual([s["title"] for s in stubs], ["GIS Intern"])
 
+    def test_an_empty_first_page_is_asked_for_again(self):
+        row = '<a id="link_job_title_1" href="https://x.test/jobs/1">Aide</a>'
+        with pages("<p>busy</p>", row, "<p></p>", "<p></p>", "<p></p>", "<p></p>"), mock.patch.object(ingest.time, "sleep"):
+            got = list(ingest.pageup_list({"base": "https://x.test"}))
+        self.assertEqual(len(got), 1)
+
     def test_county_titles_and_uploads(self):
         self.assertEqual(ingest.county_pdf_title("Click Here", "Engineering Tech Job Description 2025-10-01.pdf"), "Engineering Tech")
         self.assertEqual(ingest.county_pdf_title("description of IT position", "10132026 IT Technician Position.pdf"), "IT Technician")
