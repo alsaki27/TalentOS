@@ -100,7 +100,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
     return done;
   }, typeof body.applicationId === "string" ? body.applicationId : "");
 
-  function uploadProof(ticket: Pick<MuseTicket, "id">) {
+  function uploadProof(ticket: MuseTicket) {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*,.pdf";
@@ -172,26 +172,6 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       {ae && summary.reasons.length > 0 && <p className={styles.updated}>
         Why Muse got stuck: {summary.reasons.map(row => `${row.reason} (${row.count})`).join(", ")}
       </p>}
-    </section>}
-
-    {!ae && !!data?.appliedWithoutProof?.length && <section aria-label="Applied with no proof" className={styles.panel} style={{ padding: "1rem" }}>
-      <details>
-        <summary><strong>Applied with no proof ({data.appliedWithoutProof.length})</strong> (check these)</summary>
-        <div className={styles.scroll}><table className={styles.table}>
-          <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">Marked applied by</th><th scope="col">Actions</th></tr></thead>
-          <tbody>{data.appliedWithoutProof.filter(row => !candidate || row.candidateName === candidates.find(([id]) => id === candidate)?.[1]).map(row => <tr key={row.id}>
-            <td data-label="Candidate / ticket"><strong>{row.candidateName}</strong>
-              <small className={styles.line}><Link className={styles.textLink} href={`/application-queue?applicationId=${row.id}`}>{row.appNumber ? `A#${row.appNumber}` : "Open ticket"}</Link>{" · "}<strong>No proof</strong></small></td>
-            <td data-label="Job"><strong>{row.jobTitle || "Job unavailable"}</strong><small className={styles.line}>{row.company}</small></td>
-            <td data-label="Marked applied by">{row.markedBy || "Unknown"}
-              <small className={styles.line}>{row.markedAt ? new Date(row.markedAt).toLocaleString() : ""}</small></td>
-            <td data-label="Actions"><div className={styles.rowActions}>
-              {refused?.id === row.id && <p className="alert alert-error" role="alert" style={{ width: "100%" }}>Not saved. {refused.text}</p>}
-              <button type="button" className={styles.control} disabled={busy} onClick={() => uploadProof(row)}>Upload proof</button>
-            </div></td>
-          </tr>)}</tbody>
-        </table></div>
-      </details>
     </section>}
 
     <section aria-label="Tickets" className={styles.panel} style={{ padding: "1rem" }} aria-busy={!data}>

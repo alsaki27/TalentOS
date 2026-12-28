@@ -1883,7 +1883,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                           surface background + solid ink text) is reliably readable. */}
                       {Object.entries(AE_STAGE_LABELS).map(([value, label]) => (
                         <option key={value} value={value} disabled={value === "applied" &&
-                          ["submitting", "submission_unknown", "receipt_sync_pending"].includes(item.ai_apply?.status ?? "")}>{label}</option>
+                          item.ai_apply?.status === "submitting"}>{label}</option>
                       ))}
                     </select>
                     {pendingStages[item.id] && (

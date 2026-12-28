@@ -62,25 +62,12 @@ export interface MuseTicket {
 }
 
 /**
- * Off since 2026-12-28: a Muse ticket can be marked applied without a proof upload, and is then
- * listed as "no proof" on the Muse page. Set to true to require proof again.
+ * Off since 2026-12-28: a Muse ticket can be marked applied without a proof upload.
+ * Set to true to require proof again.
  */
 export const MUSE_PROOF_REQUIRED: boolean = false;
 
-/** A ticket marked applied from the Muse queue that still has no proof. */
-export interface MuseUnproven {
-  id: string;
-  appNumber: number | null;
-  candidateName: string;
-  company: string | null;
-  jobTitle: string | null;
-  markedBy: string | null;
-  markedAt: string | null;
-}
-
 export interface MuseQueueData {
-  /** Muse view only, newest first. */
-  appliedWithoutProof?: MuseUnproven[];
   tickets: MuseTicket[];
   /** Applications marked applied from this queue since the viewer's midnight. */
   appliedToday: MuseQueueEvent[];

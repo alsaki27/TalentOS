@@ -77,7 +77,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
         release_receipt jsonb,content jsonb,formatting jsonb,generated_text text);
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,pdf_archive_state text);
-      CREATE TABLE browser_worker_submission_attempts(application_id uuid,status text);
+      CREATE TABLE browser_worker_submission_attempts(application_id uuid,status text,expires_at timestamptz);
       CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz,id uuid DEFAULT gen_random_uuid());`);
     for (const file of ["159_job_easy_apply_checks", "160_easy_apply_original_posting_age"]) {
       await db.client.query((await readFile(`sql/neon_fixes/${file}.sql`, "utf8")).replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
@@ -121,6 +121,9 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await moveMuseStage(id, "grunter_apply", muse, "CAPTCHA");
     expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "CAPTCHA", claimedBy: null }]);
     await moveMuseStage(id, "ready_for_muse", staff);
+    await moveMuseStage(id, "grunter_apply", staff); // the Application Queue dropdown sends no reason
+    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "Moved by Akash." }]);
+    await moveMuseStage(id, "ready_for_muse", staff);
     await claimMuseTicket(id, 3, staff);
     await releaseMuseTicket(id);
     await claimMuseTicket(id, 1, staff);
@@ -133,13 +136,6 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     expect((await listMuseQueue("ready_for_muse", "Akash")).tickets).toEqual([]);
     const museToday = await listMuseQueue("ready_for_muse", "Akash", new Date(Date.now() - 3600_000));
     expect(museToday.appliedToday.length + museToday.sentToGrunterToday.length).toBeGreaterThan(0);
-
-    // Proof is optional, so a ticket applied from the Muse queue without one is listed for checking.
-    await q("INSERT INTO application_stage_history(application_id,from_stage,to_stage,changed_by_name) VALUES($1,'ready_for_muse','applied','Muse 1')", [id]);
-    expect(museToday.appliedWithoutProof).toEqual([]);
-    expect((await listMuseQueue("ready_for_muse", "Akash")).appliedWithoutProof).toMatchObject([{ id, markedBy: "Muse 1", candidateName: "Flow" }]);
-    await q("UPDATE applications SET proof_url='p' WHERE id=$1", [id]);
-    expect((await listMuseQueue("ready_for_muse", "Akash")).appliedWithoutProof).toEqual([]);
   });
 
   it("gives a ticket to only one of two workers claiming at once", async () => {

@@ -379,7 +379,7 @@ export const APPROVED_RESUME_PDF_COLUMNS = `
   (approved_pdf.storage_provider = 'approved_pdf_staging') AS approved_resume_archive_pending`;
 
 function appliedBlockedSql(recordingManualReview: boolean, fromStage: string | null | undefined) {
-  return isMuseStage(fromStage) ? museMoveBlockedSql("applications") : manualApplyBlocked(recordingManualReview);
+  return isMuseStage(fromStage) ? museMoveBlockedSql("applications", recordingManualReview) : manualApplyBlocked(recordingManualReview);
 }
 
 export function applicationUpdateStatement(

@@ -199,11 +199,25 @@ export const aiApplyDetails = `CASE WHEN ai_issue.reason='staff_reset_waiting_wo
   'informationReason',ai_job.result->>'informationReason',
   'missingQuestions',${visibleQuestionsSql}) END`;
 
-export function manualApplyBlockedFor(application: "a" | "applications", recordingManualReview = false) {
+// A person saying "applied" needs no proof, so a finished but unconfirmed submission does not stop them.
+// It still does while the worker may be submitting right now.
+function unconfirmedAttemptSql(application: "a" | "applications", recordingManualReview: boolean) {
   return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
-    WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
+    WHERE t.application_id=${application}.id AND ${recordingManualReview
+      ? "t.status='submission_unknown' AND t.expires_at>now()"
+      : "t.status IN ('submission_unknown','receipt_sync_pending')"})`;
+}
+
+/** A worker may already have sent this one. Keep it out of lists of tickets to apply to. */
+export function unconfirmedSubmissionSql(application: "a" | "applications") {
+  return `(${unconfirmedAttemptSql(application, false)} OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs u
+    WHERE u.application_id=${application}.id AND u.queue_lane='ai_apply' AND u.status='submission_unknown'))`;
+}
+
+export function manualApplyBlockedFor(application: "a" | "applications", recordingManualReview = false) {
+  return `${unconfirmedAttemptSql(application, recordingManualReview)}
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
-      AND (r.status IN ('submission_unknown','parked') ${
+      AND (r.status IN (${recordingManualReview ? "" : "'submission_unknown',"}'parked') ${
         // A person who already applied by hand may record it while a run is only waiting.
         // No worker holds it, and workers never claim an applied ticket.
         recordingManualReview ? "" : `OR (r.status='queued' AND ${aiApplyQueueEnrollmentSql("r")} AND COALESCE(r.pickup_after,r.created_at)>now()-interval '15 minutes')`} OR
@@ -213,11 +227,10 @@ export function manualApplyBlockedFor(application: "a" | "applications", recordi
 }
 /** Stops a move to or from the Muse queues only while a worker holds the ticket or a submission is unconfirmed.
  * Stopped and waiting runs stay idle there, because workers only claim Ready for AE Application tickets. */
-export function museMoveBlockedSql(application: "a" | "applications") {
-  return `EXISTS (SELECT 1 FROM browser_worker_submission_attempts t
-    WHERE t.application_id=${application}.id AND t.status IN ('submission_unknown','receipt_sync_pending'))
+export function museMoveBlockedSql(application: "a" | "applications", recordingManualReview = false) {
+  return `${unconfirmedAttemptSql(application, recordingManualReview)}
     OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id=${application}.id AND r.queue_lane='ai_apply'
-      AND (r.status='submission_unknown' OR (r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
+      AND (${recordingManualReview ? "" : "r.status='submission_unknown' OR "}(r.status IN ('leased','prepared') AND r.lease_expires_at>now())))`;
 }
 
 export const manualApplyBlocked = (recordingManualReview = false) => manualApplyBlockedFor("applications", recordingManualReview);
