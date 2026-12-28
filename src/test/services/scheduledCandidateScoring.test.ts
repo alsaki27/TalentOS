@@ -29,6 +29,14 @@ describe("structured eligibility output and scoped retry policy",()=>{
     expect(mocks.send.mock.calls[0][0]).toMatchObject({maxTokens:4500,reasoningEffort:"low",responseMimeType:"application/json",responseSchema:{required:["tier","score","reason","hard_gates","assessment","base_resume_id"]}});
     expect(mocks.truncation).toHaveBeenCalledOnce();
   });
+  it("asks the second prompt for line numbers and checks them as quotes",async()=>{
+    const requirements=[1,2,3].map(n=>({requirement:`r${n}`,assessment:"met",jd_line:n,resume_line:n}));
+    mocks.send.mockResolvedValue({content:[{type:"text",text:JSON.stringify({tier:"adjacent",score:75,base_resume_id:"resume",reason:"Fits",hard_gates:[],
+      assessment:{role_fit:"aligned",seniority_fit:"aligned",experience_fit:"not_stated",preferences_fit:"compatible",requirements}})}]});
+    const result=await scoreStage2({...input,promptVersion:"lines",scheduledExecution:{deadlineAt:Date.now()+20000}});
+    expect(result).toMatchObject({status:"scored",assessment:{requirements:[{assessment:"met"},{assessment:"met"},{assessment:"met"}]}});
+    expect(mocks.send.mock.calls[0][0].messages[0].content[0].text).toContain("J1: Prepare OSP");
+  });
   it("also constrains manual review output without enabling scheduled recovery by default",async()=>{
     await scoreStage2(input);
     expect(mocks.send.mock.calls[0][0]).not.toHaveProperty("reasoningEffort");

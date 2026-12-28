@@ -53,6 +53,9 @@ function formatDate(value: string | null): string {
   return date.toLocaleString();
 }
 
+// Recorded on the review item and shown to the matching model next time.
+const REJECT_REASONS = ["Wrong kind of role", "Too senior", "Needs more experience", "Wrong location", "Pay or job type does not fit", "Poor employer or posting"];
+
 export default function CandidateJobReviewPage() {
   const [status, setStatus] = useState<(typeof TABS)[number]["value"]>("pending");
   const [sourceFilter, setSourceFilter] = useState<"all" | "scheduled_logging" | "extension">("all");
@@ -190,7 +193,12 @@ export default function CandidateJobReviewPage() {
     if(!controller) return;
     setBusy(id); setError(""); setNotice("");
     try {
-      const note = action === "reject" ? window.prompt("Optional rejection reason") ?? "" : undefined;
+      let note: string | undefined;
+      if (action === "reject") {
+        const answer = window.prompt(`Why reject? Type a number, your own words, or leave empty.\n${REJECT_REASONS.map((reason, i) => `${i + 1}. ${reason}`).join("\n")}`);
+        if (answer === null) { setBusy(null); return; }
+        note = REJECT_REASONS[Number(answer.trim()) - 1] ?? answer.trim();
+      }
       const response = await fetch(`/api/admin/candidate-job-review/${id}/${action}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note }), signal:controller.signal,
       });

@@ -10,6 +10,7 @@ type SettingsTab = "workflow" | "candidates" | "matching" | "activity";
 type PreferenceValues = Record<string, string | boolean>;
 interface Candidate {
   id: string; name: string; status: string; pipeline_stage: string | null; approved_resume_count: number;
+  has_target_role?: boolean;
 }
 interface CandidateRule {
   candidate_id: string; is_enabled: boolean; priority: Priority;
@@ -385,6 +386,16 @@ export default function AutoJobLoggingPage() {
 
   const applyingCandidateCount = pageData.candidates.length;
   const configuredCount = pageData.candidates.filter((candidate) => rules[candidate.id]?.is_enabled).length;
+  // Candidates matching cannot serve well until someone sets them up.
+  const needsSetup = pageData.candidates.flatMap((candidate) => {
+    const rule = rules[candidate.id];
+    const missing = [
+      ...(rule?.is_enabled ? [] : ["not switched on"]),
+      ...(candidate.has_target_role || String(rule?.preferences?.roles ?? "").trim() ? [] : ["no target role"]),
+      ...(candidate.approved_resume_count ? [] : ["no approved resume"]),
+    ];
+    return missing.length ? [{ id: candidate.id, name: candidate.name, missing: missing.join(", ") }] : [];
+  });
   const pendingJobs = pageData.scheduledSources.reduce((sum, row) => sum + Number(row.pending_count), 0);
   const teamMembers = pageData.teamMembers;
   const ownerMissing = !config.assigned_by_user_id || !config.application_owner_user_id;
@@ -488,6 +499,10 @@ export default function AutoJobLoggingPage() {
 
         {activeTab === "candidates" && <section id="panel-candidates" role="tabpanel" aria-labelledby="tab-candidates" className={styles.panel}>
           <div className={styles.panelHeading}><div><span className={styles.sectionIcon}><Users size={18} /></span><div><h2>Candidate eligibility and preferences</h2><p>Only active candidates currently in the applying stage are listed. Preferences are saved separately for this feature.</p></div></div><strong className={styles.countTag}>{configuredCount} enabled</strong></div>
+          {needsSetup.length > 0 && <div className={styles.inlineWarning} role="status">
+            <strong>{needsSetup.length} candidate{needsSetup.length === 1 ? " needs" : "s need"} setting up to get matches:</strong>
+            <ul>{needsSetup.map((item) => <li key={item.id}>{item.name}: {item.missing}</li>)}</ul>
+          </div>}
           <div className={styles.candidateToolbar}>
             <input type="search" value={candidateSearch} onChange={(event) => setCandidateSearch(event.target.value)} placeholder="Filter candidate names…" aria-label="Filter candidates by name" />
             <span>{visibleCandidates.length} of {applyingCandidateCount} active applying</span>
