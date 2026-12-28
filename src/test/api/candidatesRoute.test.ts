@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
 
 vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne }));
 
+vi.mock("@/lib/auth", () => ({ ALL_USER_ROLES: [],
+  requireCurrentUser: vi.fn(async () => ({response:null})) }));
+
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/candidates/route";
 
@@ -24,6 +27,20 @@ beforeEach(() => {
 });
 
 describe("GET /api/candidates", () => {
+  it("returns both manager names in the paginated card query without per-card lookups", async () => {
+    mocks.query.mockResolvedValueOnce([{ id: "candidate", managers: { manager: "Primary", secondary_manager: "Secondary" } }]);
+    const response = await GET(req("?includeManagers=1"));
+    expect((await response.json()).items[0].managers).toEqual({manager:"Primary",secondary_manager:"Secondary"});
+    const statement = mocks.query.mock.calls[0][0];
+    expect(statement).toContain("t.candidate_id=c.id");
+    expect(statement).toContain("t.assignment_role IN ('manager','secondary_manager')");
+    expect(mocks.query.mock.calls.filter(([sql])=>sql.includes("candidate_application_team"))).toHaveLength(1);
+  });
+  it("omits team details for compact candidate lookups", async () => {
+    await GET(req("?compact=1&includeManagers=1"));
+    expect(mocks.query.mock.calls[0][0]).not.toContain("candidate_application_team");
+  });
+
   it("returns citizenship and retrieves OPT approval dates only for candidates with tracking enabled", async () => {
     mocks.query.mockResolvedValueOnce([
       { id: "citizen", is_citizen: true },

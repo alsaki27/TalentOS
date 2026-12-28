@@ -24,6 +24,7 @@ interface Candidate extends CandidateCitizenship {
   resume_filename: string | null;
   avatar_url: string | null;
   has_contract: boolean;
+  managers?: { manager?: string; secondary_manager?: string } | null;
   audit_status?: string | null;
   audit_progress?: number | null;
   audit_mock_interviews?: number | null;
@@ -172,6 +173,14 @@ function CandidateProfileCard({
 
       <div className="candidate-profile-controls">
         <div className="candidate-profile-field">
+          <span className="candidate-profile-label">Primary Manager</span>
+          <strong className="candidate-manager-name">{candidate.managers?.manager || "Unassigned"}</strong>
+        </div>
+        <div className="candidate-profile-field">
+          <span className="candidate-profile-label">Secondary Manager</span>
+          <strong className="candidate-manager-name">{candidate.managers?.secondary_manager || "Unassigned"}</strong>
+        </div>
+        <div className="candidate-profile-field">
           <span className="candidate-profile-label">Pipeline stage</span>
           <select
             aria-label={`${candidate.name} pipeline stage`}
@@ -276,6 +285,7 @@ export default function CandidatesPage() {
     params.set("includeOptDays", "1");
     params.set("includeApplicationCounts", "1");
     params.set("includeUpcoming", "1");
+    params.set("includeManagers", "1");
     if (search) params.set("search", search);
     if (stageFilter) params.set("pipelineStage", stageFilter);
     if (tierFilter) params.set("tier", tierFilter);

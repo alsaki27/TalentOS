@@ -10,8 +10,10 @@
 .summaryHeader, .compactHeader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 .teamSummary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 180px),1fr)); gap: 12px; margin: 14px 0 0; }
 .teamSummary dt { font-size: 12px; color: var(--ink-soft); }
-.teamSummary dd { margin: 4px 0 0; }
+.teamSummary dd { margin: 4px 0 0; overflow-wrap: anywhere; font-weight: 600; }
 .teamForm { display: grid; gap: 14px; max-width: 640px; margin-top: 14px; }
+.managerFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.managerFields label { min-width: 0; }
 .teamForm select { display: block; width: 100%; margin-top: 6px; }
 .teamForm fieldset { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px 12px; }
 .teamChoice { display: flex; align-items: center; gap: 8px; padding-block: 4px; }

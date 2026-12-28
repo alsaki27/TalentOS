@@ -41,6 +41,23 @@ describe("candidate team permissions",()=>{
     expect((await put(change,"https://other.test")).status).toBe(403);
     expect(mocked.save).not.toHaveBeenCalled();
   });
+  it("reports a pending database upgrade without sending assignment notifications", async()=>{
+    mocked.save.mockRejectedValueOnce(Object.assign(new Error("function replace_candidate_application_team does not exist"),{code:"42883"}));
+    const response = await put({...change,secondaryManagerId:id});
+    expect(response.status).toBe(503);
+    expect(mocked.notify).not.toHaveBeenCalled();
+  });
+  it("saves both slots and rejects duplicate or malformed IDs",async()=>{
+    const pair = { primaryManagerId: mgr, secondaryManagerId: id, grunterIds: [], version: "" };
+    expect((await put({...pair,secondaryManagerId:mgr.toUpperCase()})).status).toBe(400);
+    expect((await put({...pair,secondaryManagerId:"invalid"})).status).toBe(400);
+    expect((await put({...pair,grunterIds:[id]})).status).toBe(400);
+    expect(mocked.save).not.toHaveBeenCalled();
+    mocked.save.mockResolvedValueOnce("saved");
+    expect((await put(pair)).status).toBe(200);
+    expect(mocked.save).toHaveBeenCalledWith(id,{manager:mgr,secondaryManager:id,grunters:[],version:""},mgr);
+    expect(mocked.notify).toHaveBeenCalledTimes(1);
+  });
   it("uses the authenticated actor and distinguishes a concurrent edit",async()=>{
     mocked.save.mockResolvedValueOnce("conflict").mockResolvedValueOnce("saved");
     expect((await put(change)).status).toBe(409);

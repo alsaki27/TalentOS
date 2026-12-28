@@ -145,7 +145,8 @@ export async function GET(req: NextRequest) {
   const includeOptDays = url.searchParams.get("includeOptDays") === "1";
   const includeApplicationCounts = url.searchParams.get("includeApplicationCounts") === "1";
   const includeUpcoming = !compact && url.searchParams.get("includeUpcoming") === "1";
-  if (includeUpcoming) {
+  const includeManagers = !compact && url.searchParams.get("includeManagers") === "1";
+  if (includeUpcoming || includeManagers) {
     const { response } = await requireCurrentUser(ALL_USER_ROLES);
     if (response) return response;
   }
@@ -188,7 +189,11 @@ export async function GET(req: NextRequest) {
     const hiddenStagesParam = hasContractColumn ? 9 : 8;
     const countHiddenStagesParam = hasContractColumn ? 7 : 6;
     const dataSql = `
-      SELECT ${columns} FROM candidates c
+      SELECT ${columns}${includeManagers ? `,
+        (SELECT jsonb_object_agg(t.assignment_role, p.display_name)
+           FROM candidate_application_team t JOIN profiles p ON p.user_id=t.user_id
+          WHERE t.candidate_id=c.id AND t.assignment_role IN ('manager','secondary_manager')) AS managers` : ""}
+      FROM candidates c
       WHERE ($1 = '' OR c.name ILIKE $2 OR c.email ILIKE $2)
         AND ($3 = '' OR c.status = $3)
         AND ($4 = '' OR c.target_tier = $4)

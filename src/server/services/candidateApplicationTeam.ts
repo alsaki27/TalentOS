@@ -4,7 +4,7 @@ import { isApplicationFactUuid } from "@/lib/candidateApplicationFacts";
 export interface ApplicationTeamMember {
   userId: string;
   name: string;
-  assignmentRole: "manager" | "grunter";
+  assignmentRole: "manager" | "secondary_manager" | "grunter";
   eligible: boolean;
 }
 
@@ -33,20 +33,33 @@ export async function listApplicationTeamOptions() {
 
 export function parseApplicationTeam(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const {managerId,grunterIds,version} = input as Record<string,unknown>;
-  if ((managerId !== null && !isApplicationFactUuid(managerId)) || !Array.isArray(grunterIds) ||
-    !grunterIds.every(isApplicationFactUuid) || typeof version !== "string") return null;
-  const manager = managerId?.toLowerCase() ?? null;
+  const body = input as Record<string, unknown>;
+  // Older clients send only managerId. The five-argument writer protects newer teams.
+  const primary = "primaryManagerId" in body ? body.primaryManagerId : body.managerId;
+  const secondary = body.secondaryManagerId === undefined ? null : body.secondaryManagerId;
+  const { grunterIds, version } = body;
+  if ((primary !== null && !isApplicationFactUuid(primary)) ||
+      (secondary !== null && !isApplicationFactUuid(secondary)) ||
+      !Array.isArray(grunterIds) || !grunterIds.every(isApplicationFactUuid) || typeof version !== "string") return null;
+  const manager = primary?.toLowerCase() ?? null;
+  const secondaryManager = secondary?.toLowerCase() ?? null;
   const grunters = grunterIds.map(id => id.toLowerCase());
-  if ((manager && grunters.includes(manager)) || new Set(grunters).size !== grunters.length) return null;
-  return {manager,grunters,version};
+  const people = [manager, secondaryManager, ...grunters].filter(Boolean);
+  if (new Set(people).size !== people.length) return null;
+  return { manager, ...("secondaryManagerId" in body && { secondaryManager }), grunters, version };
 }
 
 export async function saveCandidateApplicationTeam(candidateId: string, team: NonNullable<ReturnType<typeof parseApplicationTeam>>, actor: string) {
   type Status = "saved" | "not_found" | "invalid_members" | "conflict";
-  const result = await queryOne<{status:Status}>(
-    "SELECT replace_candidate_application_team($1::uuid,$2::uuid,$3::uuid[],$4,$5::uuid) AS status",
-    [candidateId,team.manager,team.grunters,team.version,actor]);
+  const values = [candidateId, team.manager, team.grunters, team.version, actor];
+  // Use the original writer for old clients and primary-only teams during rollout.
+  // Its database guard rejects a concurrent edit that added a secondary manager.
+  const hasSecondary = team.version.includes("secondary_manager:");
+  if (team.secondaryManager === undefined && hasSecondary) return "conflict";
+  const result = team.secondaryManager == null && !hasSecondary
+    ? await queryOne<{status:Status}>("SELECT replace_candidate_application_team($1::uuid,$2::uuid,$3::uuid[],$4,$5::uuid) AS status", values)
+    : await queryOne<{status:Status}>("SELECT replace_candidate_application_team($1::uuid,$2::uuid,$3::uuid[],$4,$5::uuid,$6::uuid) AS status",
+      [...values, team.secondaryManager]);
   if (!result) throw new Error("Candidate assignment update returned no result");
   return result.status;
 }

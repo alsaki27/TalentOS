@@ -53,4 +53,32 @@ describe.skipIf(!url)("Candidate application team on disposable PostgreSQL",()=>
     await db.client!.query("UPDATE profiles SET is_active=false WHERE user_id=$1",[grunterB]);
     expect((await readCandidateApplicationTeam(candidate))?.members.find(m=>m.userId===grunterB)?.eligible).toBe(false);
   });
+  it("preserves existing assignments and supports independent manager slots after upgrade",async()=>{
+    const previous = await readCandidateApplicationTeam(candidate);
+    const migration = await readFile("sql/neon_fixes/227_candidate_managers.sql","utf8");
+    await db.client!.query(migration);
+    await db.client!.query(migration);
+    expect(await readCandidateApplicationTeam(candidate)).toEqual(previous);
+    const admin = randomUUID(), coManager = randomUUID();
+    await db.client!.query("INSERT INTO profiles VALUES ($1,'Admin','admin',null,true),($2,'Co','manager','co_manager',true)",
+      [admin,coManager]);
+    const options = await listApplicationTeamOptions();
+    expect(options.filter(m=>m.assignmentRole==="manager").map(m=>m.userId).sort())
+      .toEqual([manager,nextManager,reviewer,admin,coManager].sort());
+    const both = {manager,secondaryManager:reviewer,grunters:[grunterA],version:""};
+    expect(await saveCandidateApplicationTeam(other,both,manager)).toBe("saved");
+    const current = await readCandidateApplicationTeam(other);
+    expect(current?.members).toContainEqual(expect.objectContaining({userId:reviewer,assignmentRole:"secondary_manager",eligible:true}));
+    expect(await saveCandidateApplicationTeam(other,{...both,secondaryManager:manager},manager)).toBe("invalid_members");
+    expect(await saveCandidateApplicationTeam(other,{...both,secondaryManager:inactive},manager)).toBe("invalid_members");
+    expect(await saveCandidateApplicationTeam(other,{...both,secondaryManager:grunterA,grunters:[]},manager)).toBe("invalid_members");
+    expect(await saveCandidateApplicationTeam(other,{...both,secondaryManager:admin},manager)).toBe("conflict");
+    expect(await saveCandidateApplicationTeam(other,{manager,grunters:[],version:current!.version},manager)).toBe("conflict");
+    const swapped = {...both,manager:reviewer,secondaryManager:manager,version:current!.version};
+    expect(await saveCandidateApplicationTeam(other,swapped,manager)).toBe("saved");
+    const after = await readCandidateApplicationTeam(other);
+    expect(after?.members).toContainEqual(expect.objectContaining({userId:reviewer,assignmentRole:"manager",eligible:true}));
+    expect(await saveCandidateApplicationTeam(other,{...swapped,secondaryManager:null,version:after!.version},manager)).toBe("saved");
+    expect((await readCandidateApplicationTeam(other))?.members.map(m=>m.userId).sort()).toEqual([reviewer,grunterA].sort());
+  });
 });

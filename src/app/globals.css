@@ -3784,6 +3784,12 @@ label {
   text-transform: uppercase;
 }
 
+.candidate-manager-name {
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .candidate-profile-stage {
   width: min(100%, 190px);
   min-width: 0;
