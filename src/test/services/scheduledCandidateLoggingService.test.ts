@@ -175,6 +175,25 @@ describe("runScheduledCandidateLogging", () => {
     expect(mocks.execute).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO candidate_job_review_queue"), expect.anything());
   });
 
+  it("pauses after provider failures in a row without using up job attempts", async () => {
+    wireQueryOne();
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM scheduled_job_ingestion_events e JOIN jobs j")) return [job()];
+      if (sql.includes("FROM candidates c")) return [candidateRow(candidateAId), candidateRow(candidateBId), candidateRow("33333333-3333-4333-8333-333333333333"), candidateRow("44444444-4444-4444-8444-444444444444")];
+      if (sql.includes("FROM base_resumes WHERE candidate_id")) return [candidateAId, candidateBId, "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"].map(id => resumeRow(resumeAId, id));
+      return [];
+    });
+    mocks.scoreStage1.mockReturnValue({ bestResume: resumeRow(resumeAId, candidateAId), bestScore: 90, hardGates: [], rankedResumes: [] });
+    mocks.scoreStage2.mockResolvedValue({ status: "failed", provider: "opencode", model: "glm-5.3-flash", failureReason: "Scheduled AI check deadline exceeded" });
+
+    const result = await runScheduledCandidateLogging({ triggerType: "manual" });
+
+    expect(mocks.scoreStage2).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ status: "running", failedCount: 3 });
+    expect(mocks.activeRun.config_snapshot.execution).toMatchObject({ phase: "waiting", providerFailures: 3 });
+    expect(mocks.query).toHaveBeenCalledWith(expect.stringContaining("attempts=GREATEST(attempts-1,0)"), expect.arrayContaining([eventId]));
+  });
+
   it("blocks unresolved mandatory gates before spending on Stage 2", async () => {
     wireQueryOne();
     mocks.query.mockImplementation(async (sql: string) => {

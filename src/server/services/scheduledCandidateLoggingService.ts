@@ -242,6 +242,10 @@ const JOBS_PER_CHUNK = 50;
 // batches. A job that has failed this often is left for a person.
 const MAX_EVENT_ATTEMPTS = 5;
 const ARRIVAL_BUCKET_MS = 5 * 60_000;
+// A provider outage fails every check. Pause instead of working through the
+// jobs and marking them failed.
+const PROVIDER_FAILURE_LIMIT = 3;
+const PROVIDER_PAUSE_MS = 15 * 60_000;
 // Skarion, 2026-12-27: up to 300 strong matches a day may go to review, with
 // enough AI checks that the checks do not stop them first. These replace the
 // saved per-run limits for matching on arrival.
@@ -257,12 +261,21 @@ const FINAL_STATUSES = ["existing_application","application_created","pending_re
 
 export async function enqueueArrivalMatching(now = new Date()) {
   await query(
-    `UPDATE scheduled_job_ingestion_events e SET processing_status='failed', updated_at=NOW()
+    `UPDATE scheduled_job_ingestion_events e SET processing_status='failed', attempts=0, updated_at=NOW()
        FROM jobs j, scheduled_candidate_logging_config c
       WHERE j.id=e.job_id AND c.id = true AND c.is_enabled AND e.processing_status='complete'
-        AND e.updated_at < $1::timestamptz AND e.attempts < $2
+        AND e.updated_at < $1::timestamptz
         AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days`,
-    [MATCH_RULES_SINCE, MAX_EVENT_ATTEMPTS],
+    [MATCH_RULES_SINCE],
+  );
+  // An outage can use up a job's attempts. Give it another go later, while fresh.
+  await query(
+    `UPDATE scheduled_job_ingestion_events e SET attempts=0, updated_at=NOW()
+       FROM jobs j, scheduled_candidate_logging_config c
+      WHERE j.id=e.job_id AND c.id = true AND c.is_enabled AND e.processing_status IN ('pending','failed')
+        AND e.attempts >= $1 AND e.updated_at < NOW() - INTERVAL '6 hours'
+        AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days`,
+    [MAX_EVENT_ATTEMPTS],
   );
   const recent = await queryOne<{ calls: number; failed: number }>(
     `SELECT COALESCE(SUM(ai_calls),0)::int AS calls, COALESCE(SUM(failed_count),0)::int AS failed
@@ -331,6 +344,15 @@ export async function continueScheduledCandidateLogging() {
   let retryAfterMs = 0;
   let capped = false;
   const beat = () => checkpointLoggingRun(run, state);
+  // A chunk that stops part way through a job, or hits a provider failure, is
+  // not a failed attempt at that job.
+  const refundAttempt = async (eventId: string) => {
+    const lease = leasePredicate(run, 2);
+    await leasedWrites(run, [{
+      text: `UPDATE scheduled_job_ingestion_events SET attempts=GREATEST(attempts-1,0) WHERE id=$1 AND ${lease.text}`,
+      values: [eventId, ...lease.values],
+    }]);
+  };
   try {
     const liveConfig = await queryOne<{is_enabled:boolean}>("SELECT is_enabled FROM scheduled_candidate_logging_config WHERE id = true");
     if (!liveConfig?.is_enabled) {
@@ -362,6 +384,7 @@ export async function continueScheduledCandidateLogging() {
       if (!(claimed as unknown[]).length) {state.completedEventIds.push(job.event_id);state.currentEventId=null;continue;}
       currentEventId=job.event_id;
       let aiFailed=false;
+      let providerFailed=false;
       if (!state.startedEventIds.includes(job.event_id)) {state.startedEventIds.push(job.event_id);run.jobs_seen++;}
       await beat();
       if (!job.is_active) {run.skipped_count++;}
@@ -412,18 +435,22 @@ export async function continueScheduledCandidateLogging() {
           // The model answered but its evidence did not hold up. Asking again at
           // temperature 0 gets the same answer, so this pair is decided.
           if (stage2.status==="failed" && !stage2.retryAfterMs && /invalid scheduled match evidence/i.test(stage2.failureReason)) {
+            state.providerFailures=0;
             console.warn(`[matching evidence rejected] ${stage2.failureReason.slice(0, 200)}`);
             await saveDecision(run,{...decision,status:"below_threshold",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
             run.skipped_count++;await beat();continue;
           }
           if (stage2.status==="failed") {
-            run.failed_count++; aiFailed=true;
+            run.failed_count++; aiFailed=true; providerFailed=true;
+            state.providerFailures=(state.providerFailures ?? 0)+1;
             await saveDecision(run,{...decision,status:"ai_failed",reason:stage2.failureReason,provider:stage2.provider,model:stage2.model});
             console.warn(`[matching check failed] ${stage2.provider} ${stage2.model ?? ""}: ${stage2.failureReason.slice(0, 300)}`);
             if (stage2.retryAfterMs) { retryAfterMs=stage2.retryAfterMs; break jobsLoop; }
+            if (state.providerFailures >= PROVIDER_FAILURE_LIMIT) { retryAfterMs=PROVIDER_PAUSE_MS; break jobsLoop; }
             if (checksAreFailing(run.ai_calls, run.failed_count)) break jobsLoop;
             await beat();continue;
           }
+          state.providerFailures=0;
           run.input_tokens+=stage2.inputTokens;run.output_tokens+=stage2.outputTokens;
           decision.resumeId=stage2.selectedResumeId ?? decision.resumeId;
           const quality=scheduledSuggestionQuality(stage2);
@@ -448,9 +475,10 @@ export async function continueScheduledCandidateLogging() {
       }
       // A job with a failed check stays waiting and is tried again.
       await setEventState(run,job.event_id,aiFailed?"failed":"complete");
+      if (providerFailed) await refundAttempt(job.event_id);
       state.completedEventIds.push(job.event_id);state.currentEventId=null;currentEventId=null;await beat();
     }
-    if (currentEventId) await setEventState(run,currentEventId,"pending");
+    if (currentEventId) { await setEventState(run,currentEventId,"pending"); await refundAttempt(currentEventId); }
     // An empty load also covers events whose job has since been deleted.
     const finished=!jobs.length||state.completedEventIds.length>=state.eventIds.length;
     const status=finished?"completed":capped||checksAreFailing(run.ai_calls, run.failed_count)?"partial":"running";
