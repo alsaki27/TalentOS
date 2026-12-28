@@ -90,7 +90,7 @@ describe("team activity report email helpers", () => {
     expect(html).toContain('color:#16275f;">SKARION</div>');
     expect(html).toContain("Daily team activity");
     expect(html).toContain("Application Engineer activity");
-    expect(html).toContain("Assigned grunter(s)");
+    expect(html).toContain("Assigned AE(s)");
     expect(html).toContain("Team comparison · scale 0–60");
     expect(html).toContain("Reviews completed");
     expect(html).toContain("60");

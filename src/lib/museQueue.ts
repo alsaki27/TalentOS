@@ -1,10 +1,10 @@
-/** Shared rules for the Muse Apply Queue and the Grunter Apply Queue. Safe to import in the browser. */
+/** Shared rules for the Muse Apply Queue and the Application Engineer (AE) Queue. Safe to import in the browser. */
 export const MUSE_STAGE = "ready_for_muse";
 export const GRUNTER_STAGE = "grunter_apply";
 export const MUSE_NUMBERS = [1, 2, 3] as const;
 
 export const MUSE_STAGE_LABEL = "Ready for Muse AI Apply";
-export const GRUNTER_STAGE_LABEL = "Grunter Apply (Muse stuck)";
+export const GRUNTER_STAGE_LABEL = "AE Queue (Muse stuck)";
 
 export function isMuseStage(stage: unknown): stage is typeof MUSE_STAGE | typeof GRUNTER_STAGE {
   return stage === MUSE_STAGE || stage === GRUNTER_STAGE;
@@ -53,11 +53,20 @@ export interface MuseTicket {
   stageChangedAt: string | null;
   stage: string;
   easyApply: boolean;
+  /** Another ticket for the same opening is already applied or queued. */
+  duplicate: boolean;
+  veryLargeCompany: boolean;
+  /** AI Apply still has a run waiting for this ticket. */
+  aiApplyQueued: boolean;
   questions: MuseQuestion[];
 }
 
 export interface MuseQueueData {
   tickets: MuseTicket[];
+  /** Applications marked applied from this queue since the viewer's midnight. */
+  appliedToday: MuseQueueEvent[];
+  /** Tickets Muse passed to the AE queue since the viewer's midnight. */
+  sentToGrunterToday: MuseQueueEvent[];
   /** Set when the signed-in person is one of the Muse logins. */
   viewerMuse: number | null;
 }
@@ -74,17 +83,89 @@ export function museInstructions(origin: string): string {
   return `You lead three workers: Muse 1, Muse 2 and Muse 3. Run them every 30 minutes and give each these rules.
 
 Work only from ${origin}/ai-apply-queue/muse. Never take tickets from Ready for AE Application.
-Each worker signs in with its own TalentOS login: MUSE1, Muse 2 or Muse 3.
+Each worker signs in with its own TalentOS login: MUSE1, Muse 2 or Muse 3. Never work through the Orchestrator login or anyone else's.
 
-1. Pick any ticket marked "Free" and claim it for one worker ("Claim for"). Claim one ticket per worker at a time, just before working it. A claimed ticket belongs to that worker only.
+1. Claim one "Free" ticket per worker ("Claim for"), just before working it.
 2. Finish your "Answered" tickets first. Leave "Needs answer" tickets for staff.
-3. Open the job, download the approved resume from the ticket, and send only that resume.
-4. Answer only from the candidate's TalentOS record, that resume and the answers on the ticket. Never guess.
-5. No answer: press "Ask a question", type the exact question, and claim another ticket.
-6. Cannot finish (CAPTCHA, LinkedIn Easy Apply, the candidate's own password needed, job closed, broken form): press "Send to Grunter queue" and say why.
-7. Press the employer's Submit once. Then "Upload proof", then "Mark applied".
-8. Claimed it but will not work it now: press "Release".
-9. Never apply to very large companies, or to the same job twice.
-10. Never change tickets through the database or MCP.
-11. After each run, report what was applied, what was sent to Grunter, and open questions.`;
+3. Open the job and really try to apply. Never decide from the link or the company name that it cannot be done.
+4. If the site needs an account and lets you create one for the candidate, create it and carry on.
+5. Download the approved resume from the ticket and send only that one.
+6. Answer only from the candidate's TalentOS record, that resume and the answers on the ticket. Never guess.
+7. No answer: press "Ask a question", type the exact question, and claim another ticket.
+8. Only when you tried and cannot finish (CAPTCHA, LinkedIn Easy Apply, an existing password you do not have, a human verification check, job closed, broken form): press "Send to AE queue" and say what stopped you.
+9. Press the employer's Submit once. Then "Upload proof", then "Mark applied". Never mark applied without proof.
+10. Claimed it but will not work it now: press "Release".
+11. Never apply to very large companies, or to the same job twice.
+12. Never change tickets, accounts or passwords through the database or MCP.
+13. After each run, report what was applied, sent on, and asked, counting only what TalentOS shows.`;
+}
+
+/** An application that left a queue today. */
+export interface MuseQueueEvent {
+  candidateId: string;
+  candidateName: string;
+}
+
+export interface MuseQueueSummary {
+  waiting: number;
+  /** Muse page: tickets each worker holds. */
+  claimed: Record<number, number>;
+  free: number;
+  needsAnswer: number;
+  /** AE page: why each ticket is there. The three add up to waiting. */
+  easyApply: number;
+  stuck: number;
+  otherWaiting: number;
+  /** Why Muse got stuck, most common first. */
+  reasons: { reason: string; count: number }[];
+  appliedToday: number;
+  sentToGrunterToday: number;
+}
+
+const STUCK_REASONS: [RegExp, string][] = [
+  [/captcha|robot|human check/i, "CAPTCHA"],
+  [/easy apply/i, "LinkedIn Easy Apply"],
+  [/password|log ?in|sign ?in|verification code|otp/i, "Sign-in or password needed"],
+  [/closed|expired|no longer|not accepting|filled/i, "Job closed"],
+  [/form|broken|error|upload|page|button|load/i, "Broken form or page"],
+];
+
+export function stuckCategory(reason: string | null | undefined): string {
+  return STUCK_REASONS.find(([pattern]) => pattern.test(reason ?? ""))?.[1] ?? "Other";
+}
+
+/** The numbers at the top of a queue page, for one candidate or for all of them. */
+export function queueSummary(data: MuseQueueData, candidateId: string): MuseQueueSummary {
+  const mine = <T extends { candidateId: string }>(rows: T[]) => candidateId ? rows.filter(row => row.candidateId === candidateId) : rows;
+  const tickets = mine(data.tickets);
+  const stuck = tickets.filter(ticket => ticket.stage === GRUNTER_STAGE);
+  const easyApply = tickets.filter(ticket => ticket.stage !== GRUNTER_STAGE && ticket.easyApply).length;
+  const reasons = new Map<string, number>();
+  for (const ticket of stuck) {
+    const reason = stuckCategory(ticket.stuckReason);
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  }
+  return {
+    waiting: tickets.length,
+    claimed: Object.fromEntries(MUSE_NUMBERS.map(number => [number, tickets.filter(ticket => ticket.claimedBy === number).length])),
+    free: tickets.filter(ticket => !ticket.claimedBy).length,
+    needsAnswer: tickets.filter(ticket => museTicketState(ticket) === "needs_answer").length,
+    easyApply,
+    stuck: stuck.length,
+    otherWaiting: tickets.length - stuck.length - easyApply,
+    reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 3),
+    appliedToday: mine(data.appliedToday).length,
+    sentToGrunterToday: mine(data.sentToGrunterToday).length,
+  };
+}
+
+/** Why a ticket sits in the AE queue. */
+export function aeQueueReason(ticket: Pick<MuseTicket, "stage" | "stuckReason" | "easyApply" | "veryLargeCompany" | "duplicate" | "resumeExportId" | "aiApplyQueued">): string {
+  if (ticket.stage === GRUNTER_STAGE) return `Muse got stuck: ${ticket.stuckReason || "no reason was saved."}`;
+  if (ticket.easyApply) return "LinkedIn Easy Apply. A person has to apply.";
+  if (ticket.veryLargeCompany) return "Very large company. Muse does not apply to these.";
+  if (ticket.duplicate) return "Possible duplicate of a ticket already applied or queued. Check before applying.";
+  if (!ticket.resumeExportId) return "No approved résumé PDF yet.";
+  if (ticket.aiApplyQueued) return "AI Apply has it queued.";
+  return "Ready for an AE to apply.";
 }

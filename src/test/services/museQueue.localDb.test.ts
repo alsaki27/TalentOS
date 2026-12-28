@@ -131,6 +131,8 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
       { stage: "ready_for_muse", reviewStatus: null });
     expect(await stageOf(id)).toEqual({ application_stage: "applied", ae_stage: "applied" });
     expect((await listMuseQueue("ready_for_muse", "Akash")).tickets).toEqual([]);
+    const museToday = await listMuseQueue("ready_for_muse", "Akash", new Date(Date.now() - 3600_000));
+    expect(museToday.appliedToday.length + museToday.sentToGrunterToday.length).toBeGreaterThan(0);
   });
 
   it("gives a ticket to only one of two workers claiming at once", async () => {
@@ -146,7 +148,9 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     const easy = await ticket(person, { easy: true });
     expect(await autoSendToMuse(easy, staff, async () => {})).toBe(false);
     await expect(moveMuseStage(easy, "ready_for_muse", staff)).rejects.toThrow("Easy Apply");
-    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id: easy, easyApply: true, stage: "ready_for_application" }]);
+    const aeQueue = (await listMuseQueue("grunter_apply", "Akash")).tickets;
+    // Every reviewed ticket that is not with Muse is in the AE queue, with why it is there.
+    expect(aeQueue.find(row => row.id === easy)).toMatchObject({ easyApply: true, stage: "ready_for_application" });
 
     const big = await ticket(person);
     await q("UPDATE jobs SET company='Amazon' WHERE id=(SELECT job_id FROM applications WHERE id=$1)", [big]);

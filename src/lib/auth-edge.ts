@@ -43,7 +43,7 @@ export const TEAM_ROLE_DEFINITIONS: Record<TeamRoleKey, TeamRoleDefinition> = {
   },
   application_engineer_grunter: {
     key: "application_engineer_grunter",
-    label: "Application Engineer (Grunter)",
+    label: "Application Engineer (AE)",
     accessRole: "application_engineer",
     roleVariant: "application_engineer_grunter",
   },

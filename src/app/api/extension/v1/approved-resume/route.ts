@@ -6,6 +6,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateExtension, extensionError, EXTENSION_SCOPES } from "@/lib/extensionAuth";
+import { attachmentHeader } from "@/lib/resumeFileName";
+import { approvedResumeFileName } from "@/server/services/approvedResumeFileName";
 import { queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
@@ -44,11 +46,11 @@ export async function GET(request: NextRequest) {
       return extensionError("validation_error", "This is not the current approved resume PDF.", 409);
     }
     const bytes = await readApprovedResumePdf(record, { allowStudioRecovery: recovery, signal: request.signal });
-    const fileName = record.file_name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+    const fileName = await approvedResumeFileName(applicationId, record.file_name);
     return new NextResponse(new Blob([new Uint8Array(bytes)]), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Disposition": attachmentHeader(fileName),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

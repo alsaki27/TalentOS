@@ -1,4 +1,4 @@
-// GET  ?view=muse|grunter -> tickets and who holds them
+// GET  ?view=muse|ae&since=<the viewer's midnight> -> tickets, who holds them, and today's numbers
 // POST { action } -> claim, release, move, ask, answer
 
 import { NextRequest, NextResponse } from "next/server";
@@ -27,9 +27,12 @@ function failure(error: unknown) {
 export async function GET(request: NextRequest) {
   const { context, response } = await requireCurrentUser(APPLICATION_WORKER_ROLES);
   if (response) return response;
-  const stage = request.nextUrl.searchParams.get("view") === "grunter" ? GRUNTER_STAGE : MUSE_STAGE;
+  const stage = ["ae", "grunter"].includes(request.nextUrl.searchParams.get("view") ?? "") ? GRUNTER_STAGE : MUSE_STAGE;
+  // "Today" is the viewer's day. Ignore anything that is not within the last two days.
+  const asked = Date.parse(request.nextUrl.searchParams.get("since") ?? "");
+  const since = asked <= Date.now() && asked > Date.now() - 48 * 3600 * 1000 ? new Date(asked) : undefined;
   try {
-    return NextResponse.json(await listMuseQueue(stage, context!.profile.display_name ?? ""),
+    return NextResponse.json(await listMuseQueue(stage, context!.profile.display_name ?? "", since),
       { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return failure(error);

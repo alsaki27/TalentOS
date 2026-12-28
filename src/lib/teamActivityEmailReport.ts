@@ -258,7 +258,7 @@ export function renderTeamActivityEmail(options: {
     const reviewerName = group.reviewer?.display_name ?? "Other AE";
     const grunterLabel = group.grunters.length
       ? group.grunters.map((member) => `${member.display_name} · ${number(member.applications_applied)} applied`).join(", ")
-      : "No assigned grunter";
+      : "No assigned AE";
     const bars = [
       { label: "Applied", value: group.applications_applied, color: "#e97132" },
       { label: "Reviews", value: group.applications_reviewed, color: "#156082" },
@@ -323,7 +323,7 @@ export function renderTeamActivityEmail(options: {
         <table class="report-table" role="table" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;table-layout:fixed;border:1px solid #dce3ec;border-collapse:collapse;">
           <thead><tr style="background:#16275f;color:#ffffff;">
             <th align="center" style="width:19%;padding:10px 8px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Reviewer</th>
-            <th align="center" style="width:31%;padding:10px 8px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Assigned grunter(s)</th>
+            <th align="center" style="width:31%;padding:10px 8px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Assigned AE(s)</th>
             <th align="center" style="width:10%;padding:10px 5px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Jobs added</th>
             <th align="center" style="width:13%;padding:10px 5px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Logged</th>
             <th align="center" style="width:14%;padding:10px 5px;text-align:center;font:700 11px/1.3 Arial,sans-serif;">Reviews</th>
@@ -335,7 +335,7 @@ export function renderTeamActivityEmail(options: {
       <tr><td class="email-section" style="padding:8px 22px 10px;background:#ffffff;font:700 14px/1.4 Arial,sans-serif;color:#17213b;">Team comparison · scale 0–${scale}</td></tr>
       <tr><td style="padding:0 18px 18px;background:#ffffff;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border:1px solid #dce3ec;border-collapse:collapse;">
-          <thead><tr><th align="left" style="width:32%;padding:9px 6px;background:#f3f6fa;font:700 10px Arial,sans-serif;color:#52647d;">Reviewer · grunter</th><th style="padding:9px 6px;background:#f3f6fa;"><span style="font:700 10px Arial,sans-serif;color:#e97132;">■ Marked applied</span><span style="padding-left:12px;font:700 10px Arial,sans-serif;color:#156082;">■ Reviews completed</span></th></tr></thead>
+          <thead><tr><th align="left" style="width:32%;padding:9px 6px;background:#f3f6fa;font:700 10px Arial,sans-serif;color:#52647d;">Reviewer · AE</th><th style="padding:9px 6px;background:#f3f6fa;"><span style="font:700 10px Arial,sans-serif;color:#e97132;">■ Marked applied</span><span style="padding-left:12px;font:700 10px Arial,sans-serif;color:#156082;">■ Reviews completed</span></th></tr></thead>
           <tbody>${chartRows || `<tr><td colspan="2" style="padding:14px;font:13px Arial,sans-serif;color:#65708a;">No comparison data available.</td></tr>`}</tbody>
           <tfoot><tr><td></td><td style="padding:5px 5px 0;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>${[0, 0.2, 0.4, 0.6, 0.8, 1].map((fraction) => `<td align="${fraction === 0 ? "left" : fraction === 1 ? "right" : "center"}" style="font:9px Arial,sans-serif;color:#667b98;">${number(Math.round(scale * fraction))}</td>`).join("")}</tr></table></td></tr></tfoot>
         </table>

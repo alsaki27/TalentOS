@@ -72,7 +72,7 @@ export function CandidateApplicationTeam({candidateId,canManage}: {candidateId:s
         <option value="">Unassigned</option>
         {choices.filter(m=>m.assignmentRole==="manager").map(m=><option key={m.userId} value={m.userId} disabled={!m.eligible}>{memberLabel(m)}</option>)}
       </select></label>
-      <fieldset disabled={saving}><legend>Application Grunters</legend>
+      <fieldset disabled={saving}><legend>Application Engineers (AE)</legend>
         {choices.filter(m=>m.assignmentRole==="grunter").map(m=><label key={m.userId} className={styles.teamChoice}>
           <input type="checkbox" checked={grunters.includes(m.userId)} disabled={!m.eligible && !grunters.includes(m.userId)}
             onChange={e=>{
@@ -80,13 +80,13 @@ export function CandidateApplicationTeam({candidateId,canManage}: {candidateId:s
               setGrunters(ids=>checked ? [...ids,m.userId] : ids.filter(id=>id!==m.userId));
             }} />
           {memberLabel(m)}</label>)}
-        {!choices.some(m=>m.assignmentRole==="grunter") && <p className="muted">No active Application Grunters available.</p>}
+        {!choices.some(m=>m.assignmentRole==="grunter") && <p className="muted">No active Application Engineers available.</p>}
       </fieldset>
       <div className="action-group"><button type="submit" className="btn-primary btn-sm" disabled={saving}>{saving ? "Saving…" : "Save assignments"}</button>
         <button type="button" className="btn-outline btn-sm" disabled={saving} onClick={()=>setEditing(false)}>Cancel</button></div>
     </form> : <dl className={styles.teamSummary}>
       <div><dt>Application Manager</dt><dd>{team.members.filter(m=>m.assignmentRole==="manager").map(memberLabel).join(", ") || "Unassigned"}</dd></div>
-      <div><dt>Application Grunters</dt><dd>{team.members.filter(m=>m.assignmentRole==="grunter").map(memberLabel).join(", ") || "Unassigned"}</dd></div>
+      <div><dt>Application Engineers (AE)</dt><dd>{team.members.filter(m=>m.assignmentRole==="grunter").map(memberLabel).join(", ") || "Unassigned"}</dd></div>
     </dl>)}
   </section>;
 }

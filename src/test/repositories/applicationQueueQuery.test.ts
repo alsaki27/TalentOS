@@ -60,13 +60,13 @@ describe("application queue query", () => {
     vi.stubEnv("BROWSER_WORKER_QUEUE_ENABLED","true");
     vi.stubEnv("AI_APPLY_QUEUE_ENABLED","true");
     try {
-      vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_history:4,all:9,mine:1,ae_review:2,ae_application:3,workflow:5,failed:6});
+      vi.mocked(queryOne).mockResolvedValueOnce({ai_apply_history:4,all:9,mine:1,ae_review:2,with_muse:3,with_ae:4,workflow:5,failed:6});
       const result = await listApplicationQueue({view:"ai_apply_history",includeItems:false});
       const counted = [...String(vi.mocked(queryOne).mock.calls[0][0]).matchAll(/::int AS "(\w+)"/g)].map(match => match[1]);
-      expect(counted).toEqual(["ai_apply_history","all","mine","ae_review","ae_application","workflow","failed",
+      expect(counted).toEqual(["ai_apply_history","all","mine","ae_review","with_muse","with_ae","workflow","failed",
         "ai_apply_open","ai_apply","ai_apply_attention","ai_apply_applied"]);
       expect(result.total).toBe(4);
-      expect(result.stats).toEqual({all:9,mine:1,pendingAeReview:2,pendingAeApplication:3,aiPipeline:5,failed:6});
+      expect(result.stats).toEqual({all:9,mine:1,pendingAeReview:2,withMuse:3,withAes:4,aiPipeline:5,failed:6});
     } finally { vi.unstubAllEnvs(); }
   });
 
@@ -236,7 +236,7 @@ describe("application queue query", () => {
     });
     vi.mocked(queryOne).mockImplementation(async () => {
       order.push("counts-start");
-      return { all: 0, mine: 0, ae_review: 0, ae_application: 0, workflow: 0, failed: 0 } as any;
+      return { all: 0, mine: 0, ae_review: 0, with_muse: 0, with_ae: 0, workflow: 0, failed: 0 } as any;
     });
 
     await listApplicationQueue({ page: 1, pageSize: 25 });
@@ -259,7 +259,7 @@ describe("application queue query", () => {
   });
 
   it("loads exact aggregate counts without hydrating queue rows", async () => {
-    vi.mocked(queryOne).mockResolvedValueOnce({ all: 18, mine: 4, ae_review: 3, ae_application: 2, workflow: 5, failed: 1 } as any);
+    vi.mocked(queryOne).mockResolvedValueOnce({ all: 18, mine: 4, ae_review: 3, with_muse: 2, with_ae: 2, workflow: 5, failed: 1 } as any);
 
     const result = await listApplicationQueue({ page: 1, pageSize: 25, includeItems: false, includeStats: true });
 
