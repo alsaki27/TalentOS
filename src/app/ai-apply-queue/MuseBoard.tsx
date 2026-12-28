@@ -42,6 +42,8 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
   const [data, setData] = useState<MuseQueueData | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // Stays on the row until the next action. The 15 second refresh must not hide why a save was refused.
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // "all", "free", "1", "2" or "3".
   const [filter, setFilter] = useState("all");
@@ -69,12 +71,13 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function run(action: () => Promise<string>) {
+  async function run(action: () => Promise<string>, ticketId = "") {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
     setMessage("");
     setError("");
+    setRefused(null);
     try {
       const done = await action();
       await load();
@@ -82,7 +85,9 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       return true;
     } catch (cause) {
       await load();
-      setError(cause instanceof Error ? cause.message : "That did not work.");
+      const text = cause instanceof Error ? cause.message : "That did not work.";
+      if (ticketId) setRefused({ id: ticketId, text });
+      else setError(text);
       return false;
     } finally {
       working.current = false;
@@ -93,7 +98,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
   const post = (body: Record<string, unknown>, done: string) => run(async () => {
     await jsonRequest("/api/muse-queue", "POST", body);
     return done;
-  });
+  }, typeof body.applicationId === "string" ? body.applicationId : "");
 
   function uploadProof(ticket: MuseTicket) {
     const input = document.createElement("input");
@@ -108,7 +113,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
         const response = await fetch(`/api/applications/${ticket.id}/proof`, { method: "POST", body: form });
         if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Proof upload failed.");
         return "Proof uploaded.";
-      });
+      }, ticket.id);
     };
     input.click();
   }
@@ -118,7 +123,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
     void run(async () => {
       await jsonRequest(`/api/applications/${ticket.id}`, "PATCH", { ae_stage: "applied" });
       return "Marked AE Applied.";
-    });
+    }, ticket.id);
   };
 
   // Anyone with a ticket here or a number today, so finished candidates can still be picked.
@@ -217,6 +222,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
               </div>)}
             </td>
             <td data-label="Actions"><div className={styles.rowActions}>
+              {refused?.id === ticket.id && <p className="alert alert-error" role="alert" style={{ width: "100%" }}>Not saved. {refused.text}</p>}
               <Link className={styles.control} href={`/application-queue?applicationId=${ticket.id}`}>Open in App Queue</Link>
               {ae
                 ? ticket.stage === GRUNTER_STAGE && !ticket.easyApply && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(

@@ -456,8 +456,10 @@ export async function updateApplication(id: string, input: UpdateApplicationInpu
   let result: ApplicationRow | null;
   if (isAiApplyQueueEnabled() && (input.ae_stage === "applied" || input.status === "applied")) {
     const connection = sql();
-    const [, held, rows] = await connection.transaction<ApplicationRow[]>([
+    const [, , held, rows] = await connection.transaction<ApplicationRow[]>([
       connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
+      // Workers skip locked runs, so a waiting run cannot be claimed while the application is recorded.
+      connection.query("SELECT id FROM browser_worker_queue_jobs WHERE application_id=$1 AND queue_lane='ai_apply' AND status='queued' FOR UPDATE",[id]),
       connection.query(`SELECT id FROM applications WHERE id=$1 AND (${appliedBlockedSql(input.ae_stage === "applied", expected?.stage)})`,[id]),
       connection.query(statement, values),
     ]);
@@ -857,7 +859,8 @@ export async function listApplicationQueue(
   const defaultActivity = aeStageFilter === "ready_for_review" ? reviewActivity : activity("a.created_at");
   // Tickets AI Apply is working on are left to it. They still count as waiting for an AE, so "With AEs"
   // and "With Muse" together cover every reviewed ticket that is not applied.
-  const notAiOwned = aiEnabled && !aiView ? ` AND NOT (${aiApplyOwnsTicket})` : "";
+  // A link to one ticket shows it whoever holds it, so the page is never empty.
+  const notAiOwned = aiEnabled && !aiView && !queryParams.applicationId ? ` AND NOT (${aiApplyOwnsTicket})` : "";
   const viewPredicates = {
     ai_apply: aiEnabled ? aiApplyInProgress : "FALSE",
     ai_apply_history: aiEnabled ? aiApplyHistoryVisible : "FALSE",
