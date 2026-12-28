@@ -7,6 +7,7 @@ import {
   scoreStage1, scoreStage2, SCHEDULED_LOGGING_AUTOMATION_ID,
   type CandidatePriority, type ScoringCandidate, type ScoringResume, type ScoringJob,
 } from "@/server/services/candidateJobScoring";
+import { prefilterReason, rolesOf } from "@/lib/matchPrefilter";
 
 // Re-exported for existing test coverage and any other callers that still
 // import these from here rather than the shared scoring module directly.
@@ -262,6 +263,9 @@ export const MATCH_RULES_SINCE = "2026-12-27T23:20:00Z";
 // they are now kept, with those points marked unknown.
 export const EVIDENCE_RULES_SINCE = "2026-12-28T02:55:00Z";
 const DISCARDED_ANSWER = "Invalid scheduled match evidence";
+// Near misses scored before the line-numbered prompt are asked about again.
+export const PROMPT_RULES_SINCE = "2026-12-28T10:35:00Z";
+const NEAR_MISS_SCORE = 50;
 // When nearly every check fails, something is broken for all of them: stop
 // spending, and try again an hour later.
 const checksAreFailing = (calls: number, failed: number) => failed >= 20 && failed >= calls * 0.8;
@@ -282,8 +286,9 @@ export async function enqueueArrivalMatching(now = new Date()) {
       WHERE j.id=e.job_id AND c.id = true AND c.is_enabled AND e.processing_status='complete'
         AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days
         AND EXISTS (SELECT 1 FROM scheduled_candidate_logging_decisions d WHERE d.ingestion_event_id=e.id
-          AND d.status='below_threshold' AND d.reason LIKE $2 AND d.updated_at < $1::timestamptz)`,
-    [EVIDENCE_RULES_SINCE, `${DISCARDED_ANSWER}%`],
+          AND d.status='below_threshold' AND ((d.reason LIKE $2 AND d.updated_at < $1::timestamptz)
+            OR (d.provider IS NOT NULL AND d.match_score >= $3 AND d.updated_at < $4::timestamptz)))`,
+    [EVIDENCE_RULES_SINCE, `${DISCARDED_ANSWER}%`, NEAR_MISS_SCORE, PROMPT_RULES_SINCE],
   );
   // An outage can use up a job's attempts. Give it another go later, while fresh.
   await query(
@@ -411,10 +416,12 @@ export async function continueScheduledCandidateLogging() {
         for (const candidate of candidates) {
           if (Date.now() >= deadline - 3_000) break jobsLoop;
           const resumes=(resumesByCandidate.get(candidate.id) ?? []).filter(resume => resume.status === "approved");
-          const prior=await queryOne<{status:string;updated_at:string;run_id:string;reason:string|null}>(`SELECT status,updated_at,run_id,reason FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
+          const prior=await queryOne<{status:string;updated_at:string;run_id:string;reason:string|null;match_score:number|null;provider:string|null}>(`SELECT status,updated_at,run_id,reason,match_score,provider FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
           const discarded = prior?.status === "below_threshold" && !!prior.reason?.startsWith(DISCARDED_ANSWER)
             && new Date(prior.updated_at) < new Date(EVIDENCE_RULES_SINCE);
-          if (prior && !discarded && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
+          const nearMiss = prior?.status === "below_threshold" && !!prior.provider && (prior.match_score ?? 0) >= NEAR_MISS_SCORE
+            && new Date(prior.updated_at) < new Date(PROMPT_RULES_SINCE);
+          if (prior && !discarded && !nearMiss && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
             && (FINAL_STATUSES.includes(prior.status) || new Date(prior.updated_at) >= new Date(MATCH_RULES_SINCE))) continue;
           // Already failed in this run: a later run retries it. Trying again here
           // would restart the job every chunk and never get past it.
@@ -439,6 +446,12 @@ export async function continueScheduledCandidateLogging() {
             await saveDecision(run,{...decision,score:stage1.bestScore,status:"below_threshold",reason:`Keyword/ATS score ${stage1.bestScore} is below the ${config.match_threshold}% Stage 1 floor.`});
             run.skipped_count++;await beat();continue;
           }
+          const misfit=prefilterReason({title:job.title,description,roles:rolesOf(candidate.preferences,resumes),
+            resumes:resumes.map(resume => typeof resume.content === "string" ? resume.content : JSON.stringify(resume.content))});
+          if (misfit) {
+            await saveDecision(run,{...decision,status:"below_threshold",reason:`Skipped before the AI check: ${misfit}`});
+            run.skipped_count++;await beat();continue;
+          }
           if (run.ai_calls>=config.ai_calls_per_run || run.applications_created>=config.max_applications_per_run) {capped=true;break jobsLoop;}
           // Yield before starting paid work unless the full check window and
           // its persistence margin fit. A short remaining chunk must not
@@ -447,7 +460,7 @@ export async function continueScheduledCandidateLogging() {
           // Reserve before spending: a terminated chunk cannot reset the per-run AI budget.
           run.ai_calls++;run.candidate_pairs_scored++;await beat();
           const stage2=await scoreStage2({customPrompt:config.custom_prompt,job:scoringJob,candidate,resume:stage1.bestResume,
-            description,approvedResumes:resumes,deterministicScore:stage1.bestScore,runId:run.id,
+            description,approvedResumes:resumes,deterministicScore:stage1.bestScore,runId:run.id,promptVersion:"lines",
             scheduledExecution:{deadlineAt:Math.min(deadline-CHUNK_FLUSH_MARGIN_MS,Date.now()+AI_CHECK_BUDGET_MS)},
           });
           await beat(); // Verify the lease again before any result can change a decision.

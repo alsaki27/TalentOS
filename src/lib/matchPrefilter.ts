@@ -73,3 +73,9 @@ export function prefilterReason(input: { title: string; description: string; res
   if (needed !== null && needed >= experience + 3) return "Asks for far more experience.";
   return null;
 }
+
+/** The role words a candidate is being placed for, from preferences and resumes. */
+export function rolesOf(preferences: Record<string, unknown>, resumes: { target_roles?: unknown; target_industry?: string | null; name?: string | null }[]): string {
+  return [preferences?.roles, ...resumes.flatMap((r) => [r.target_industry, r.name, ...(Array.isArray(r.target_roles) ? r.target_roles : [])])]
+    .filter((value): value is string => typeof value === "string").join("\n");
+}

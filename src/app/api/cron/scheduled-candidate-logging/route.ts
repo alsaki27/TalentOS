@@ -2,7 +2,6 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { enqueueArrivalMatching, enqueueScheduledCandidateLogging, continueScheduledCandidateLogging } from "@/server/services/scheduledCandidateLoggingService";
 import { scheduledLoggingDay } from "@/lib/scheduledLoggingSchedule";
-import { matchEvaluationStep } from "@/server/services/matchEvaluationService";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
@@ -15,7 +14,6 @@ function authorized(request: NextRequest): boolean {
 export async function POST(request: NextRequest) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const requestedTrigger = request.headers.get("x-scheduled-logging-trigger");
-  const evaluation = requestedTrigger === "tick" ? matchEvaluationStep() : Promise.resolve();
   try {
     // Minute ticks resume existing work, then start a batch for any fresh jobs
     // that have arrived. That also catches up after a missed or failed tick.
@@ -39,7 +37,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       error: error instanceof Error ? error.message : "Scheduled candidate logging failed.",
     }, { status: 500 });
-  } finally {
-    await evaluation;
   }
 }

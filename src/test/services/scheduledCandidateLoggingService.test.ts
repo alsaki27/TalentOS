@@ -211,6 +211,21 @@ describe("runScheduledCandidateLogging", () => {
     expect(mocks.scoreStage2).toHaveBeenCalledTimes(1);
   });
 
+  it("skips an obvious misfit without spending an AI check", async () => {
+    wireQueryOne();
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM scheduled_job_ingestion_events e JOIN jobs j")) return [job({ title: "Registered Nurse" })];
+      if (sql.includes("FROM candidates c")) return [candidateRow(candidateAId)];
+      if (sql.includes("FROM base_resumes WHERE candidate_id")) return [{ ...resumeRow(resumeAId, candidateAId), name: "CAD drafter" }];
+      return [];
+    });
+    mocks.scoreStage1.mockReturnValue({ bestResume: resumeRow(resumeAId, candidateAId), bestScore: 90, hardGates: [], rankedResumes: [] });
+
+    await runScheduledCandidateLogging({ triggerType: "manual" });
+
+    expect(mocks.scoreStage2).not.toHaveBeenCalled();
+  });
+
   it("blocks unresolved mandatory gates before spending on Stage 2", async () => {
     wireQueryOne();
     mocks.query.mockImplementation(async (sql: string) => {
