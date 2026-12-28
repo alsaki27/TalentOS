@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
         rowUpdates.reviewed_at = changedAt;
       }
       if (markingApplied && previousStage === "ready_for_muse") {
-        failed.push({ id, error: "A Muse ticket needs proof. Mark it applied from the Muse Apply Queue." });
+        failed.push({ id, error: "Mark a Muse ticket applied from the Muse Apply Queue, one at a time." });
         continue;
       }
       if (markingApplied) {

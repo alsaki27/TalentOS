@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE, museInstructions, museTicketState, queueSummary,
+  aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_PROOF_REQUIRED, MUSE_STAGE, museInstructions, museTicketState, queueSummary,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
 import { QueueSwitcher } from "./QueueSwitcher";
@@ -100,7 +100,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
     return done;
   }, typeof body.applicationId === "string" ? body.applicationId : "");
 
-  function uploadProof(ticket: MuseTicket) {
+  function uploadProof(ticket: Pick<MuseTicket, "id">) {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*,.pdf";
@@ -174,6 +174,26 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       </p>}
     </section>}
 
+    {!ae && !!data?.appliedWithoutProof?.length && <section aria-label="Applied with no proof" className={styles.panel} style={{ padding: "1rem" }}>
+      <details>
+        <summary><strong>Applied with no proof ({data.appliedWithoutProof.length})</strong> (check these)</summary>
+        <div className={styles.scroll}><table className={styles.table}>
+          <thead><tr><th scope="col">Candidate / ticket</th><th scope="col">Job</th><th scope="col">Marked applied by</th><th scope="col">Actions</th></tr></thead>
+          <tbody>{data.appliedWithoutProof.filter(row => !candidate || row.candidateName === candidates.find(([id]) => id === candidate)?.[1]).map(row => <tr key={row.id}>
+            <td data-label="Candidate / ticket"><strong>{row.candidateName}</strong>
+              <small className={styles.line}><Link className={styles.textLink} href={`/application-queue?applicationId=${row.id}`}>{row.appNumber ? `A#${row.appNumber}` : "Open ticket"}</Link>{" · "}<strong>No proof</strong></small></td>
+            <td data-label="Job"><strong>{row.jobTitle || "Job unavailable"}</strong><small className={styles.line}>{row.company}</small></td>
+            <td data-label="Marked applied by">{row.markedBy || "Unknown"}
+              <small className={styles.line}>{row.markedAt ? new Date(row.markedAt).toLocaleString() : ""}</small></td>
+            <td data-label="Actions"><div className={styles.rowActions}>
+              {refused?.id === row.id && <p className="alert alert-error" role="alert" style={{ width: "100%" }}>Not saved. {refused.text}</p>}
+              <button type="button" className={styles.control} disabled={busy} onClick={() => uploadProof(row)}>Upload proof</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>
+    </section>}
+
     <section aria-label="Tickets" className={styles.panel} style={{ padding: "1rem" }} aria-busy={!data}>
       <div className={styles.viewBar}>
         <label>Candidate <select className="input" style={{ width: "auto" }} value={candidate} onChange={event => setCandidate(event.target.value)}>
@@ -243,8 +263,8 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
                 </>}
               {mayAct && <>
               <button type="button" className={styles.control} disabled={busy} onClick={() => uploadProof(ticket)}>{ticket.hasProof ? "Replace proof" : "Upload proof"}</button>
-              <button type="button" className="btn-primary btn-compact" disabled={busy || (!ae && !ticket.hasProof)}
-                title={!ae && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
+              <button type="button" className="btn-primary btn-compact" disabled={busy || (!ae && MUSE_PROOF_REQUIRED && !ticket.hasProof)}
+                title={!ae && MUSE_PROOF_REQUIRED && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
               {ticket.stage !== "ready_for_application" && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
                 { action: "move", applicationId: ticket.id, to: "ready_for_application" },
                 "Moved to Ready for AE Application. To have a worker try it now, press Reset on it in AI Apply workers.")}>Back to AI Apply</button>}
