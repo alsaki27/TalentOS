@@ -12,7 +12,8 @@ describe("evidence quotes", () => {
   it("accepts a quote whose punctuation was tidied", () => {
     expect(() => parseScheduledAssessment(assessment("Designed drainage systems for county roads"), description, resume)).not.toThrow();
   });
-  it("still rejects words that are not in the resume", () => {
-    expect(() => parseScheduledAssessment(assessment("Designed stormwater systems for county roads"), description, resume)).toThrow();
+  it("never counts words that are not in the resume", () => {
+    expect(parseScheduledAssessment(assessment("Designed stormwater systems for county roads"), description, resume).requirements[0])
+      .toMatchObject({ assessment: "unknown", resume_quote: "" });
   });
 });

@@ -254,6 +254,10 @@ export const DAILY_AI_CHECKS = 2000;
 // Decisions made before the matching rules last changed are made again while
 // the job is still fresh.
 export const MATCH_RULES_SINCE = "2026-12-27T23:20:00Z";
+// Answers discarded over unverifiable quotes before this are asked for again:
+// they are now kept, with those points marked unknown.
+export const EVIDENCE_RULES_SINCE = "2026-12-28T02:55:00Z";
+const DISCARDED_ANSWER = "Invalid scheduled match evidence";
 // When nearly every check fails, something is broken for all of them: stop
 // spending, and try again an hour later.
 const checksAreFailing = (calls: number, failed: number) => failed >= 20 && failed >= calls * 0.8;
@@ -267,6 +271,15 @@ export async function enqueueArrivalMatching(now = new Date()) {
         AND e.updated_at < $1::timestamptz
         AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days`,
     [MATCH_RULES_SINCE],
+  );
+  await query(
+    `UPDATE scheduled_job_ingestion_events e SET processing_status='failed', attempts=0, updated_at=NOW()
+       FROM jobs j, scheduled_candidate_logging_config c
+      WHERE j.id=e.job_id AND c.id = true AND c.is_enabled AND e.processing_status='complete'
+        AND j.posted_at::date > (NOW() AT TIME ZONE 'UTC')::date - c.job_freshness_days
+        AND EXISTS (SELECT 1 FROM scheduled_candidate_logging_decisions d WHERE d.ingestion_event_id=e.id
+          AND d.status='below_threshold' AND d.reason LIKE $2 AND d.updated_at < $1::timestamptz)`,
+    [EVIDENCE_RULES_SINCE, `${DISCARDED_ANSWER}%`],
   );
   // An outage can use up a job's attempts. Give it another go later, while fresh.
   await query(
@@ -394,8 +407,10 @@ export async function continueScheduledCandidateLogging() {
         for (const candidate of candidates) {
           if (Date.now() >= deadline - 3_000) break jobsLoop;
           const resumes=(resumesByCandidate.get(candidate.id) ?? []).filter(resume => resume.status === "approved");
-          const prior=await queryOne<{status:string;updated_at:string;run_id:string}>(`SELECT status,updated_at,run_id FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
-          if (prior && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
+          const prior=await queryOne<{status:string;updated_at:string;run_id:string;reason:string|null}>(`SELECT status,updated_at,run_id,reason FROM scheduled_candidate_logging_decisions WHERE ingestion_event_id=$1 AND candidate_id=$2`,[job.event_id,candidate.id]);
+          const discarded = prior?.status === "below_threshold" && !!prior.reason?.startsWith(DISCARDED_ANSWER)
+            && new Date(prior.updated_at) < new Date(EVIDENCE_RULES_SINCE);
+          if (prior && !discarded && ["below_threshold","ineligible","existing_application","no_approved_resume","description_unavailable","application_created","pending_review"].includes(prior.status)
             && (FINAL_STATUSES.includes(prior.status) || new Date(prior.updated_at) >= new Date(MATCH_RULES_SINCE))) continue;
           // Already failed in this run: a later run retries it. Trying again here
           // would restart the job every chunk and never get past it.
