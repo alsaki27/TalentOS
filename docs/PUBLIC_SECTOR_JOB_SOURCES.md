@@ -37,6 +37,7 @@ given written permission.
 | de | State of Delaware (JobAps), added 2026-12-28 | 210 |
 | il, in | State boards of Illinois, Indiana (SuccessFactors), added 2026-12-28; no terms seen on the boards | 366, 470 |
 | nc, ne | State boards of North Carolina, Nebraska (Workday), added 2026-12-28; no terms seen on the pages read | 922, 317 |
+| 22 more | Cities, counties, universities and authorities on Workday, PageUp and SuccessFactors, added 2026-12-28 (ids end in the state code) | not counted |
 | ny | New York State | 1,742 |
 | tasa | Texas school districts (TASA Career Center) | 306 |
 | nyc | City of New York open data | 1,472 |
@@ -68,6 +69,14 @@ It is written from the API documentation and has not run against the API.
   requests) to the script on 2026-12-28.
 - Georgia: the search page has a bot check.
 
+The 2026-12-28 additions were tested with `--check` on GitHub. Terms were
+looked for briefly, mostly on the employer's own website, so "none found" is
+thin evidence. Left out because their terms bar copying or commercial reuse:
+Hillsborough County Sheriff, New Jersey Institute of Technology, New Mexico
+State University, Research Foundation of CUNY, SEPTA, CPS Energy, Metropolitan
+Washington Airports Authority and Waukesha County. Many Workday sites answered
+"too many requests" to GitHub and were not added.
+
 ## Adding a source
 
 Check robots.txt and the terms first. Then add a line to
@@ -75,6 +84,7 @@ Check robots.txt and the terms first. Then add a line to
 the script, and run:
 
 ```bash
+python scripts/public_sector_ingest.py --source <id> --check
 python scripts/public_sector_ingest.py --source <id> --dry-run --limit 3
 python -m unittest scripts/test_public_sector_ingest.py
 ```

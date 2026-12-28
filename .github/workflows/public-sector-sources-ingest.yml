@@ -25,6 +25,10 @@ on:
         description: "Most postings to send this run (0 = no limit). Blank = repository variable PUBLIC_SECTOR_LIMIT, else no limit."
         required: false
         default: ""
+      check:
+        description: Only test that the sources can be read (sends nothing)
+        type: boolean
+        default: false
       dry_run:
         description: "If true, fetch and filter but don't POST to TalentOS."
         required: false
@@ -43,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: neon-cloudflare-migration
+          ref: ${{ github.event.inputs.check == 'true' && github.ref_name || 'neon-cloudflare-migration' }}
 
       - uses: actions/setup-python@v5
         with:
@@ -63,10 +67,14 @@ jobs:
           MATCH: ${{ github.event.inputs.match || vars.PUBLIC_SECTOR_MATCH || 'fields' }}
           LIMIT: ${{ github.event.inputs.limit || vars.PUBLIC_SECTOR_LIMIT || '0' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          CHECK: ${{ github.event.inputs.check || 'false' }}
         run: |
           ARGS=(--source "$SOURCE" --match "$MATCH" --limit "$LIMIT")
           if [ "$DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)
+          fi
+          if [ "$CHECK" = "true" ]; then
+            ARGS+=(--check)
           fi
           python scripts/public_sector_ingest.py "${ARGS[@]}"
 
@@ -79,7 +87,7 @@ jobs:
         #
         # always() so that when one board fails, the jobs the others staged are
         # still processed.
-        if: always() && github.event.inputs.dry_run != 'true'
+        if: always() && github.event.inputs.dry_run != 'true' && github.event.inputs.check != 'true'
         env:
           BASE_URL: ${{ vars.TALENTOS_BASE_URL || 'https://talent.skarion.com' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
