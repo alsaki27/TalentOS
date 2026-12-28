@@ -162,6 +162,10 @@ export async function POST(req: NextRequest) {
         rowUpdates.reviewed_by_user_id = actor.userId;
         rowUpdates.reviewed_at = changedAt;
       }
+      if (markingApplied && previousStage === "ready_for_muse") {
+        failed.push({ id, error: "A Muse ticket needs proof. Mark it applied from the Muse Apply Queue." });
+        continue;
+      }
       if (markingApplied) {
         Object.assign(rowUpdates, buildAppliedApplicationUpdates(current, actor, changedAt));
         const reviewStatus = rowUpdates.review_status ?? current.review_status;

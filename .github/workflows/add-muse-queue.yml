@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Apply only migration 224 and verify it
+      - name: Apply only migrations 224 and 225 and verify them
         env:
           DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
         run: |
@@ -22,9 +22,10 @@ jobs:
           test -n "$DATABASE_URL"
           if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
             -f sql/neon_fixes/224_muse_apply_queue.sql \
-            -c "SELECT candidate_id, muse_number FROM muse_candidate_assignments LIMIT 0" \
+            -f sql/neon_fixes/225_muse_claims.sql \
+            -c "SELECT application_id, muse_number FROM muse_claims LIMIT 0" \
             -c "SELECT id, application_id, question, answer FROM muse_questions LIMIT 0" 2>/dev/null
           then
-            echo "::error::Migration 224 failed or could not be verified."
+            echo "::error::Migration 224 or 225 failed or could not be verified."
             exit 1
           fi
