@@ -3,6 +3,7 @@ import { assertTicketAllowed } from "@/server/services/ticketGate";
 import { authenticateMcp, auditMcp, type McpScope } from "@/lib/mcpAuth";
 import { query, queryOne } from "@/server/db/neon";
 import { assertNotWithMuse, getApplyQueue, getTicketAnswers, markApplied, recordTicketAnswer, resolveKeyActor } from "@/server/services/mcpApplyService";
+import { answerLabWorkerQuestion, getLabWorkerStatus, sendToLabWorker } from "@/server/services/mcpLabWorkerService";
 import { retryWorkflow, regenerateAiWorkflowForApplication, triggerAiWorkflowForApplication } from "@/server/services/applicationAiWorkflowService";
 
 export const dynamic = "force-dynamic";
@@ -20,20 +21,23 @@ const tools = [
   { name: "get_apply_queue", description: "List reviewed tickets ready for an application engineer to apply: candidate, job, apply link and approved résumé link. The links need a TalentOS sign-in in the browser.", inputSchema: { type: "object", properties: { candidate: { type: "string", description: "Candidate name or ID" }, limit: { type: "number" } } } },
   { name: "get_ticket_answers", description: "Approved application answers for a ticket's candidate and job, plus replies already saved on the ticket. Fill forms only from these, the approved résumé, or the person's own reply. Never guess: ask the person.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
   { name: "record_ticket_answer", description: "Save the person's reply to a form question on the ticket. Only their own words.", inputSchema: { type: "object", required: ["application_id","question","answer"], properties: { application_id: { type: "string" }, question: { type: "string" }, answer: { type: "string" } } } },
+  { name: "send_to_lab_worker", description: "Hand a reviewed ticket to the lab PC worker. It fills the form in the candidate's browser and stops at Review; a person submits.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
+  { name: "get_lab_worker_status", description: "The lab worker's latest run for a ticket, and the form questions it is waiting on.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
+  { name: "answer_lab_worker_question", description: "Save the person's own answer to a question the lab worker is waiting on. It becomes an approved answer for this candidate and the ticket resumes. Never invent an answer.", inputSchema: { type: "object", required: ["application_id","run_id","question","answer"], properties: { application_id: { type: "string" }, run_id: { type: "string" }, question: { type: "string", description: "Exactly as get_lab_worker_status returned it" }, answer: {}, value_type: { type: "string", enum: ["text","boolean","integer","decimal","date","option"] } } } },
   { name: "mark_applied", description: "Record that the application was actually submitted on the employer site. Call only after the person confirms they submitted it.", inputSchema: { type: "object", required: ["application_id","confirmation"], properties: { application_id: { type: "string" }, confirmation: { type: "string", description: "What the employer site showed after submitting" } } } },
   { name: "change_application_stage", description: "Record a later or paused stage: screening, interview, offer, rejected, withdrawn, on_hold or closed. Use mark_applied for applied.", inputSchema: { type: "object", required: ["application_id","to_stage","reason","idempotency_key"], properties: { application_id: { type: "string" }, to_stage: { type: "string" }, reason: { type: "string" }, idempotency_key: { type: "string" } } } },
   { name: "retry_application_workflow", description: "Retry a failed AI workflow for an application.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
   { name: "search_candidate_emails", description: "Search stored Gmail communications for a candidate without exposing refresh tokens.", inputSchema: { type: "object", required: ["candidate_id"], properties: { candidate_id: { type: "string" }, search: { type: "string" }, limit: { type: "number" } } } },
   { name: "regenerate_tailored_resume", description: "Regenerate a tailored resume, optionally forcing a specific approved base resume.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" }, base_resume_id: { type: "string" } } } },
 ] as const;
-const scopeFor: Record<string, McpScope> = { list_active_candidates: "mcp:candidates:read", list_recent_jobs: "mcp:jobs:read", get_candidate_base_resumes: "mcp:resumes:read", list_applications: "mcp:applications:read", get_daily_ae_summary: "mcp:analytics:read", get_ai_pipeline_status: "mcp:workflows:read", create_application: "mcp:applications:create", rank_jobs_for_candidate: "mcp:matching:read", find_duplicate_applications: "mcp:applications:read", find_missing_sharepoint_exports: "mcp:applications:read", change_application_stage: "mcp:applications:stage", get_apply_queue: "mcp:applications:read", mark_applied: "mcp:applications:stage", get_ticket_answers: "mcp:candidates:read", record_ticket_answer: "mcp:applications:comment", retry_application_workflow: "mcp:workflows:retry", search_candidate_emails: "mcp:emails:read", regenerate_tailored_resume: "mcp:resumes:regenerate" };
+const scopeFor: Record<string, McpScope> = { list_active_candidates: "mcp:candidates:read", list_recent_jobs: "mcp:jobs:read", get_candidate_base_resumes: "mcp:resumes:read", list_applications: "mcp:applications:read", get_daily_ae_summary: "mcp:analytics:read", get_ai_pipeline_status: "mcp:workflows:read", create_application: "mcp:applications:create", rank_jobs_for_candidate: "mcp:matching:read", find_duplicate_applications: "mcp:applications:read", find_missing_sharepoint_exports: "mcp:applications:read", change_application_stage: "mcp:applications:stage", get_apply_queue: "mcp:applications:read", mark_applied: "mcp:applications:stage", send_to_lab_worker: "mcp:worker:dispatch", get_lab_worker_status: "mcp:workflows:read", answer_lab_worker_question: "mcp:worker:dispatch", get_ticket_answers: "mcp:candidates:read", record_ticket_answer: "mcp:applications:comment", retry_application_workflow: "mcp:workflows:retry", search_candidate_emails: "mcp:emails:read", regenerate_tailored_resume: "mcp:resumes:regenerate" };
 const jsonRpc = (id: unknown, result: unknown) => NextResponse.json({ jsonrpc: "2.0", id, result });
 // JSON-RPC errors are application-level responses. Keep the HTTP response at
 // 200 so MCP clients do not interpret a valid server response as a transport
 // failure and incorrectly fall back from Streamable HTTP to SSE.
 const errorRpc = (id: unknown, code: number, message: string) => NextResponse.json({ jsonrpc: "2.0", id, error: { code, message } }, { status: 200 });
 
-const writeTools = new Set(["create_application", "mark_applied", "record_ticket_answer", "change_application_stage", "retry_application_workflow", "regenerate_tailored_resume"]);
+const writeTools = new Set(["create_application", "send_to_lab_worker", "answer_lab_worker_question", "mark_applied", "record_ticket_answer", "change_application_stage", "retry_application_workflow", "regenerate_tailored_resume"]);
 
 export async function GET(req: NextRequest) { const auth = await authenticateMcp(req); if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status }); if (req.headers.get("accept")?.includes("text/event-stream")) return new NextResponse(null, { status: 405, headers: { Allow: "POST" } }); return NextResponse.json({ name: "TalentOS MCP", version: "1.0.0", transport: "streamable-http", tools }); }
 export async function POST(req: NextRequest) {
@@ -68,6 +72,9 @@ export async function POST(req: NextRequest) {
     if (tool === "get_apply_queue") result = await getApplyQueue(a);
     if (tool === "get_ticket_answers") result = await getTicketAnswers(a);
     if (tool === "record_ticket_answer") result = await recordTicketAnswer(a, auth.name);
+    if (tool === "send_to_lab_worker") result = await sendToLabWorker(a, auth.name);
+    if (tool === "get_lab_worker_status") result = await getLabWorkerStatus(a, auth.name);
+    if (tool === "answer_lab_worker_question") result = await answerLabWorkerQuestion(a, auth.name);
     if (tool === "mark_applied") result = await markApplied(a, auth.name);
     if (tool === "change_application_stage") {
       // Earlier stages have résumé, review and queue checks that only the TalentOS pages and mark_applied run.

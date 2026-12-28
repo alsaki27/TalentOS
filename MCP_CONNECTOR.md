@@ -57,7 +57,7 @@ JSON-RPC error, but this endpoint is HTTP-only.
 
 ## Application engineer apply work from a chat
 
-1. A manager or admin opens `/account/mcp-keys` and creates a key **named with the AE's TalentOS email**. Keep the default read scopes and add `mcp:applications:stage` and `mcp:applications:comment`. Use one key per AE.
+1. A manager or admin opens `/account/mcp-keys` and creates a key **named with the AE's TalentOS email**. Keep the default read scopes and add `mcp:applications:stage`, `mcp:applications:comment` and `mcp:worker:dispatch`. Use one key per AE.
 2. Connect the chat client to the endpoint with that key, using whichever of these the AE has:
    - **claude.ai or the Claude app:** Customize > Connectors > Add custom connector. Enter the endpoint URL, choose **No sign-in**, and under **Request headers** add `authorization` with the value `Bearer mcp_live_...`. Request headers are in beta, so the section may not appear for every account.
    - **Claude Code:** `claude mcp add --transport http talentos https://talent.skarion.com/api/mcp --header "Authorization: Bearer mcp_live_..."`
@@ -76,10 +76,21 @@ For a form question, Claude reads `get_ticket_answers` first and asks the AE abo
 
 `mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key. Tickets in the Muse Apply Queue are not listed, and the apply tools and stage changes refuse them.
 
+## Lab worker from a chat
+
+- "Send the <company> ticket to the lab worker." (`send_to_lab_worker`)
+- "Where is the <company> one?" (`get_lab_worker_status`)
+- "For that question, answer yes." (`answer_lab_worker_question`)
+
+`send_to_lab_worker` is the AI Apply Queue's individual hand-off, with the same eligibility checks and Pause all. The worker fills the form and stops at Review; no chat tool asks it to submit. A refusal comes back as a `reason`, for example `review_incomplete`, `candidate_not_applying` or `candidate_profile_not_registered`. Answering follows the queue page's rule (the assigned AE or a manager) and saves an approved answer for that candidate.
+
 ## Current tools
 
 - `get_apply_queue`
 - `mark_applied`
+- `send_to_lab_worker`
+- `get_lab_worker_status`
+- `answer_lab_worker_question`
 - `get_ticket_answers`
 - `record_ticket_answer`
 - `list_active_candidates`

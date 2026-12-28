@@ -4,7 +4,7 @@ export const MCP_SCOPES = [
   "mcp:candidates:read", "mcp:resumes:read", "mcp:jobs:read", "mcp:matching:read",
   "mcp:applications:read", "mcp:analytics:read", "mcp:workflows:read", "mcp:emails:read",
   "mcp:applications:create", "mcp:applications:assign", "mcp:applications:stage",
-  "mcp:applications:comment", "mcp:workflows:retry", "mcp:resumes:regenerate",
+  "mcp:applications:comment", "mcp:workflows:retry", "mcp:resumes:regenerate", "mcp:worker:dispatch",
 ] as const;
 export type McpScope = typeof MCP_SCOPES[number];
 
