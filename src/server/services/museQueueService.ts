@@ -1,0 +1,178 @@
+import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import {
+  canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
+  type MuseCandidate, type MuseQueueData, type MuseTicket,
+} from "@/lib/museQueue";
+import { query, queryOne } from "@/server/db/neon";
+import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
+import { museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
+import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
+
+export class MuseQueueError extends Error {
+  constructor(message: string, public status = 409) { super(message); }
+}
+
+export interface MuseActor { userId: string; name: string }
+
+export const EASY_APPLY_REASON = "LinkedIn Easy Apply. A person has to apply.";
+/** True only for a job verified as LinkedIn Easy Apply. Needs the job joined as "j". */
+const linkedInEasyApply = () => `COALESCE((${easyApplyProjectionSql("j")}) @> '{"mode":"native","platform":"linkedin"}'::jsonb, FALSE)`;
+
+const STAGE = "COALESCE(a.application_stage, a.ae_stage)";
+const OPEN = `a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND a.status NOT IN ('applied','rejected','withdrawn','closed') AND a.source_type IS DISTINCT FROM 'custom_interview'`;
+
+/** Moves one ticket between Ready for AE Application, the Muse queue and the Grunter queue. */
+export async function moveMuseStage(applicationId: string, to: string, actor: MuseActor, reason?: string) {
+  const ticket = await queryOne<{ stage: string; muse_number: number | null; export_id: string | null; open: boolean; easy_apply: boolean }>(
+    `SELECT ${STAGE} AS stage, m.muse_number, approved_pdf.id::text AS export_id, (${OPEN}) AS open,
+         ${linkedInEasyApply()} AS easy_apply
+       FROM applications a
+       LEFT JOIN jobs j ON j.id = a.job_id
+       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = a.candidate_id
+       LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
+       ${APPROVED_RESUME_PDF_JOIN}
+      WHERE a.id = $1`,
+    [applicationId],
+  );
+  if (!ticket) throw new MuseQueueError("Application not found", 404);
+  if (!canMoveMuseStage(ticket.stage, to)) {
+    throw new MuseQueueError(to === MUSE_STAGE
+      ? "Move the ticket to Ready for AE Application first, then send it to Muse."
+      : "This ticket cannot move there from its current stage.");
+  }
+  if (!ticket.open) throw new MuseQueueError("This ticket is already applied or closed.");
+  if (to === MUSE_STAGE && ticket.easy_apply) {
+    throw new MuseQueueError("This is a LinkedIn Easy Apply job, so it is on the Grunter Apply Queue instead of going to Muse.");
+  }
+  if (to === MUSE_STAGE && !ticket.muse_number) {
+    throw new MuseQueueError("Choose Muse 1, 2 or 3 for this candidate first, on the Muse Apply Queue page.");
+  }
+  if (to === MUSE_STAGE && !ticket.export_id) {
+    throw new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first.");
+  }
+  const note = reason?.trim().slice(0, 1000) || null;
+  if (to === GRUNTER_STAGE && !note) throw new MuseQueueError("Say why Muse is stuck.", 400);
+
+  // A worker holding the ticket, or a submission nobody has confirmed, could mean two applications.
+  const blocked = isAiApplyQueueEnabled() ? `AND NOT (${museMoveBlockedSql("a")})` : "";
+  const moved = await queryOne<{ id: string }>(
+    `WITH moved AS (
+       UPDATE applications a SET application_stage = $2, ae_stage = $2, status = 'in_progress',
+         application_stage_changed_at = now(), application_stage_changed_by_user_id = $4, application_stage_changed_by_name = $5,
+         ae_stage_updated_at = now(), ae_stage_updated_by_user_id = $4, ae_stage_updated_by_name = $5, updated_at = now()
+       WHERE a.id = $1 AND ${STAGE} = $3 AND ${OPEN} ${blocked}
+       RETURNING a.id
+     ), history AS (
+       INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source)
+       SELECT id, $3, $2, $4, $5, $6, 'queue' FROM moved
+     )
+     SELECT id FROM moved`,
+    [applicationId, to, ticket.stage, actor.userId, actor.name, note],
+  );
+  if (!moved) {
+    throw new MuseQueueError("AI Apply is working on this ticket, or its submission is not confirmed. Check it in AI Apply Queue, then try again.");
+  }
+  return { id: moved.id, stage: to };
+}
+
+export async function assignMuse(candidateId: string, muse: number | null, actor: MuseActor) {
+  if (muse === null) {
+    await query("DELETE FROM muse_candidate_assignments WHERE candidate_id = $1", [candidateId]);
+    return;
+  }
+  await query(
+    `INSERT INTO muse_candidate_assignments (candidate_id, muse_number, updated_by) VALUES ($1, $2, $3)
+     ON CONFLICT (candidate_id) DO UPDATE SET muse_number = EXCLUDED.muse_number, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [candidateId, muse, actor.userId],
+  );
+}
+
+/** Sends this candidate's ready tickets, newest first, and says why any were left behind. */
+export async function sendCandidateToMuse(candidateId: string, actor: MuseActor) {
+  const ready = await query<{ id: string; app_number: number | null }>(
+    `SELECT a.id, a.app_number FROM applications a
+      WHERE a.candidate_id = $1 AND ${STAGE} = 'ready_for_application' AND ${OPEN}
+      ORDER BY a.created_at DESC LIMIT 25`,
+    [candidateId],
+  );
+  let sent = 0;
+  const skipped: string[] = [];
+  for (const ticket of ready) {
+    try {
+      await moveMuseStage(ticket.id, MUSE_STAGE, actor);
+      sent++;
+    } catch (error) {
+      if (!(error instanceof MuseQueueError)) throw error;
+      skipped.push(`A#${ticket.app_number ?? "?"}: ${error.message}`);
+    }
+  }
+  return { sent, skipped };
+}
+
+export async function askMuseQuestion(applicationId: string, question: string, actor: MuseActor) {
+  const text = question.trim();
+  if (!text || text.length > 2000) throw new MuseQueueError("Type the question (up to 2,000 characters).", 400);
+  const saved = await queryOne<{ id: string }>(
+    `INSERT INTO muse_questions (application_id, question, asked_by)
+     SELECT a.id, $2, $3 FROM applications a WHERE a.id = $1 AND ${STAGE} = '${MUSE_STAGE}'
+     RETURNING id`,
+    [applicationId, text, actor.userId],
+  );
+  if (!saved) throw new MuseQueueError("This ticket is no longer in the Muse queue.");
+  return saved;
+}
+
+export async function answerMuseQuestion(questionId: string, answer: string, actor: MuseActor) {
+  // Muse must never answer its own question: that would be a guess.
+  if (museNumberFromName(actor.name)) throw new MuseQueueError("A staff member has to answer this question.", 403);
+  const text = answer.trim();
+  if (!text || text.length > 4000) throw new MuseQueueError("Type the answer (up to 4,000 characters).", 400);
+  const saved = await queryOne<{ id: string }>(
+    `UPDATE muse_questions SET answer = $2, answered_by = $3, answered_by_name = $4, answered_at = now()
+      WHERE id = $1 RETURNING id`,
+    [questionId, text, actor.userId, actor.name],
+  );
+  if (!saved) throw new MuseQueueError("Question not found", 404);
+}
+
+export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_STAGE, viewerName: string): Promise<MuseQueueData> {
+  const [tickets, candidates] = await Promise.all([
+    query<MuseTicket>(
+      `SELECT a.id, a.app_number AS "appNumber", a.candidate_id AS "candidateId", c.name AS "candidateName",
+         j.title AS "jobTitle", j.company, COALESCE(j.apply_url, j.source_url) AS "applyUrl",
+         m.muse_number AS "museNumber", approved_pdf.id::text AS "resumeExportId", a.proof_url IS NOT NULL AS "hasProof",
+         (SELECT h.reason FROM application_stage_history h WHERE h.application_id = a.id AND h.to_stage = '${GRUNTER_STAGE}'
+            ORDER BY h.changed_at DESC LIMIT 1) AS "stuckReason",
+         a.application_stage_changed_at AS "stageChangedAt", ${STAGE} AS stage,
+         ${linkedInEasyApply()} AS "easyApply",
+         COALESCE((SELECT json_agg(json_build_object('id', q.id, 'question', q.question, 'askedAt', q.asked_at,
+             'answer', q.answer, 'answeredBy', q.answered_by_name, 'answeredAt', q.answered_at) ORDER BY q.asked_at)
+           FROM muse_questions q WHERE q.application_id = a.id), '[]'::json) AS questions
+       FROM applications a
+       JOIN candidates c ON c.id = a.candidate_id
+       LEFT JOIN jobs j ON j.id = a.job_id
+       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = a.candidate_id
+       LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
+       ${APPROVED_RESUME_PDF_JOIN}
+       WHERE ${stage === GRUNTER_STAGE
+         ? `(${STAGE} = $1 OR (${STAGE} = 'ready_for_application' AND ${linkedInEasyApply()}))`
+         : `${STAGE} = $1`} AND ${OPEN}
+       ORDER BY a.application_stage_changed_at DESC NULLS LAST, a.app_number DESC NULLS LAST
+       LIMIT 500`,
+      [stage],
+    ),
+    query<MuseCandidate>(
+      `SELECT c.id, c.name, m.muse_number AS "museNumber",
+         count(a.id) FILTER (WHERE ${STAGE} = 'ready_for_application')::int AS "readyCount",
+         count(a.id) FILTER (WHERE ${STAGE} = '${MUSE_STAGE}')::int AS "museCount"
+       FROM candidates c
+       LEFT JOIN muse_candidate_assignments m ON m.candidate_id = c.id
+       LEFT JOIN applications a ON a.candidate_id = c.id AND ${STAGE} IN ('ready_for_application', '${MUSE_STAGE}') AND ${OPEN}
+       GROUP BY c.id, c.name, m.muse_number
+       HAVING count(a.id) > 0 OR m.muse_number IS NOT NULL
+       ORDER BY c.name`,
+    ),
+  ]);
+  return { tickets, candidates, viewerMuse: museNumberFromName(viewerName) };
+}

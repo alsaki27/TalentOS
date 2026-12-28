@@ -44,7 +44,7 @@ export function recoverableStudioPdfSql(exportAlias = "x", versionAlias = "v") {
         AND to_jsonb(approved_workflow)->>'application_id'=approved_ticket.id::text
         AND to_jsonb(approved_workflow)->>'status'='completed'
         AND approved_workflow.config_snapshot->>'pipelineVariant'='${RESUME_EVIDENCE_VARIANT}'
-        AND coalesce(approved_ticket.application_stage,approved_ticket.ae_stage) IN ('ready_for_application','applied')
+        AND coalesce(approved_ticket.application_stage,approved_ticket.ae_stage) IN ('ready_for_application','ready_for_muse','grunter_apply','applied')
         AND (approved_ticket.review_status='approved' OR (approved_ticket.review_status='not_required'
           AND to_jsonb(approved_ticket)->>'ae_reviewed_at' IS NOT NULL))
         AND to_jsonb(approved_ticket)->>'source_type' IS DISTINCT FROM 'custom_interview'

@@ -16,6 +16,7 @@ import { aiApplyActivityReason, aiApplyReason, aiApplyResetUnavailable, aiApplyR
 import { handoffActionOptions, isHandoffAction, aiApplyActionOptions, aiApplyDestinationPlatformOptions, aiApplyPlatformOptions, aiApplyRouteStatusOptions, aiApplySourceOptions, aiApplyTimelineOptions, maximumAiApplySearchLength, validActivityDate, parseAiApplyQueueFilters, parseAiApplyTicketList, invalidAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import styles from "./queue.module.css";
 import { Workers } from "./Workers";
+import { QueueSwitcher } from "./QueueSwitcher";
 
 const pageSize = 25;
 const filterFields = ["candidateId", "search", "worker", "blocker", "method", "activityDate", "timeline", "action", "source", "platform", "routeStatus", "destinationPlatform"] as const;
@@ -400,6 +401,7 @@ function Tickets({ storageKey }: { storageKey: string }) {
     <header className={styles.header}>
       <div><h1 id="ai-apply-heading" tabIndex={-1}>AI Apply Queue</h1>
         {snapshot && <small className={styles.updated}>{isLoading ? <span role="status">Updating tickets…</span> : <>Last updated <RunTime value={snapshot.updatedAt} /></>}</small>}</div>
+      <QueueSwitcher current="/ai-apply-queue" />
       <button type="button" className={styles.control} disabled={isLoading || resetting !== null} onClick={() => {
         if (candidateError) setCandidateVersion(n => n + 1);
         setVersion(n => n + 1);

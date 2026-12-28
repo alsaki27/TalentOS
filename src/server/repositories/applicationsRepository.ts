@@ -1,12 +1,13 @@
 // src/server/repositories/applicationsRepository.ts
 // Data-access abstraction for the applications table.
 
+import { isMuseStage } from "@/lib/museQueue";
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
 import { currentApprovedRevisionSql, recoverableStudioPdfSql } from "@/server/services/approvedStudioPdfRecovery";
 import { currentActivitySql, handoffViewAvailable } from "./aiApplyHandoffView";
-import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyApplied, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
+import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyApplied, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, museMoveBlockedSql, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { isAiApplyQueueView } from "@/lib/aiApplyQueueFilters";
@@ -376,6 +377,10 @@ export const APPROVED_RESUME_PDF_COLUMNS = `
   to_jsonb(approved_pdf)->>'pdf_archive_state' AS approved_resume_archive_state,
   (approved_pdf.storage_provider = 'approved_pdf_staging') AS approved_resume_archive_pending`;
 
+function appliedBlockedSql(recordingManualReview: boolean, fromStage: string | null | undefined) {
+  return isMuseStage(fromStage) ? museMoveBlockedSql("applications") : manualApplyBlocked(recordingManualReview);
+}
+
 export function applicationUpdateStatement(
   id: string,
   input: UpdateApplicationInput,
@@ -408,7 +413,7 @@ export function applicationUpdateStatement(
   )` : "";
   if (pdf) values.push(pdf.versionId, pdf.revision, pdf.hash);
   const protectAi = isAiApplyQueueEnabled() && (updates.ae_stage === "applied" || updates.status === "applied");
-  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${manualApplyBlocked(updates.ae_stage === "applied")})` : ""}`;
+  const write = `UPDATE applications SET ${setClause} WHERE id = $${keys.length + 1}${guard}${pdfGuard}${protectAi ? ` AND NOT (${appliedBlockedSql(updates.ae_stage === "applied", expected?.stage)})` : ""}`;
   // Also covers the evidence-PDF release transaction and the manager-review path.
   const reviewActor = input.ae_reviewed_by_user_id ?? (input.review_status === "approved" ? input.reviewed_by_user_id : null);
   if (reviewActor && isAiApplyQueueEnabled()) {
@@ -452,7 +457,7 @@ export async function updateApplication(id: string, input: UpdateApplicationInpu
     const connection = sql();
     const [, held, rows] = await connection.transaction<ApplicationRow[]>([
       connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE",[id]),
-      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${manualApplyBlocked(input.ae_stage === "applied")})`,[id]),
+      connection.query(`SELECT id FROM applications WHERE id=$1 AND (${appliedBlockedSql(input.ae_stage === "applied", expected?.stage)})`,[id]),
       connection.query(statement, values),
     ]);
     if (held.length) throw new ApplicationStageChangedError(activeAiApplyMessage);
@@ -710,7 +715,7 @@ export async function listApplicationQueue(
   }
   if (idSearchNumber !== null && !Number.isSafeInteger(idSearchNumber)) idSearchNumber = -1;
   const requestedStage = queryParams.stage === "replied" ? "screening" : queryParams.stage || "";
-  const aeStageFilter = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"].includes(requestedStage)
+  const aeStageFilter = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "ready_for_muse", "grunter_apply", "applied"].includes(requestedStage)
     ? requestedStage : "";
   const lifecycleStageFilter = ["screening", "interview", "offer", "rejected", "withdrawn"].includes(requestedStage)
     ? requestedStage : "";

@@ -7,6 +7,8 @@ const stageLabels: Record<string, string> = {
   in_ai_pipeline: "In AI pipeline",
   ready_for_review: "Ready for AE review",
   ready_for_application: "Ready for AE application",
+  ready_for_muse: "Ready for Muse AI Apply",
+  grunter_apply: "Grunter Apply (Muse stuck)",
   assigned: "Assigned",
   stacked: "Queued",
   in_progress: "In progress",

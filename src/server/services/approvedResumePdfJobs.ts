@@ -36,7 +36,7 @@ export async function refreshOneApprovedResumePdf(versionId?: string) {
     const ticket = await queryOne<{ stage: string }>(
       `SELECT COALESCE(a.application_stage,a.ae_stage) AS stage FROM applications a
         WHERE a.id=$1 AND a.tailored_resume_version_id=$2 AND a.ai_workflow_id=$3
-          AND COALESCE(a.application_stage,a.ae_stage) IN ('ready_for_application','applied')`,
+          AND COALESCE(a.application_stage,a.ae_stage) IN ('ready_for_application','ready_for_muse','grunter_apply','applied')`,
       [job.application_id, job.resume_version_id, job.workflow_id],
     );
     if (!ticket) state = "superseded";

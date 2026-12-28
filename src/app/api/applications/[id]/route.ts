@@ -20,6 +20,8 @@ import {
   deleteApplication,
 } from "@/server/repositories/applicationsRepository";
 import { APPLICATION_STAGES } from "@/lib/applicationStages";
+import { isMuseStage, MUSE_STAGE } from "@/lib/museQueue";
+import { moveMuseStage, MuseQueueError } from "@/server/services/museQueueService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
   approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
@@ -29,7 +31,7 @@ import { buildAppliedApplicationUpdates } from "@/server/services/applicationApp
 import { dispatchReviewedAiTicket, resumePdfHandoff } from "@/server/services/aiApplyRoutingService";
 import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 
-const AE_STAGES = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "applied"] as const;
+const AE_STAGES = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "ready_for_muse", "grunter_apply", "applied"] as const;
 type CustomInterviewStatusTransition = {
   applicationStage: (typeof APPLICATION_STAGES)[number];
   aeStage: (typeof AE_STAGES)[number];
@@ -193,10 +195,35 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const effectiveStage = previousApplicationStage ?? previousAeStage;
-  if (updates.status === "applied" && !("ae_stage" in updates) && effectiveStage === "ready_for_application") {
+
+  // Moves into, out of, or between the Muse and Grunter queues have their own checks.
+  // Marking applied from either queue continues through the normal applied path.
+  const requestedStage = (updates.ae_stage ?? updates.application_stage) as string | undefined;
+  if (requestedStage && requestedStage !== effectiveStage && requestedStage !== "applied" &&
+      (isMuseStage(requestedStage) || isMuseStage(effectiveStage))) {
+    if (Object.keys(updates).some(key => key !== "ae_stage" && key !== "application_stage")) {
+      return NextResponse.json({ error: "Change the Muse stage separately from other updates." }, { status: 400 });
+    }
+    try {
+      await moveMuseStage(params.id, requestedStage, {
+        userId: currentUser.profile.user_id,
+        name: currentUser.profile.display_name || currentUser.profile.email || "Staff",
+      }, typeof body.event_note === "string" ? body.event_note : undefined);
+      return NextResponse.json(await findApplicationById(params.id));
+    } catch (error) {
+      if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
+      throw error;
+    }
+  }
+
+  if (updates.status === "applied" && !("ae_stage" in updates) &&
+      (effectiveStage === "ready_for_application" || isMuseStage(effectiveStage))) {
     updates.ae_stage = "applied";
   }
   const marksAeApplied = updates.ae_stage === "applied" && !isCustomInterviewStatusUpdate;
+  if (marksAeApplied && effectiveStage === MUSE_STAGE && !prefetchedApplication?.proof_url) {
+    return NextResponse.json({ error: "Upload the proof of submission first, then mark it applied." }, { status: 409 });
+  }
   const reapproveResume = body.approve_resume === true;
   const approveAndApply = reapproveResume && body.ae_stage === "applied";
   const approvalRevision = typeof body.resume_approval_revision === "string" ? body.resume_approval_revision : undefined;
@@ -346,7 +373,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       });
     }
     const stageWriteStarted = performance.now();
-    const data = resumeRelease?.application ?? await updateApplication(params.id, updates, marksAeApplied && effectiveStage === "ready_for_application"
+    const data = resumeRelease?.application ?? await updateApplication(params.id, updates,
+      marksAeApplied && (effectiveStage === "ready_for_application" || isMuseStage(effectiveStage))
       ? { stage: effectiveStage, reviewStatus: previousReviewStatus }
       : undefined);
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);

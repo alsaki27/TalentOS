@@ -1,0 +1,30 @@
+name: Add Muse Apply Queue
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply only migration 224 and verify it
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          if ! psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            -f sql/neon_fixes/224_muse_apply_queue.sql \
+            -c "SELECT candidate_id, muse_number FROM muse_candidate_assignments LIMIT 0" \
+            -c "SELECT id, application_id, question, answer FROM muse_questions LIMIT 0" 2>/dev/null
+          then
+            echo "::error::Migration 224 failed or could not be verified."
+            exit 1
+          fi
