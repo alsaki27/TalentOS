@@ -124,6 +124,10 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await moveMuseStage(id, "grunter_apply", staff); // the Application Queue dropdown sends no reason
     expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "Moved by Akash." }]);
     await moveMuseStage(id, "ready_for_muse", staff);
+    // Sent twice, counted once, and shown where it is now.
+    await q("INSERT INTO application_stage_history(application_id,from_stage,to_stage) VALUES($1,'ready_for_muse','grunter_apply'),($1,'ready_for_muse','grunter_apply')", [id]);
+    const sent = (await listMuseQueue("grunter_apply", "Akash", new Date(Date.now() - 3600_000))).fromMuse!;
+    expect(sent.filter(row => row.now === "back_with_muse")).toMatchObject([{ today: true }]);
     await claimMuseTicket(id, 3, staff);
     await releaseMuseTicket(id);
     await claimMuseTicket(id, 1, staff);
