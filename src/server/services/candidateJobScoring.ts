@@ -351,15 +351,18 @@ export async function scoreStage2(params: {
     const { result, providerName, model, inputTokens, outputTokens, latencyMs } = await callWithUsageTracking(
       SCHEDULED_LOGGING_AUTOMATION_ID,
       execution ? {scheduledPoolRecovery:true,deadlineAt:execution.deadlineAt} : {},
-      async (provider) => {
+      async (provider, route) => {
         const response = await provider.send({
+          // GLM 5.3 reasons at "max" unless told otherwise, and then runs past
+          // the output limit before it finishes the answer.
+          ...(precision && /^glm-5\.3/i.test(route?.model ?? "") ? { reasoningEffort: "low" as const } : {}),
           system: `${precision ? PRECISION_SYSTEM_PROMPT : ELIGIBILITY_SYSTEM_PROMPT}\n\nAdditional administrator scoring guidance (must obey the protections and evidence rules above):\n${customPrompt || "No extra scoring instructions."}`,
           messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(payload) }] }],
           tools: [],
           temperature: 0,
           // A ceiling is not a target: the concise prompt keeps normal usage
           // low, while headroom avoids paying repeatedly for cut-off JSON.
-          maxTokens: precision ? 2800 : 1400,
+          maxTokens: precision ? 4500 : 1400,
           timeoutMs: params.reviewExecution ? 15_000 : 30_000,
           responseMimeType:"application/json",responseSchema:{
             type:"object",additionalProperties:false,required:precision ? ["tier","score","reason","hard_gates","assessment","base_resume_id"] : ["tier","score","reason","hard_gates"],

@@ -28,7 +28,7 @@ export interface AiResponse {
 }
 
 export interface AiProvider {
-  send(opts: { system: string; messages: AiMessage[]; tools: AiTool[]; temperature?: number; maxTokens?: number; timeoutMs?: number; signal?: AbortSignal; responseSchema?: Record<string, unknown>; responseMimeType?: string | null }): Promise<AiResponse>;
+  send(opts: { system: string; messages: AiMessage[]; tools: AiTool[]; temperature?: number; maxTokens?: number; timeoutMs?: number; signal?: AbortSignal; responseSchema?: Record<string, unknown>; responseMimeType?: string | null; reasoningEffort?: "low" }): Promise<AiResponse>;
 }
 
 export function requestSignal(controller: AbortController, external?: AbortSignal): AbortSignal {
