@@ -324,6 +324,7 @@ export async function getProviderForAutomation(
   scheduledPoolRecovery?: boolean,
   resumeEvidenceRoute?: ResumeEvidenceRoute,
   aiApplyVerification?: boolean,
+  extensionReview = false,
 ): Promise<AutomationRouteResult | null> {
   if (aiApplyVerification && (resumeEvidenceRoute || !/^ai_apply_(form_navigator|answer_matcher|answer_drafter|review_checker|blocker_triage|posting_screener|answer_auditor|question_normaliser|freefall)$/.test(automationId))) {
     throw new Error("Invalid AI Apply verification route");
@@ -377,6 +378,7 @@ export async function getProviderForAutomation(
 
   // 2. Try each route in order, excluding failed keys
   let limitSkipped = false;
+  const directReview = scheduledKeyRecovery && extensionReview;
   for (const route of routes) {
     if (excludeRouteIds?.has(route.id)) continue;
     const acceptsProvider = (provider: string) => !pinned
@@ -472,7 +474,7 @@ export async function getProviderForAutomation(
         }
         const provider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : directReview ? "review_eligibility" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (provider) {
           return {
             provider,
@@ -558,7 +560,7 @@ export async function getProviderForAutomation(
         }
         const dbProvider = buildProviderFromDbKey(keyRow.provider, keyRow.decrypted_key, effectiveModel,
           keyRow.base_url, keyRow.chat_endpoint, keyRow.custom_headers, keyRow.provider_config, route.reasoning_effort ?? undefined,
-          aiApplyVerification ? "ai_apply_qwen" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
+          aiApplyVerification ? "ai_apply_qwen" : directReview ? "review_eligibility" : evidenceRouteTransport(automationId, resumeEvidenceRoute, keyRow));
         if (dbProvider) {
           return {
             provider: dbProvider,
@@ -683,6 +685,7 @@ export interface CallContext {
   maxProviderAttempts?: number;
   /** Bounded chunk execution; ignored by all existing callers. */
   scheduledPoolRecovery?: boolean;
+  extensionReview?: boolean;
   deadlineAt?: number;
   signal?: AbortSignal;
   resumeEvidenceRoute?: ResumeEvidenceRoute;
@@ -730,6 +733,8 @@ export async function callWithUsageTracking<T>(
   // attempted. Off by default: every retry counts against MAX_RETRIES,
   // identical to the pre-existing behavior.
   const scheduledRecovery = ctx?.scheduledPoolRecovery === true && automationId === "scheduled_candidate_logging_eligibility_check";
+  const review = scheduledRecovery && ctx?.extensionReview === true && Boolean(ctx.deadlineAt);
+  const minFallbackMs = 16_000;
   const boundRetriesByRouteRank = !ctx?.aiApplyVerification && !ctx?.resumeEvidenceRoute && (scheduledRecovery || runtime.pooled_retry_bounded_by_route_rank);
   // Runaway-loop safety valve for same-rank retries, not a tunable - today's
   // largest configured pool is a handful of accounts.
@@ -769,6 +774,7 @@ export async function callWithUsageTracking<T>(
         scheduledRecovery,
         ctx?.resumeEvidenceRoute,
         ctx?.aiApplyVerification,
+        review,
       );
     } catch (routeError) {
       // Preserve provider/route metadata when the next fallback cannot resolve.
@@ -807,6 +813,16 @@ export async function callWithUsageTracking<T>(
       throw new Error(`No AI provider available for automation: ${automationId}`);
     }
 
+    // A short extension request can finish on the durable cron retry. Do not
+    // send a near-expired fallback or count it as a provider/key failure.
+    const reviewFallback = review && (resolved.routeRank ?? 1) > 1;
+    if (reviewFallback && ctx?.deadlineAt && ctx.deadlineAt - Date.now() < minFallbackMs) {
+      throw new AiRouteCallError("AI review fallback needs more time. Retry on the next review pass.", {
+        aiKeyId: lastResolved?.aiKeyId ?? null, provider: lastResolved?.name ?? resolved.name,
+        model: lastResolved?.model ?? null, routeRank: lastResolved?.routeRank ?? null, errorCode: "timeout",
+      });
+    }
+
     // Retry-budget accounting for every resolution after the first. A
     // same-rank resolution (a pooled provider's sibling account for the same
     // model) is only recognized as such when the flag is on; otherwise every
@@ -825,7 +841,7 @@ export async function callWithUsageTracking<T>(
     }
     previousRouteRank = resolved.routeRank;
     iteration += 1;
-    if (ctx?.resumeEvidenceRoute && resolved.routeId) {
+    if ((ctx?.resumeEvidenceRoute || review) && resolved.routeId) {
       providerAttemptsByRoute.set(resolved.routeId, (providerAttemptsByRoute.get(resolved.routeId) ?? 0) + 1);
     }
 
@@ -847,7 +863,13 @@ export async function callWithUsageTracking<T>(
         try {
           const remainingMs = scheduledRecovery && ctx?.deadlineAt ? ctx.deadlineAt - Date.now() : null;
           if (remainingMs !== null && remainingMs <= 0) throw new Error("Scheduled AI request timed out before sending.");
-          const requestOptions = remainingMs === null ? opts : { ...opts, timeoutMs:Math.min(opts.timeoutMs ?? 30_000, remainingMs) };
+          // Reserve the rest of the recovery window for the next configured rank.
+          const limit = review && !reviewFallback && remainingMs !== null
+            ? Math.min(15_000, Math.max(8_000, remainingMs - minFallbackMs - 2_000))
+            : 30_000;
+          const requestOptions = remainingMs === null ? opts : {
+            ...opts, timeoutMs: Math.min(opts.timeoutMs ?? 30_000, remainingMs, limit),
+          };
           ctx?.signal?.throwIfAborted();
           const response = await resolved.provider.send({ ...requestOptions, signal: ctx?.signal ?? opts.signal });
           if (response.usage) {
@@ -1019,7 +1041,7 @@ export async function callWithUsageTracking<T>(
         // sibling model routes (e.g. OpenCode 403 "Model access is disabled").
         // Do not poison the shared key's health for a model-entitlement issue.
         if (resolved.aiKeyId && errorCode !== "model_unavailable" &&
-          !(ctx?.aiApplyVerification && errorCode === "timeout") &&
+          !((ctx?.aiApplyVerification || review) && errorCode === "timeout") &&
           (!ctx?.resumeEvidenceRoute || errorCode === "billing_error" || errorCode === "auth_error")) {
           await recordAiKeyFailure(resolved.aiKeyId, errorMessage ?? "Unknown provider error").catch(() => {});
         }
@@ -1086,9 +1108,10 @@ export async function callWithUsageTracking<T>(
         } else if (resolved.name) {
           excludedProviders.add(resolved.name);
         }
-        if (resolved.routeId && (providerAttemptsByRoute.get(resolved.routeId) ?? 0) >= 2) {
-          // Leave a bounded opportunity for the next configured route after
-          // trying the primary OpenCode account and one healthy sibling.
+        const advanceReview = review && (errorCode === "timeout" || errorCode === "invalid_output");
+        if (resolved.routeId && (advanceReview || (providerAttemptsByRoute.get(resolved.routeId) ?? 0) >= 2)) {
+          // Slow or malformed review responses should reach the fallback immediately.
+          // Fast account errors still allow a healthy sibling.
           excludedRouteIds.add(resolved.routeId);
         }
         console.warn(

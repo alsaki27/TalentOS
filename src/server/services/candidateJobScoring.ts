@@ -393,12 +393,16 @@ export async function scoreStage2(params: {
     }
     const { result, providerName, model, inputTokens, outputTokens, latencyMs } = await callWithUsageTracking(
       SCHEDULED_LOGGING_AUTOMATION_ID,
-      execution ? {scheduledPoolRecovery:true,deadlineAt:execution.deadlineAt} : {},
+      execution ? {
+        scheduledPoolRecovery: true,
+        deadlineAt: execution.deadlineAt,
+        ...(params.reviewExecution && { extensionReview: true }),
+      } : {},
       async (provider, route) => {
         const response = await provider.send({
           // GLM 5.3 reasons at "max" unless told otherwise, and then runs past
           // the output limit before it finishes the answer.
-          ...(precision && /^glm-5\.3/i.test(route?.model ?? "") ? { reasoningEffort: "low" as const } : {}),
+          ...((precision || params.reviewExecution) && /^glm-5\.3/i.test(route?.model ?? "") ? { reasoningEffort: "low" as const } : {}),
           system: `${byLine ? lineMatchingPrompt(new Date().toISOString().slice(0, 10)) : precision ? PRECISION_SYSTEM_PROMPT : ELIGIBILITY_SYSTEM_PROMPT}\n\nAdditional administrator scoring guidance (must obey the protections and evidence rules above):\n${customPrompt || "No extra scoring instructions."}`,
           messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(sentPayload) }] }],
           tools: [],
@@ -406,7 +410,7 @@ export async function scoreStage2(params: {
           // A ceiling is not a target: the concise prompt keeps normal usage
           // low, while headroom avoids paying repeatedly for cut-off JSON.
           maxTokens: precision ? 4500 : 1400,
-          timeoutMs: params.reviewExecution ? 15_000 : 30_000,
+          timeoutMs: 30_000,
           responseMimeType:"application/json",responseSchema:{
             type:"object",additionalProperties:false,required:precision ? ["tier","score","reason","hard_gates","assessment","base_resume_id"] : ["tier","score","reason","hard_gates"],
             properties:{tier:{type:"string",enum:["strong","adjacent","stretch","reject"]},score:{type:"integer",minimum:0,maximum:100},

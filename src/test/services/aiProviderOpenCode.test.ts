@@ -16,6 +16,22 @@ const request = {
 describe("database-managed OpenCode provider", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("uses direct structured answers for the extension review fallback", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", name: "emit_result", input: { score: 75 } }],
+    }));
+    const provider = buildProviderFromDbKey(
+      "opencode", "test-key", "qwen3.7-plus", null, null, null, null, null, "review_eligibility",
+    );
+    const response = await provider!.send({ ...request, responseSchema: { type: "object" } });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      thinking: { type: "disabled" },
+      tool_choice: { type: "tool", name: "emit_result" },
+    });
+    expect(response.content).toEqual([{ type: "text", text: JSON.stringify({ score: 75 }) }]);
+  });
+
   it("always sends the configured session header on chat completions", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse());
     const provider = buildProviderFromDbKey(

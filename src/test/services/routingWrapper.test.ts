@@ -1451,6 +1451,28 @@ describe("scheduled logging scoped OpenCode recovery",()=>{
     expect(calls).toEqual(["a:glm-5.3-flash","b:glm-5.3-flash","c:glm-5.3-flash","d:glm-5.3-flash","e:glm-5.3-flash","a:qwen3.7-plus"]);
     expect(result.model).toBe("qwen3.7-plus");
   });
+  it("reserves a full fallback call after a slow extension primary, without cycling through every key",async()=>{
+    const calls:number[]=[];
+    mockBuildProviderFromDbKey.mockImplementation((_provider,_key,_model)=>({send:vi.fn(async opts=>{
+      calls.push(opts.timeoutMs);
+      if(calls.length===1) throw new Error("Request timed out");
+      return {content:[],stopReason:"end_turn"};
+    })}));
+    const {callWithUsageTracking}=await import("@/lib/ai/routing");
+    const result=await callWithUsageTracking(automation,{scheduledPoolRecovery:true,extensionReview:true,deadlineAt:Date.now()+48000},
+      p=>p.send({system:"s",messages:[],tools:[],timeoutMs:30000}));
+    expect(calls).toEqual([15000,30000]);
+    expect(result.routeRank).toBe(2);
+    expect(mockBuildProviderFromDbKey.mock.calls.at(-1)?.[8]).toBe("review_eligibility");
+  });
+  it("leaves a short review attempt for recovery instead of sending a starved fallback",async()=>{
+    const send=vi.fn().mockRejectedValue(new SyntaxError("Invalid JSON output"));
+    mockBuildProviderFromDbKey.mockReturnValue({send});
+    const {callWithUsageTracking}=await import("@/lib/ai/routing");
+    await expect(callWithUsageTracking(automation,{scheduledPoolRecovery:true,extensionReview:true,deadlineAt:Date.now()+10000},
+      p=>p.send({system:"s",messages:[],tools:[]}))).rejects.toThrow("needs more time");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it("does not start another provider call after the chunk's AI deadline",async()=>{
     const {callWithUsageTracking}=await import("@/lib/ai/routing");
     await expect(callWithUsageTracking(automation,{scheduledPoolRecovery:true,deadlineAt:Date.now()-1},p=>p.send({system:"s",messages:[],tools:[]}))).rejects.toThrow("deadline exceeded");

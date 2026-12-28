@@ -188,7 +188,7 @@ describe("candidateReviewAiService", () => {
       customPrompt: "Use recorded evidence", deterministicScore: 42, crossCheckFloor: 30,
       candidate: expect.objectContaining({ id: candidateId }), resume: expect.objectContaining({ id: resumeId }),
       job: expect.objectContaining({ job_id: jobId, freshnessReferenceDate: null }),
-      reviewExecution: { deadlineAt: NOW + 23_000 },
+      reviewExecution: { deadlineAt: NOW + 26_000 },
     }));
     expect(finishCalls()).toHaveLength(1);
     const [sql, values] = finishCalls()[0];

@@ -222,7 +222,7 @@ export function buildProviderFromDbKey(
   customHeaders?: Record<string, string> | null,
   providerConfig?: Record<string, unknown> | null,
   reasoningEffort?: string | null,
-  routeTransport?: "opencode_go" | "ai_apply_qwen" | "anthropic_tool_json" | "anthropic_hiring_panel_json",
+  routeTransport?: "review_eligibility" | "opencode_go" | "ai_apply_qwen" | "anthropic_tool_json" | "anthropic_hiring_panel_json",
 ): AiProvider | null {
   switch (provider) {
     case "google_vertex_proxy": {
@@ -546,8 +546,8 @@ export function buildProviderFromDbKey(
             : "https://opencode.ai/zen/go/v1/messages",
           customHeaders,
           providerConfig,
-          routeTransport === "opencode_go" || routeTransport === "ai_apply_qwen",
-          routeTransport === "ai_apply_qwen",
+          routeTransport === "opencode_go" || routeTransport === "ai_apply_qwen" || routeTransport === "review_eligibility",
+          routeTransport === "ai_apply_qwen" || routeTransport === "review_eligibility",
         );
       }
       const isGpt56Luna = /^gpt-5\.6-luna$/i.test(selectedModel);

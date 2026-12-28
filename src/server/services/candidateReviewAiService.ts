@@ -98,7 +98,7 @@ async function scoreClaim(row: ClaimedReview, deadlineAt: number) {
 export async function processPendingReviewAi(options: {ids?:string[];budgetMs?:number} = {}) {
   if(options.ids && !options.ids.length) return {processed:0};
   // Leave time for usage/trace writes and fenced persistence after AI stops.
-  const deadlineAt=Date.now()+Math.min(50_000,Math.max(3_000,options.budgetMs??25_000))-2_000;
+  const deadlineAt=Date.now()+Math.min(50_000,Math.max(3_000,options.budgetMs??28_000))-2_000;
   const rows=await Promise.all([claimReview(options.ids),claimReview(options.ids)]);
   await Promise.all(rows.filter((row):row is ClaimedReview=>Boolean(row)).map(row=>scoreClaim(row,deadlineAt)));
   return {processed:rows.filter(Boolean).length};
