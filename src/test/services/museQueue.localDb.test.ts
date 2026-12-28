@@ -121,6 +121,9 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
     await moveMuseStage(id, "grunter_apply", muse, "CAPTCHA");
     expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "CAPTCHA", claimedBy: null }]);
     await moveMuseStage(id, "ready_for_muse", staff);
+    await moveMuseStage(id, "grunter_apply", staff); // the Application Queue dropdown sends no reason
+    expect((await listMuseQueue("grunter_apply", "Akash")).tickets).toMatchObject([{ id, stuckReason: "Moved by Akash." }]);
+    await moveMuseStage(id, "ready_for_muse", staff);
     await claimMuseTicket(id, 3, staff);
     await releaseMuseTicket(id);
     await claimMuseTicket(id, 1, staff);

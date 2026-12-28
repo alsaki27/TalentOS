@@ -73,8 +73,12 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
   if (to === MUSE_STAGE && !ticket.export_id) {
     throw new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first.");
   }
-  const note = reason?.trim().slice(0, 1000) || null;
-  if (to === GRUNTER_STAGE && !note) throw new MuseQueueError("Say why Muse is stuck.", 400);
+  let note = reason?.trim().slice(0, 1000) || null;
+  if (to === GRUNTER_STAGE && !note) {
+    // A Muse login must say what stopped it. Staff picking the stage in the Application Queue have no box for a reason.
+    if (museNumberFromName(actor.name)) throw new MuseQueueError("Say why Muse is stuck.", 400);
+    note = `Moved by ${actor.name}.`;
+  }
 
   // A worker holding the ticket, or a submission nobody has confirmed, could mean two applications.
   const blocked = isAiApplyQueueEnabled() ? `AND NOT (${museMoveBlockedSql("a")})` : "";
