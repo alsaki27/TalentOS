@@ -138,13 +138,17 @@ async function setEventState(run: LoggingRun, eventId: string, state: string) {
   if (!(result[0] as unknown[]).length) throw new ScheduledLoggingLeaseLost();
 }
 
-async function loadCandidates(): Promise<CandidateRow[]> {
+export async function loadCandidates(): Promise<CandidateRow[]> {
   return query<CandidateRow>(
     `SELECT c.id, c.name, c.status, c.pipeline_stage, c.work_authorization, c.visa_status,
             c.preferred_locations,
             COALESCE(r.priority, 'default') AS priority,
             COALESCE(r.preferences, '{}'::jsonb) AS preferences,
-            COALESCE(r.custom_requirements, '') AS custom_requirements
+            COALESCE(r.custom_requirements, '') AS custom_requirements,
+            ARRAY(SELECT j.title || ': ' || left(q.review_note, 200) FROM candidate_job_review_queue q
+                    JOIN jobs j ON j.id = q.job_id
+                   WHERE q.candidate_id = c.id AND q.status = 'rejected' AND COALESCE(q.review_note, '') <> ''
+                   ORDER BY q.reviewed_at DESC LIMIT 8) AS recent_rejections
        FROM candidates c
        LEFT JOIN scheduled_candidate_logging_candidate_rules r ON r.candidate_id = c.id
        WHERE c.status = 'active'
@@ -155,7 +159,7 @@ async function loadCandidates(): Promise<CandidateRow[]> {
   );
 }
 
-async function loadResumes(candidateIds: string[]): Promise<Map<string, ResumeRow[]>> {
+export async function loadResumes(candidateIds: string[]): Promise<Map<string, ResumeRow[]>> {
   if (!candidateIds.length) return new Map();
   const rows = await query<ResumeRow>(
     `SELECT id, candidate_id, name, target_industry, target_roles, content, status
@@ -172,7 +176,7 @@ async function loadResumes(candidateIds: string[]): Promise<Map<string, ResumeRo
   return byCandidate;
 }
 
-async function resolveDescription(job: IngestedJob): Promise<string> {
+export async function resolveDescription(job: IngestedJob): Promise<string> {
   let description = String(job.description_text ?? job.raw_description ?? "").trim();
   if (description.length < 800) {
     const url = [job.source_url, job.apply_url].find((candidate) => candidate && isSafeExternalUrl(candidate));
@@ -188,7 +192,7 @@ async function resolveDescription(job: IngestedJob): Promise<string> {
   return description;
 }
 
-function toScoringJob(job: IngestedJob): ScoringJob {
+export function toScoringJob(job: IngestedJob): ScoringJob {
   return {
     job_id: job.job_id, title: job.title, company: job.company, location: job.location,
     seniority_level: job.seniority_level,

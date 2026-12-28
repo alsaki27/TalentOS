@@ -32,7 +32,7 @@ from pathlib import Path
 import requests
 
 from . import boards, pool
-from .match import Profile, load_profiles, run_parallel
+from .match import Profile, load_profiles, required_years, run_parallel
 
 SOURCE = "job_pool"
 FIELDS = Path(__file__).with_name("fields.json")
@@ -86,6 +86,9 @@ def fresh(posting: dict, now: datetime, days: int = MAX_AGE_DAYS) -> bool:
     return posted >= now - timedelta(days=days)
 
 
+_JUNIOR = re.compile(r"\b(junior|jr\.?|entry[- ]level|associate|assistant|trainee|graduate|technician|i)\b(?![-&])", re.I)
+
+
 def select(matches: list[dict], postings: dict[str, dict], seen: set[str], applied: dict[str, int],
            blocked: set[str], limit: int, now: datetime) -> list[tuple[dict, dict]]:
     """(posting, match) pairs to send, best first, spread over employers and fields."""
@@ -100,7 +103,10 @@ def select(matches: list[dict], postings: dict[str, dict], seen: set[str], appli
 
     def rank(match: dict):
         posting = postings[match["posting_id"]]
-        return (match["verdict"] == "match", company_key(posting.get("company")) in applied,
+        years = required_years(posting.get("description") or "")
+        # Experience is the commonest thing that stops a match, so junior first.
+        junior = bool(_JUNIOR.search(posting.get("title") or "")) or bool(years and years[0] <= 2)
+        return (match["verdict"] == "match", junior, company_key(posting.get("company")) in applied,
                 not match["reason"].startswith("general"), str(posting.get("posted_at") or ""))
 
     by_field: dict[str, collections.deque] = collections.defaultdict(collections.deque)
