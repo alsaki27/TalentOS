@@ -29,3 +29,7 @@ No schema migration or deployment has been run as part of this code change.
 - The staff candidate list and profile treat legacy candidates as `has_contract = true`, matching the backfill rule, so existing candidates remain visible.
 - Staff candidate creation marked Yes remains compatible with the old schema. Creating a candidate marked No, changing a candidate's contract status, contract uploads, and no-contract onboarding require migration 117; those actions return a setup error rather than silently losing the selected state.
 - Public candidate API clients that omit `has_contract` retain the legacy Yes default. Clients may send an explicit value once the migration is applied.
+
+## Signature, company seal and tamper seal
+
+Signed PDFs carry the CEO's signature, the company seal and a digital seal. Run `scripts/setup-contract-signing.sh <signature.png> <company-seal.png>` once. The images go to the private R2 bucket and must not be committed. Until they are uploaded, Skarion's signature line is left blank.
