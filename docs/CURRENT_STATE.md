@@ -120,6 +120,10 @@ Worker secrets are not visible here. The deploy workflow keeps any it does not s
 | Question groups, preflight, case release | `AI_APPLY_QUESTION_GROUPS_V1`, `AI_APPLY_QUESTION_PREFLIGHT_V1`, `AI_APPLY_CASE_RELEASE_V1` | — |
 | Staff time measurement | `AI_APPLY_STAFF_TIME_ENABLED`, `NEXT_PUBLIC_AI_APPLY_STAFF_TIME` | [Staff time](ai-auto-apply/STAFF_TIME.md) |
 
+### Muse-stuck tickets and the AE Queue
+
+The AE Queue (`/ai-apply-queue/ae`) uses the same ticket list as the AI Apply Queue. Muse-stuck tickets can be sent to the lab worker by hand. Automatic handover (`AI_APPLY_MUSE_STUCK_HANDOVER`) is off. See [the handover notes](MUSE_STUCK_HANDOVER.md).
+
 ### Also in the code
 
 These have no `wrangler.toml` switch of their own and run when the queue does: live staff alerts, answer reuse and priority restarts, ticket-limited reruns, lost Review draft recovery, per-PC concurrency (1–5, reported by the worker) and the Workers tab for pausing PCs and candidates. Behaviour notes are in [the change notes](ai-auto-apply/CONTEXT.md).
