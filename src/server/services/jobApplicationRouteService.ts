@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { queryOne } from "@/server/db/neon";
+import { unwrapLinkedInRedirect } from "@/lib/linkedInRedirect";
 import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 export { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 import {
@@ -96,7 +97,9 @@ export async function recordJobApplicationRouteObservation(
   if (!observedAt || Date.parse(observedAt) > Date.now() + 5 * 60_000) {
     return { outcome: "rejected", postingKey: null, routeId: null, routeVersion: null, destinationStatus: null };
   }
-  const destinationUrl = input.destinationUrl == null ? null : exactPublicHttpsUrl(input.destinationUrl);
+  // Installed capture extensions still send LinkedIn's redirect page. Save the employer address inside it.
+  const destinationUrl = input.destinationUrl == null ? null
+    : exactPublicHttpsUrl(unwrapLinkedInRedirect(input.destinationUrl) ?? input.destinationUrl);
   if (input.destinationUrl != null && !destinationUrl) {
     return { outcome: "rejected", postingKey: null, routeId: null, routeVersion: null, destinationStatus: null };
   }

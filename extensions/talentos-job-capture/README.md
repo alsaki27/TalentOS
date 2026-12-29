@@ -1,4 +1,6 @@
-# TalentOS Job Capture 1.4.10
+# TalentOS Job Capture 1.4.11
+
+Version 1.4.11 saves the employer address inside LinkedIn's redirect link, so those tickets no longer count as LinkedIn only.
 
 Version 1.4.10 asks for your typed name before logging a possible duplicate or a ticket at a very large company.
 
