@@ -56,7 +56,7 @@ p{margin:0 0 6pt;text-align:justify;orphans:3;widows:3}
 .sigbox{position:relative;height:92pt;border-bottom:.8pt solid #1a1d29;margin-bottom:8pt;display:flex;align-items:flex-end;justify-content:flex-start}
 .countersignature{max-width:150pt;max-height:70pt;margin-bottom:2pt}
 .company-seal{position:absolute;right:-4pt;bottom:4pt;width:84pt;height:84pt;opacity:.88}
-.typed{font-family:"Lucida Handwriting","Apple Chancery",cursive;font-size:19pt;line-height:1.3;margin:0 0 4pt;text-align:left}
+.typed{font-family:"Lucida Handwriting","Apple Chancery",cursive;font-style:italic;font-size:19pt;line-height:1.3;margin:0 0 4pt;text-align:left}
 .drawn{width:100%;max-height:74pt}
 dl{display:grid;grid-template-columns:auto 1fr;gap:3pt 8pt;margin:0}
 dt{font-weight:bold;color:#4a5068}dd{margin:0;min-width:0}
