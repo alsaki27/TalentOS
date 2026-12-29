@@ -13,6 +13,10 @@ import { manualApplyBlockedFor, museMoveBlockedSql, unconfirmedSubmissionSql } f
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
+import { HANDOVER_BLOCKERS } from "@/lib/museHandover";
+import { handoverBlockers } from "@/server/services/museHandoverService";
+import { listVeryLargeCompanies } from "@/server/services/veryLargeCompanyService";
+import { isOnCompanyList, STARTING_VERY_LARGE_COMPANIES } from "@/lib/veryLargeCompanies";
 import { linkedInEasyApply } from "@/server/services/museQueueService";
 import { sameOpeningSql } from "@/server/services/ticketGate";
 
@@ -71,8 +75,19 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
      LIMIT $3`,
     [APPLY_FROM, candidate, limit],
   );
+  const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
+  // Why the lab worker would refuse each ticket Muse passed on. Other tickets are checked when they are sent.
+  const blockers = await handoverBlockers(rows.filter(row => row.stage === GRUNTER_STAGE).map(row => row.application_id))
+    .catch(error => { console.error("[mcp] Could not check the lab worker", error); return new Map() as Awaited<ReturnType<typeof handoverBlockers>>; });
+  const labCheck = (id: string) => {
+    if (!blockers.has(id)) return "Checked when sent.";
+    const blocker = blockers.get(id);
+    return blocker ? HANDOVER_BLOCKERS[blocker] : "Ready to send.";
+  };
   return rows.map(({ resume_export_id, ...row }) => ({
     ...row,
+    very_large_company: isOnCompanyList(row.company, big),
+    lab_worker: labCheck(row.application_id),
     approved_resume_url: resume_export_id
       ? `${BASE_URL}/api/applications/${row.application_id}/resume-exports/${resume_export_id}/download`
       : null,

@@ -76,13 +76,15 @@ For a form question, Claude reads `get_ticket_answers` first and asks the AE abo
 
 `mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key. Tickets in the Muse Apply Queue are not listed, and the apply tools and stage changes refuse them.
 
+The skill in `.claude/skills/talentos-apply-desk` holds the working rules for a chat on this connector.
+
 ## Lab worker from a chat
 
 - "Send the <company> ticket to the lab worker." (`send_to_lab_worker`)
 - "Where is the <company> one?" (`get_lab_worker_status`)
 - "For that question, answer yes." (`answer_lab_worker_question`)
 
-`send_to_lab_worker` is the AI Apply Queue's individual hand-off, with the same eligibility checks and Pause all. The worker fills the form and stops at Review; no chat tool asks it to submit. A refusal comes back as a `reason`, for example `review_incomplete`, `candidate_not_applying` or `candidate_profile_not_registered`. Answering follows the queue page's rule (the assigned AE or a manager) and saves an approved answer for that candidate.
+`send_to_lab_worker` is the AI Apply Queue's individual hand-off, with the same eligibility checks and Pause all. The worker fills the form and stops at Review; no chat tool asks it to submit. A refusal comes back as a `reason`, for example `review_incomplete`, `candidate_not_applying` or `candidate_profile_not_registered`. A ticket Muse passed on (`grunter_apply`) takes the AE Queue button's path instead: the same checks, one try for each Muse stop, and `waiting_for_worker` or `refused` with a `message`. `get_apply_queue` shows that check ahead of time as `lab_worker`, and flags `very_large_company`. Answering follows the queue page's rule (the assigned AE or a manager) and saves an approved answer for that candidate.
 
 ## Current tools
 

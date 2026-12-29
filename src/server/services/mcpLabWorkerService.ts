@@ -2,15 +2,19 @@
  * Lets an AE drive the lab PC worker from chat, through the same services as the AI Apply Queue buttons.
  * The worker fills the form and stops at Review. Nothing here can ask it to submit.
  */
+import { GRUNTER_STAGE } from "@/lib/museQueue";
 import { DESTRUCTIVE_MANAGER_ROLES } from "@/lib/auth";
 import { queryOne } from "@/server/db/neon";
 import { routeAiApplyTicket } from "@/server/services/aiApplyRoutingService";
 import { approveAiTicketAnswer, getAiTicketQuestions } from "@/server/services/aiApplyTicketAnswers";
 import { resolveKeyActor } from "@/server/services/mcpApplyService";
+import { sendToLabWorker as handOver } from "@/server/services/museHandoverService";
+
+const UNTIED_KEY = "This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.";
 
 async function requireActor(keyName: string) {
   const actor = await resolveKeyActor(keyName);
-  if (!actor) throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
+  if (!actor) throw new Error(UNTIED_KEY);
   return actor;
 }
 
@@ -27,8 +31,17 @@ async function answerAccess(applicationId: string, userId: string) {
 
 export async function sendToLabWorker(input: { application_id?: unknown }, keyName: string) {
   const actor = await requireActor(keyName);
+  const applicationId = String(input.application_id ?? "");
+  const ticket = await queryOne<{ stage: string | null }>(
+    "SELECT COALESCE(application_stage, ae_stage) AS stage FROM applications WHERE id = $1", [applicationId]);
+  if (!ticket) throw new Error("Application not found");
+  // A ticket Muse passed on takes the AE Queue button's path: it moves back to Ready for AE and gets one try.
+  if (ticket.stage === GRUNTER_STAGE) {
+    const result = await handOver(applicationId, actor);
+    return { status: result.sent ? "waiting_for_worker" : "refused", reason: result.reason, message: result.message };
+  }
   // The same call as the queue's individual hand-off: preparation only, never a LinkedIn submit request.
-  return routeAiApplyTicket(String(input.application_id ?? ""), actor.userId, `chat-${crypto.randomUUID()}`,
+  return routeAiApplyTicket(applicationId, actor.userId, `chat-${crypto.randomUUID()}`,
     null, false, false, undefined, undefined, "ae", undefined, { manualSelection: true });
 }
 
@@ -42,7 +55,8 @@ export async function getLabWorkerStatus(input: { application_id?: unknown }, ke
   );
   const actor = await resolveKeyActor(keyName);
   const access = actor ? await answerAccess(applicationId, actor.userId) : null;
-  if (!access?.allowed) return { run, questions: null, note: "Only the assigned AE or a manager can see and answer the worker's questions." };
+  if (!access?.allowed) return { run, questions: null,
+    note: actor ? "Only the assigned AE or a manager can see and answer the worker's questions." : UNTIED_KEY };
   const open = await getAiTicketQuestions(applicationId, access.manager ? undefined : actor!.userId);
   return { run, questions: open.questions, run_id: "runId" in open ? open.runId : null,
     choices: "missingQuestionChoices" in open ? open.missingQuestionChoices : [] };
