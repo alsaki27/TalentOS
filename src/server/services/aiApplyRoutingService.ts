@@ -23,6 +23,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, preparationScope, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
+import { museStuckHeldSql } from "../repositories/museStuckSql";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
@@ -890,8 +891,9 @@ export async function resumePdfHandoff(applicationId: string) {
 export async function dispatchReviewedAiTicket(applicationId: string, atsOrigins?: readonly string[]) {
   if (!isAiApplyQueueEnabled()) return;
   const pending = await queryOne<{ requested_by: string; key: string }>(
-    `SELECT requested_by, application_id::text || ':' || extract(epoch from created_at)::text AS key
-       FROM browser_worker_queue_handoffs WHERE application_id=$1 AND reason='review_handoff_pending'`, [applicationId]);
+    `SELECT h.requested_by, h.application_id::text || ':' || extract(epoch from h.created_at)::text AS key
+       FROM browser_worker_queue_handoffs h JOIN applications a ON a.id=h.application_id
+      WHERE h.application_id=$1 AND h.reason='review_handoff_pending' AND NOT ${museStuckHeldSql("a")}`, [applicationId]);
   if (pending) return await routeAiApplyTicket(applicationId, pending.requested_by, pending.key, null, true,
     undefined, undefined, undefined, "system", atsOrigins);
 }
@@ -951,7 +953,7 @@ export async function recoverPendingAiHandoff() {
   if (!isAiApplyQueueEnabled()) return false;
   const pending = await queryOne<{ application_id: string }>(
     `SELECT h.application_id FROM browser_worker_queue_handoffs h JOIN applications a ON a.id=h.application_id
-       WHERE h.reason='review_handoff_pending' AND ${aiApplyEnrollmentSql("a")}
+       WHERE h.reason='review_handoff_pending' AND ${aiApplyEnrollmentSql("a")} AND NOT ${museStuckHeldSql("a")}
        ORDER BY h.created_at,h.application_id LIMIT 1`);
   if (!pending) return false;
   await dispatchReviewedAiTicket(pending.application_id);

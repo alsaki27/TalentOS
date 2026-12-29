@@ -3,6 +3,7 @@ import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
+import { museStuckHeldSql } from "@/server/repositories/museStuckSql";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { postingNotHeldSql } from "./aiApplyAgents/postingLiveness";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
@@ -79,6 +80,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
         ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($4::text[])` : ""}
         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
+        AND NOT ${museStuckHeldSql("a")}
         AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND coalesce(a.source_type,'')<>'custom_interview'
         AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))

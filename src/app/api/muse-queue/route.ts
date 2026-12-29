@@ -1,5 +1,5 @@
 // GET  ?view=muse|ae&since=<the viewer's midnight> -> tickets, who holds them, and today's numbers
-// POST { action } -> claim, release, move, ask, answer
+// POST { action } -> claim, release, move, ask, answer, send_to_worker, send_eligible
 
 import { NextRequest, NextResponse } from "next/server";
 import { APPLICATION_WORKER_ROLES, requireCurrentUser } from "@/lib/auth";
@@ -8,6 +8,7 @@ import { GRUNTER_STAGE, MUSE_NUMBERS, MUSE_STAGE, museNumberFromName } from "@/l
 import {
   answerMuseQuestion, askMuseQuestion, claimMuseTicket, listMuseQueue, moveMuseStage, MuseQueueError, releaseMuseTicket,
 } from "@/server/services/museQueueService";
+import { sendEligibleToLabWorker, sendToLabWorker } from "@/server/services/museHandoverService";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,22 @@ export async function POST(request: NextRequest) {
       case "answer":
         await answerMuseQuestion(id(body.questionId), String(body.answer ?? ""), actor);
         break;
+      case "send_to_worker": {
+        const sent = await sendToLabWorker(id(body.applicationId), actor);
+        if (!sent.sent) throw new MuseQueueError(sent.message);
+        result = sent;
+        break;
+      }
+      case "send_eligible": {
+        if (!Array.isArray(body.applicationIds) || body.applicationIds.length > 500) {
+          throw new MuseQueueError("Reload the page and try again.", 400);
+        }
+        const batch = await sendEligibleToLabWorker(body.applicationIds.map(id), actor, body.confirm === true);
+        // The preview changes nothing, so it is not logged.
+        if (body.confirm !== true) return NextResponse.json(batch);
+        result = batch;
+        break;
+      }
       default:
         throw new MuseQueueError("Unknown action.", 400);
     }

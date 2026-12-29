@@ -6,6 +6,8 @@ import {
   aeQueueReason, GRUNTER_STAGE, MUSE_NUMBERS, MUSE_PROOF_REQUIRED, MUSE_STAGE, museInstructions, museTicketState, queueSummary, fromMuseTotals,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
+import { HANDOVER_BLOCKERS } from "@/lib/museHandover";
+import type { HandoverBatch } from "@/server/services/museHandoverService";
 import { QueueSwitcher } from "./QueueSwitcher";
 import styles from "./queue.module.css";
 
@@ -18,6 +20,10 @@ async function jsonRequest(url: string, method: string, body: unknown) {
   if (!response.ok) throw new Error(data.error || "That did not work. Please try again.");
   return data;
 }
+
+const skippedText = (batch: HandoverBatch) => batch.skipped.length
+  ? `Skipped ${batch.skipped.reduce((total, item) => total + item.count, 0)}: ${batch.skipped.map(item => `${item.message} (${item.count})`).join(" ")}`
+  : "None skipped.";
 
 /** A button that opens one text box, for a question, an answer or a reason. */
 function TextAction({ label, prompt, submit, disabled, onSubmit }: {
@@ -141,6 +147,17 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
       ...MUSE_NUMBERS.map(number => [`Muse ${number} working`, summary.claimed[number]] as [string, number]),
       ["Need an answer", summary.needsAnswer], ["Applied today", summary.appliedToday], ["Sent to AEs today", summary.sentToGrunterToday]];
 
+  const stuckIds = ae ? tickets.filter(ticket => ticket.museStuck).map(ticket => ticket.id) : [];
+  const sendEligible = () => void run(async () => {
+    const preview: HandoverBatch = await jsonRequest("/api/muse-queue", "POST", { action: "send_eligible", applicationIds: stuckIds });
+    if (!preview.eligible.length) return `Nothing to send. ${skippedText(preview)}`;
+    const one = preview.eligible.length === 1;
+    if (!window.confirm(`Send ${preview.eligible.length} ${one ? "ticket" : "tickets"} to the lab worker? ${skippedText(preview)}`)) return "Nothing was sent.";
+    const done: HandoverBatch = await jsonRequest("/api/muse-queue", "POST",
+      { action: "send_eligible", applicationIds: stuckIds, confirm: true });
+    return `Sent ${done.sent} to the lab worker. ${skippedText(done)}`;
+  });
+
   const sent = ae && data?.fromMuse ? fromMuseTotals(data, candidate) : null;
   // Parts that are usually zero only show when they are not, so the row always adds up.
   const sentNumbers: [string, number][] = !sent ? [] : [["Received today", sent.today], ["Received in all", sent.all],
@@ -198,6 +215,7 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
           <option value="free">Free ({summary?.free ?? 0})</option>
           {MUSE_NUMBERS.map(number => <option key={number} value={number}>Claimed by Muse {number}</option>)}
         </select></label>}
+        {stuckIds.length > 0 && <button type="button" className={styles.control} disabled={busy} onClick={sendEligible}>Send eligible to lab worker</button>}
         <small className={styles.updated}>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"} shown</small>
       </div>
       {!data && !error && <p className={styles.empty} role="status">Loading tickets…</p>}
@@ -223,6 +241,10 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
                 : "No approved résumé PDF"}</small>
             </td>
             <td data-label={ae ? "Why it is here" : "Status and questions"}>
+              {ae && ticket.museStuck && <small className={styles.line}>{ticket.handedOver
+                ? "Lab worker: sent. AI Apply Queue shows its progress."
+                : ticket.labBlocker ? `Lab worker: ${HANDOVER_BLOCKERS[ticket.labBlocker]}`
+                : ticket.labBlocker === null ? "Lab worker: can take this ticket." : ""}</small>}
               {ae ? <p>{aeQueueReason(ticket)}</p> : <strong>{state === "waiting" ? (ticket.claimedBy ? "Muse is working on it" : "Waiting to be claimed") : stateLabels[state]}</strong>}
               {ticket.questions.map(question => <div key={question.id} style={{ marginTop: ".5rem", whiteSpace: "pre-wrap" }}>
                 <div>Q: {question.question}</div>
@@ -238,8 +260,12 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
               {refused?.id === ticket.id && <p className="alert alert-error" role="alert" style={{ width: "100%" }}>Not saved. {refused.text}</p>}
               <Link className={styles.control} href={`/application-queue?applicationId=${ticket.id}`}>Open in App Queue</Link>
               {ae
-                ? ticket.stage === GRUNTER_STAGE && !ticket.easyApply && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
-                    { action: "move", applicationId: ticket.id, to: MUSE_STAGE }, "Sent back to Muse.")}>Retry with Muse</button>
+                ? ticket.museStuck && <>
+                  {ticket.labBlocker === null && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
+                    { action: "send_to_worker", applicationId: ticket.id }, "Sent to the lab worker.")}>Send to lab worker</button>}
+                  {!ticket.easyApply && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
+                    { action: "move", applicationId: ticket.id, to: MUSE_STAGE }, "Sent back to Muse.")}>Retry with Muse</button>}
+                </>
                 : <>
                   {!ticket.claimedBy && <select className="input" style={{ width: "auto" }} aria-label={`Claim A#${ticket.appNumber}`} disabled={busy} value=""
                     onChange={event => void post({ action: "claim", applicationId: ticket.id, muse: Number(event.target.value) },
@@ -260,7 +286,9 @@ export function MuseBoard({ view }: { view: "muse" | "ae" }) {
                 title={!ae && MUSE_PROOF_REQUIRED && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
               {ticket.stage !== "ready_for_application" && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
                 { action: "move", applicationId: ticket.id, to: "ready_for_application" },
-                "Moved to Ready for AE Application. To have a worker try it now, press Reset on it in AI Apply workers.")}>Back to AI Apply</button>}
+                ticket.museStuck
+                  ? "Moved to Ready for AE Application. No worker takes it until you press Send to lab worker."
+                  : "Moved to Ready for AE Application. To have a worker try it now, press Reset on it in AI Apply workers.")}>Back to AI Apply</button>}
               </>}
             </div></td>
           </tr>;

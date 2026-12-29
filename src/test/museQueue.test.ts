@@ -1,3 +1,4 @@
+import { HANDOVER_BLOCKERS, handoverBlocker, mayBeSubmitted, type HandoverFacts } from "@/lib/museHandover";
 import { describe, expect, it } from "vitest";
 import {
   canMoveMuseStage, museInstructions, museNumberFromName, museTicketState, queueSummary, type MuseQueueData, type MuseTicket,
@@ -40,7 +41,7 @@ describe("queue summary and résumé file names", () => {
     ({ candidateId, stage: "ready_for_muse", claimedBy: null, questions: [], stuckReason: null, ...over }) as MuseTicket;
   const data: MuseQueueData = {
     viewerMuse: null,
-    tickets: [ticket("a", { claimedBy: 2, easyApply: true }), ticket("a"), ticket("b", { stage: "grunter_apply", stuckReason: "CAPTCHA on the form" })],
+    tickets: [ticket("a", { claimedBy: 2, easyApply: true }), ticket("a"), ticket("b", { stage: "grunter_apply", museStuck: true, stuckReason: "CAPTCHA on the form" })],
     appliedToday: [{ candidateId: "a", candidateName: "A" }],
     sentToGrunterToday: [{ candidateId: "b", candidateName: "B" }],
   };
@@ -60,4 +61,34 @@ describe("queue summary and résumé file names", () => {
     expect(resumeFileName("  ", "Acme")).toBeNull();
     expect(attachmentHeader("José McKay.pdf")).toBe("attachment; filename=\"Jose McKay.pdf\"; filename*=UTF-8''Jos%C3%A9%20McKay.pdf");
   });
+});
+
+describe("handing a Muse-stuck ticket to the lab worker", () => {
+  const facts: HandoverFacts = {
+    stuck: true, open: true, alreadySent: false, reason: "CAPTCHA", unconfirmed: false, duplicate: false, earlierRun: false,
+    takenOver: false, easyApply: false, veryLargeCompany: false, candidateApplying: true, enrolled: true, reviewed: true,
+    jobOpen: true, hasPdf: true, paused: false, atsOff: false, url: "https://job-boards.greenhouse.io/acme/jobs/1",
+    portal: "greenhouse", reviewedPublicForm: false, candidatePcs: 1, sitePcs: 1,
+  };
+
+  it("lets an eligible ticket go and names the first thing that keeps one back", () => {
+    expect(handoverBlocker(facts)).toBeNull();
+    expect(handoverBlocker({ ...facts, portal: "public", reviewedPublicForm: true, url: "https://acme.bamboohr.com/careers/1" })).toBeNull();
+    expect(handoverBlocker({ ...facts, portal: "public", url: "https://careers.example.org/1" })).toBe("site_not_supported");
+    expect(handoverBlocker({ ...facts, portal: null, url: null })).toBe("site_not_supported");
+    expect(handoverBlocker({ ...facts, url: "https://www.linkedin.com/jobs/view/1/" })).toBe("employer_link_needed");
+    expect(handoverBlocker({ ...facts, unconfirmed: true, duplicate: true })).toBe("unconfirmed_submission");
+    for (const key of Object.keys(HANDOVER_BLOCKERS)) expect(HANDOVER_BLOCKERS[key as keyof typeof HANDOVER_BLOCKERS]).toBeTruthy();
+  });
+
+  it.each([
+    "", "Moved by Dana.", "I submitted the application", "Already applied to this job", "Saw a thank you for applying page",
+    "The application is half filled", "A draft application is saved", "My application was started earlier",
+    "Page says application received", "Possible duplicate",
+  ])("keeps %j with a person", reason => expect(mayBeSubmitted(reason)).toBe(true));
+
+  it.each([
+    "CAPTCHA blocked the form", "CAPTCHA, nothing was submitted", "Stopped before submit: needs a phone code",
+    "Job closed", "Sign in password needed", "The upload button is broken", "Did not apply, the site is down",
+  ])("treats %j as not sent", reason => expect(mayBeSubmitted(reason)).toBe(false));
 });

@@ -1,4 +1,5 @@
 /** Shared rules for the Muse Apply Queue and the Application Engineer (AE) Queue. Safe to import in the browser. */
+import type { HandoverBlocker } from "@/lib/museHandover";
 export const MUSE_STAGE = "ready_for_muse";
 export const GRUNTER_STAGE = "grunter_apply";
 export const MUSE_NUMBERS = [1, 2, 3] as const;
@@ -50,6 +51,12 @@ export interface MuseTicket {
   resumeExportId: string | null;
   hasProof: boolean;
   stuckReason: string | null;
+  /** The latest Muse pass ended in the AE queue, wherever the ticket is now. */
+  museStuck: boolean;
+  /** The lab worker has had, or is waiting to have, its one try for that Muse stop. */
+  handedOver?: boolean;
+  /** AE view: why a Muse-stuck ticket may not go to a lab worker. Null when it may. */
+  labBlocker?: HandoverBlocker | null;
   stageChangedAt: string | null;
   stage: string;
   easyApply: boolean;
@@ -148,24 +155,26 @@ export interface MuseQueueSummary {
   sentToGrunterToday: number;
 }
 
-const STUCK_REASONS: [RegExp, string][] = [
-  [/captcha|robot|human check/i, "CAPTCHA"],
-  [/easy apply/i, "LinkedIn Easy Apply"],
-  [/password|log ?in|sign ?in|verification code|otp/i, "Sign-in or password needed"],
-  [/closed|expired|no longer|not accepting|filled/i, "Job closed"],
-  [/form|broken|error|upload|page|button|load/i, "Broken form or page"],
-];
+/** In order: the first match wins. The patterns are also run by PostgreSQL, so keep them to plain alternation. */
+export const STUCK_CATEGORIES = [
+  { key: "captcha", label: "CAPTCHA", pattern: "captcha|robot|human check" },
+  { key: "easy_apply", label: "LinkedIn Easy Apply", pattern: "easy apply" },
+  { key: "sign_in", label: "Sign-in or password needed", pattern: "password|log ?in|sign ?in|verification code|otp" },
+  { key: "closed", label: "Job closed", pattern: "closed|expired|no longer|not accepting|filled" },
+  { key: "broken", label: "Broken form or page", pattern: "form|broken|error|upload|page|button|load" },
+  { key: "other", label: "Other", pattern: "" },
+] as const;
 
 export function stuckCategory(reason: string | null | undefined): string {
-  return STUCK_REASONS.find(([pattern]) => pattern.test(reason ?? ""))?.[1] ?? "Other";
+  return STUCK_CATEGORIES.find(item => item.pattern && new RegExp(item.pattern, "i").test(reason ?? ""))?.label ?? "Other";
 }
 
 /** The numbers at the top of a queue page, for one candidate or for all of them. */
 export function queueSummary(data: MuseQueueData, candidateId: string): MuseQueueSummary {
   const mine = <T extends { candidateId: string }>(rows: T[]) => candidateId ? rows.filter(row => row.candidateId === candidateId) : rows;
   const tickets = mine(data.tickets);
-  const stuck = tickets.filter(ticket => ticket.stage === GRUNTER_STAGE);
-  const easyApply = tickets.filter(ticket => ticket.stage !== GRUNTER_STAGE && ticket.easyApply).length;
+  const stuck = tickets.filter(ticket => ticket.museStuck);
+  const easyApply = tickets.filter(ticket => !ticket.museStuck && ticket.easyApply).length;
   const reasons = new Map<string, number>();
   for (const ticket of stuck) {
     const reason = stuckCategory(ticket.stuckReason);
@@ -186,8 +195,8 @@ export function queueSummary(data: MuseQueueData, candidateId: string): MuseQueu
 }
 
 /** Why a ticket sits in the AE queue. */
-export function aeQueueReason(ticket: Pick<MuseTicket, "stage" | "stuckReason" | "easyApply" | "veryLargeCompany" | "duplicate" | "resumeExportId" | "aiApplyQueued">): string {
-  if (ticket.stage === GRUNTER_STAGE) return `Muse got stuck: ${ticket.stuckReason || "no reason was saved."}`;
+export function aeQueueReason(ticket: Pick<MuseTicket, "museStuck" | "stuckReason" | "easyApply" | "veryLargeCompany" | "duplicate" | "resumeExportId" | "aiApplyQueued">): string {
+  if (ticket.museStuck) return `Muse got stuck: ${ticket.stuckReason || "no reason was saved."}`;
   if (ticket.easyApply) return "LinkedIn Easy Apply. A person has to apply.";
   if (ticket.veryLargeCompany) return "Very large company. Muse does not apply to these.";
   if (ticket.duplicate) return "Possible duplicate of a ticket already applied or queued. Check before applying.";

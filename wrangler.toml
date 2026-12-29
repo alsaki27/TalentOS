@@ -48,6 +48,9 @@ AI_APPLY_AGENTS_ENABLED = "true"
 AI_APPLY_FREEFALL_LEARNED = "on"
 AE_LIVE_HANDOFF_ENABLED = "true"
 AI_APPLY_ATS_PREPARATION_ENABLED = "true"
+# Hand a ticket Muse got stuck on to the lab worker by itself. Set to "true" to turn it on.
+# The "Send to lab worker" buttons on the AE Queue work either way.
+AI_APPLY_MUSE_STUCK_HANDOVER = "false"
 AI_APPLY_PUBLIC_HTTPS_PREPARATION = "true"
 # Record opted-in worker capability and qualify exact reviewed portal routes.
 AI_APPLY_PORTAL_PLAYBOOKS_ENABLED = "true"
