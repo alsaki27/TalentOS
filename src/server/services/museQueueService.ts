@@ -4,13 +4,13 @@ import { isVeryLargeCompany, listVeryLargeCompanies } from "@/server/services/ve
 import { sameOpeningSql } from "@/server/services/ticketGate";
 import {
   canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
-  type MuseQueueData, type MuseQueueEvent, type FromMuse, type MuseTicket,
+  type MuseQueueData, type MuseQueueEvent, type FromMuse, type MuseTicket, type AeRowDetails,
 } from "@/lib/museQueue";
 import { museHandedOverSql, museStuckReasonSql, museStuckSql } from "@/server/repositories/museStuckSql";
 import { autoHandOver, handoverBlockers } from "@/server/services/museHandoverService";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
-import { museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
+import { manualApplyBlockedFor, museMoveBlockedSql } from "@/server/repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 
 export class MuseQueueError extends Error {
@@ -211,8 +211,44 @@ export async function answerMuseQuestion(questionId: string, answer: string, act
   if (!saved) throw new MuseQueueError("Question not found", 404);
 }
 
+const QUESTIONS_JSON = `COALESCE((SELECT json_agg(json_build_object('id', q.id, 'question', q.question, 'askedAt', q.asked_at,
+    'answer', q.answer, 'answeredBy', q.answered_by_name, 'answeredAt', q.answered_at) ORDER BY q.asked_at)
+  FROM muse_questions q WHERE q.application_id = a.id), '[]'::json)`;
+
+const AI_APPLY_QUEUED = `EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id = a.id
+  AND r.queue_lane = 'ai_apply' AND r.status = 'queued')`;
+
+/** A failed check must not take the whole queue down; the row then offers no send button. */
+const labBlockers = (ids: string[]) => handoverBlockers(ids).catch(error => {
+  console.warn("[muse-handover] Could not check tickets", error instanceof Error ? error.message : typeof error);
+  return new Map<string, null>();
+});
+
+/** The AE Queue's own details for the rows of one page. */
+export async function aeRowDetails(applicationIds: string[]): Promise<Map<string, AeRowDetails>> {
+  if (!applicationIds.length) return new Map();
+  const queue = isAiApplyQueueEnabled();
+  const rows = await query<AeRowDetails & { id: string; company: string | null }>(
+    `SELECT a.id, j.company, ${museStuckSql("a")} AS "museStuck", ${museStuckReasonSql("a")} AS "stuckReason",
+        ${museHandedOverSql("a")} AS "handedOver", ${linkedInEasyApply()} AS "easyApply",
+        ${APPLIED_OR_QUEUED_ELSEWHERE} AS duplicate, ${AI_APPLY_QUEUED} AS "aiApplyQueued",
+        ${queue ? `(${manualApplyBlockedFor("a", true)})` : "FALSE"} AS "applyHeld",
+        ${queue ? `(${museMoveBlockedSql("a")} OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs p
+          WHERE p.application_id = a.id AND p.queue_lane = 'ai_apply' AND p.status = 'parked'))` : "FALSE"} AS "museHeld",
+        ${QUESTIONS_JSON} AS questions, a.application_stage_changed_at AS "stageChangedAt"
+      FROM applications a LEFT JOIN jobs j ON j.id = a.job_id
+     WHERE a.id = ANY($1::uuid[])`,
+    [applicationIds],
+  );
+  const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
+  const blockers = await labBlockers(rows.filter(row => row.museStuck).map(row => row.id));
+  return new Map(rows.map(({ id, company, ...row }) => [id, {
+    ...row, veryLargeCompany: isOnCompanyList(company, big), ...(blockers.has(id) && { labBlocker: blockers.get(id) }),
+  }]));
+}
+
 export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_STAGE, viewerName: string,
-  since = new Date(new Date().setUTCHours(0, 0, 0, 0))): Promise<MuseQueueData> {
+  since = new Date(new Date().setUTCHours(0, 0, 0, 0)), options: { skipBlockers?: boolean } = {}): Promise<MuseQueueData> {
   const tickets = await query<MuseTicket>(
       `SELECT a.id, a.app_number AS "appNumber", a.candidate_id AS "candidateId", c.name AS "candidateName",
          j.title AS "jobTitle", j.company, COALESCE(j.apply_url, j.source_url) AS "applyUrl",
@@ -220,11 +256,7 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
          ${museStuckReasonSql("a")} AS "stuckReason", ${museStuckSql("a")} AS "museStuck", ${museHandedOverSql("a")} AS "handedOver",
          a.application_stage_changed_at AS "stageChangedAt", ${STAGE} AS stage,
          ${linkedInEasyApply()} AS "easyApply", ${APPLIED_OR_QUEUED_ELSEWHERE} AS duplicate,
-         EXISTS (SELECT 1 FROM browser_worker_queue_jobs r WHERE r.application_id = a.id
-           AND r.queue_lane = 'ai_apply' AND r.status = 'queued') AS "aiApplyQueued",
-         COALESCE((SELECT json_agg(json_build_object('id', q.id, 'question', q.question, 'askedAt', q.asked_at,
-             'answer', q.answer, 'answeredBy', q.answered_by_name, 'answeredAt', q.answered_at) ORDER BY q.asked_at)
-           FROM muse_questions q WHERE q.application_id = a.id), '[]'::json) AS questions
+         ${AI_APPLY_QUEUED} AS "aiApplyQueued", ${QUESTIONS_JSON} AS questions
        FROM applications a
        JOIN candidates c ON c.id = a.candidate_id
        LEFT JOIN jobs j ON j.id = a.job_id
@@ -258,12 +290,8 @@ export async function listMuseQueue(stage: typeof MUSE_STAGE | typeof GRUNTER_ST
   ]);
   const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
   for (const ticket of tickets) ticket.veryLargeCompany = isOnCompanyList(ticket.company, big);
-  if (stage === GRUNTER_STAGE) {
-    // A failed check must not take the whole queue down; the row then offers no send button.
-    const blockers = await handoverBlockers(tickets.filter(ticket => ticket.museStuck).map(ticket => ticket.id)).catch(error => {
-      console.warn("[muse-handover] Could not check tickets", error instanceof Error ? error.message : typeof error);
-      return new Map<string, null>();
-    });
+  if (stage === GRUNTER_STAGE && !options.skipBlockers) {
+    const blockers = await labBlockers(tickets.filter(ticket => ticket.museStuck).map(ticket => ticket.id));
     for (const ticket of tickets) if (blockers.has(ticket.id)) ticket.labBlocker = blockers.get(ticket.id);
   }
   const fromMuse = stage === GRUNTER_STAGE ? await query<FromMuse>(

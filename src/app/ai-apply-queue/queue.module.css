@@ -426,6 +426,11 @@
   .rowActions { min-width: 8rem; }
 }
 
+/* The AE Queue has one more column; keep names from breaking mid-word. */
+@media (min-width: 751px) {
+  .extendedTable td:first-child, .extendedTable th:first-child { min-width: 9rem; }
+}
+
 @media (max-width: 750px) {
   .page { gap: .9rem; }
   .header h1 { font-size: 1.45rem; }

@@ -204,3 +204,22 @@ export function aeQueueReason(ticket: Pick<MuseTicket, "museStuck" | "stuckReaso
   if (ticket.aiApplyQueued) return "AI Apply has it queued.";
   return "Ready for an AE to apply.";
 }
+
+/** What an AE Queue row shows on top of the AI Apply ticket. */
+export interface AeRowDetails {
+  museStuck: boolean;
+  stuckReason: string | null;
+  handedOver: boolean;
+  /** Why a Muse-stuck ticket may not go to a lab worker. Null when it may, absent when not checked. */
+  labBlocker?: HandoverBlocker | null;
+  easyApply: boolean;
+  veryLargeCompany: boolean;
+  duplicate: boolean;
+  aiApplyQueued: boolean;
+  /** A worker has the ticket or a submission is unconfirmed, so it cannot be marked applied. */
+  applyHeld: boolean;
+  /** The same for sending it back to Muse. */
+  museHeld: boolean;
+  questions: MuseQuestion[];
+  stageChangedAt: string | null;
+}

@@ -1,3 +1,5 @@
+import { STUCK_CATEGORIES } from "@/lib/museQueue";
+
 /**
  * "Muse stuck" comes from the stage history, not from the current stage: a ticket handed to a lab
  * worker moves back to Ready for AE Application and is still a Muse-stuck ticket.
@@ -22,3 +24,25 @@ export const museHandedOverSql = (alias = "a") => `EXISTS (SELECT 1 FROM applica
 
 /** A worker takes a Muse-stuck ticket by itself only after the hand-over's checks. */
 export const museStuckHeldSql = (alias = "a") => `(${museStuckSql(alias)} AND NOT ${museHandedOverSql(alias)})`;
+
+/** The AE Queue is every reviewed ticket that is not with Muse. Needs the application "a" and its candidate "c". */
+export const aeQueueScopeSql = `(COALESCE(a.application_stage, a.ae_stage) IN ('grunter_apply', 'ready_for_application')
+  AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
+  AND a.status NOT IN ('applied','rejected','withdrawn','closed') AND a.source_type IS DISTINCT FROM 'custom_interview'
+  AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused')`;
+
+/** Applied tickets that passed through the AE Queue. */
+export const aeQueueAppliedSql = `((a.applied_at IS NOT NULL OR a.ae_applied_at IS NOT NULL
+    OR COALESCE(a.application_stage, a.ae_stage) = 'applied')
+  AND EXISTS (SELECT 1 FROM application_stage_history ae_history WHERE ae_history.application_id = a.id
+    AND (ae_history.to_stage = 'grunter_apply'
+      OR (ae_history.to_stage = 'applied' AND ae_history.from_stage IN ('grunter_apply', 'ready_for_application')))))`;
+
+/** Muse got stuck, in one category or "any". The patterns come from the code, never from the request. */
+export function museStuckCategorySql(category: string): string {
+  if (category === "any") return museStuckSql("a");
+  if (!STUCK_CATEGORIES.some(item => item.key === category)) return "FALSE";
+  const cases = STUCK_CATEGORIES.filter(item => item.pattern)
+    .map(item => `WHEN ${museStuckReasonSql("a")} ~* '${item.pattern}' THEN '${item.key}'`).join(" ");
+  return `(${museStuckSql("a")} AND (CASE ${cases} ELSE 'other' END) = '${category}')`;
+}

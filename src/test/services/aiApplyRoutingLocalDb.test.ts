@@ -5532,6 +5532,26 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         ALTER TABLE application_resume_versions ADD COLUMN IF NOT EXISTS release_receipt jsonb;
         CREATE TABLE IF NOT EXISTS very_large_companies(match_name text PRIMARY KEY, name text, added_by uuid);
         INSERT INTO very_large_companies(match_name,name) VALUES('amazon','Amazon') ON CONFLICT DO NOTHING`);
+      // The queue listing reads more than routing does. An earlier test adds these when the whole file runs.
+      await db.client!.query(`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS resume_url text, ADD COLUMN IF NOT EXISTS resume_filename text,
+        ADD COLUMN IF NOT EXISTS avatar_url text;
+        ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work_mode text,
+        ADD COLUMN IF NOT EXISTS job_category text, ADD COLUMN IF NOT EXISTS category_relevance_score numeric, ADD COLUMN IF NOT EXISTS eligibility_restricted boolean,
+        ADD COLUMN IF NOT EXISTS requires_citizenship boolean, ADD COLUMN IF NOT EXISTS citizenship_countries text[], ADD COLUMN IF NOT EXISTS export_control_restricted boolean,
+        ADD COLUMN IF NOT EXISTS eligibility_restriction_evidence jsonb;
+        ALTER TABLE applications ADD COLUMN IF NOT EXISTS priority text, ADD COLUMN IF NOT EXISTS assigned_by text, ADD COLUMN IF NOT EXISTS assigned_by_user_id uuid,
+        ADD COLUMN IF NOT EXISTS assignment_note text, ADD COLUMN IF NOT EXISTS assignment_due_at date, ADD COLUMN IF NOT EXISTS review_note text,
+        ADD COLUMN IF NOT EXISTS reviewed_at timestamptz, ADD COLUMN IF NOT EXISTS next_action text, ADD COLUMN IF NOT EXISTS notes text, ADD COLUMN IF NOT EXISTS proof_url text,
+        ADD COLUMN IF NOT EXISTS proof_filename text, ADD COLUMN IF NOT EXISTS proof_uploaded_at timestamptz, ADD COLUMN IF NOT EXISTS ae_stage_updated_at timestamptz,
+        ADD COLUMN IF NOT EXISTS ae_stage_updated_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_stage_updated_by_name text, ADD COLUMN IF NOT EXISTS ae_reviewed_by_name text,
+        ADD COLUMN IF NOT EXISTS ae_applied_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_applied_by_name text, ADD COLUMN IF NOT EXISTS application_stage_changed_at timestamptz,
+        ADD COLUMN IF NOT EXISTS resume_generation_status text, ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+        ALTER TABLE application_ai_workflows ADD COLUMN IF NOT EXISTS application_id uuid, ADD COLUMN IF NOT EXISTS status text, ADD COLUMN IF NOT EXISTS current_stage text,
+        ADD COLUMN IF NOT EXISTS updated_at timestamptz, ADD COLUMN IF NOT EXISTS created_at timestamptz;
+        ALTER TABLE application_resume_versions ADD COLUMN IF NOT EXISTS title text, ADD COLUMN IF NOT EXISTS base_resume_id uuid, ADD COLUMN IF NOT EXISTS one_page_fit_score numeric,
+        ADD COLUMN IF NOT EXISTS page_fit_metrics jsonb, ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+        CREATE TABLE IF NOT EXISTS application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);`);
+      await db.client!.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
     });
@@ -5764,6 +5784,82 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await f.waiting()).toEqual([]);
       expect(await f.poll()).toBeNull();
       expect(await f.stage()).toBe("ready_for_muse");
+    });
+
+    const asStaff = (role = "manager") => vi.spyOn(auth, "requireCurrentUser").mockImplementation(async roles =>
+      roles && !roles.includes(role as never)
+        ? { context: null, response: new NextResponse(null, { status: 403 }) }
+        : { context: { user: { id: actor, email: "staff@example.com" }, profile: { user_id: actor, role, display_name: "Fixture staff" } } as never, response: null });
+    const list = async (view: string, f: MuseFixture, extra = "") => {
+      const response = await readApplicationQueue(new NextRequest(
+        `http://127.0.0.1/api/application-queue?view=${view}&candidateId=${f.owner}${extra}`));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    it("lists every AE Queue ticket, with no worker run too, and keeps the AI Apply views unchanged", async () => {
+      const login = asStaff();
+      try {
+        const f = await museTicket();
+        await f.stuck();
+        const open = await list("ae_open", f);
+        expect(open.items).toHaveLength(1);
+        expect(open.items[0]).toMatchObject({ id: f.ticket, ai_apply: null,
+          ae: { museStuck: true, stuckReason: reason, handedOver: false, labBlocker: null, applyHeld: false, museHeld: false, questions: [] } });
+        expect(open.aiApplyCounts).toEqual({ open: 1, inProgress: 0, needsAttention: 0, stuck: 1, applied: 0 });
+        // AI Apply still lists only tickets with worker activity.
+        const ai = await list("ai_apply_open", f);
+        expect(ai.items).toEqual([]);
+        expect(ai.aiApplyCounts).toEqual({ open: 0, inProgress: 0, needsAttention: 0, applied: 0 });
+
+        expect((await list("ae_stuck", f, "&stuck=captcha")).items).toHaveLength(1);
+        expect((await list("ae_stuck", f, "&stuck=closed")).items).toEqual([]);
+        expect((await list("ae_open", f, "&stuck=any")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&timeline=24h")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&search=Muse%20employer")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&action=needs_attention")).items).toEqual([]);
+
+        await (await handover()).sendToLabWorker(f.ticket, staff);
+        const waiting = await list("ae_in_progress", f);
+        expect(waiting.items[0]).toMatchObject({ ai_apply: { status: "queued", reason: "staff_reset_waiting_worker" }, ae: { handedOver: true } });
+        const claim = await f.poll();
+        expect((await list("ae_open", f)).items[0].ae).toMatchObject({ applyHeld: true, museHeld: true });
+        await stop(f, claim!, "captcha_required");
+        const stopped = await list("ae_attention", f);
+        expect(stopped.items[0]).toMatchObject({ ai_apply: { status: "needs_human", reason: "captcha_required" },
+          ae: { stuckReason: reason, museHeld: false } });
+
+        await db.client!.query(`UPDATE applications SET application_stage='applied',ae_stage='applied',status='applied',ae_applied_at=now() WHERE id=$1`, [f.ticket]);
+        await db.client!.query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage) VALUES($1,'ready_for_application','applied')`, [f.ticket]);
+        expect((await list("ae_open", f)).items).toEqual([]);
+        expect((await list("ae_applied", f)).items.map((item: { id: string }) => item.id)).toEqual([f.ticket]);
+        expect((await list("ae_history", f, "&applicationId=" + f.ticket)).items).toHaveLength(1);
+      } finally { login.mockRestore(); }
+    });
+
+    it("keeps the AE Queue to AE roles", async () => {
+      const login = asStaff("recruiter");
+      try {
+        const response = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?view=ae_open"));
+        expect(response.status).toBe(403);
+      } finally { login.mockRestore(); }
+    });
+
+    it("sends only what the AE Queue's filters show", async () => {
+      const login = asStaff();
+      const { POST } = await import("@/app/api/muse-queue/route");
+      const send = async (body: object) => (await POST(new NextRequest("http://127.0.0.1/api/muse-queue", { method: "POST", body: JSON.stringify(body) }))).json();
+      try {
+        const captcha = await museTicket(), closed = await museTicket();
+        await captcha.stuck();
+        await closed.stuck("The job is closed");
+        const filters = `candidateId=${captcha.owner}&stuck=captcha`;
+        expect(await send({ action: "send_eligible", view: "ae_open", filters })).toMatchObject({ eligible: [captcha.ticket], sent: 0 });
+        expect(await send({ action: "send_eligible", view: "ae_open", filters, confirm: true })).toMatchObject({ sent: 1 });
+        expect(await captcha.stage()).toBe("ready_for_application");
+        expect(await closed.stage()).toBe("grunter_apply");
+        expect(await send({ action: "send_eligible", view: "ai_apply_open", filters })).toHaveProperty("error");
+      } finally { login.mockRestore(); }
     });
 
     it("previews a bulk send, then sends the eligible tickets and counts the rest", async () => {

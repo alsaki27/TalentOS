@@ -9,7 +9,7 @@ import { hasAiApplyEnrollment, isAiApplyEnrolled } from "@/server/services/aiApp
 import { refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { APPLICATION_WORKER_ROLES, DESTRUCTIVE_MANAGER_ROLES, hasRole, requireCurrentUser } from "@/lib/auth";
 import { QUEUE_ACTIVITY_WINDOWS, parseQueueSort } from "@/lib/applicationQueueFilters";
-import { invalidAiApplyQueueFilters, isAiApplyQueueView, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
+import { invalidAiApplyQueueFilters, isAeQueueView, isAiApplyQueueView, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { isKnownJobPlatform } from "@/lib/jobPlatformClassifier";
 import { SUBMISSION_UUID } from "@/lib/submissionRecords";
 import { listApplicationQueue, listApplicationQueueCandidates } from "@/server/repositories/applicationsRepository";
@@ -54,6 +54,10 @@ export async function GET(req: NextRequest) {
   const aiView = isAiApplyQueueView(view);
   if (aiView && invalidAiApplyQueueFilters(url.searchParams)) {
     return NextResponse.json({ error: "Invalid AI Apply Queue filters." }, { status: 400 });
+  }
+  const aeView = isAeQueueView(view);
+  if (aeView && !APPLICATION_WORKER_ROLES.includes(context!.profile.role)) {
+    return NextResponse.json({ error: "Your role cannot open the AE Queue." }, { status: 403 });
   }
   const candidateId = url.searchParams.get("candidate_id") || "";
   const workMode = url.searchParams.get("work_mode") || "";
@@ -110,7 +114,10 @@ export async function GET(req: NextRequest) {
       ? await (await import("@/server/services/aiApplyQueueQuestions")).withQueueQuestions(items,
         hasRole(context!.profile, DESTRUCTIVE_MANAGER_ROLES) ? undefined : context!.profile.user_id)
       : items;
-    return NextResponse.json({ items: visibleItems, total: result.total, totalProvisional: deferStats && !statsOnly, page, pageSize, stats: result.stats, aiApplyEnabled,
+    const aeDetails = aeView
+      ? await (await import("@/server/services/museQueueService")).aeRowDetails(result.items.map(item => item.id))
+      : null;
+    return NextResponse.json({ items: aeDetails ? visibleItems.map(item => ({ ...item, ae: aeDetails.get(item.id) })) : visibleItems, total: result.total, totalProvisional: deferStats && !statsOnly, page, pageSize, stats: result.stats, aiApplyEnabled,
       ...(result.aiApplyCounts && {aiApplyCounts:result.aiApplyCounts}),
       ...(canRoute && result.handoffViewEnabled && {handoffViewEnabled:true}),
       easyApplyTagsEnabled: isEasyApplyTagsEnabled(),

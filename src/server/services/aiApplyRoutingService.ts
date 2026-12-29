@@ -23,7 +23,7 @@ import { query, queryOne, sql } from "@/server/db/neon";
 import { BrowserWorkerQueueError, browserQueueSnapshotSql as snapshot, pcCompletingAiSubmissionSql, isAtsPreparationOnly, preparationScope, registeredAtsPreparationOrigins, registeredBrowserOrigins, workerHash } from "./browserWorkerQueueService";
 import { aiApplyStateJoins, aiHandoffEventId, aiApplyHasAssignedActivity, aiApplyManualTakeoverSql, aiApplyNeedsAttention, canResetAnswerHandoffSql } from "../repositories/aiApplyQueueProjection";
 import { easyApplyProjectionSql } from "../repositories/jobEasyApplyRepository";
-import { museStuckHeldSql } from "../repositories/museStuckSql";
+import { aeQueueScopeSql, museStuckHeldSql, museStuckSql } from "../repositories/museStuckSql";
 import { aiApplyQueueFilterSql } from "../repositories/aiApplyQueueFiltersSql";
 import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls";
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
@@ -175,13 +175,15 @@ async function persistCentralRouteCase(applicationId: string, reason: string) {
 }
 
 export type AiApplyResetExpected = { runId: string | null; createdAt: string };
-type BulkResetView = "ai_apply" | "ai_apply_history" | "ai_apply_attention" | "ai_apply_easy";
+type BulkResetView = "ai_apply" | "ai_apply_history" | "ai_apply_attention" | "ai_apply_easy"
+  | "ae_open" | "ae_attention" | "ae_stuck";
 type ResetRouteContext = AiApplyResetExpected & {
   dispatching?: boolean;
   bulk?: { view: BulkResetView; cutoff: string; filters: AiApplyQueueFilters; assignedTo?: string; answerEvidence?: string };
 };
 const BULK_RESET_BATCH_SIZE = 25;
-const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy"]);
+const bulkViews = new Set<string>(["ai_apply", "ai_apply_history", "ai_apply_attention", "ai_apply_easy",
+  "ae_open", "ae_attention", "ae_stuck"]);
 const activityId = `(CASE WHEN ai_issue.application_id IS NOT NULL THEN (${aiHandoffEventId}) ELSE ai_job.id END)`;
 const activityCreatedAt = "coalesce(ai_issue.created_at,ai_job.created_at)";
 const bulkResetJoins = "JOIN jobs j ON j.id=a.job_id LEFT JOIN candidates c ON c.id=a.candidate_id";
@@ -193,6 +195,10 @@ function bulkResetActivity(view: BulkResetView, filters: AiApplyQueueFilters) {
     ai_apply_history: aiApplyHasAssignedActivity,
     ai_apply_attention: aiApplyNeedsAttention,
     ai_apply_easy: `(${easyApplyProjectionSql()}->>'mode') = 'native'`,
+    // AE Queue tabs. They need the candidate joined as "c", which bulkResetJoins does.
+    ae_open: `${aeQueueScopeSql} AND ${aiApplyHasAssignedActivity}`,
+    ae_attention: `${aeQueueScopeSql} AND ${aiApplyNeedsAttention}`,
+    ae_stuck: `${aeQueueScopeSql} AND ${museStuckSql("a")}`,
   };
   const routingBlock = view === "ai_apply_attention" || view === "ai_apply_easy" ? `OR (ai_state.status='routing_blocked'
     AND ai_issue.reason NOT IN ('manual_takeover','review_handoff_pending') AND (${aiHandoffEventId}) IS NOT NULL)` : "";

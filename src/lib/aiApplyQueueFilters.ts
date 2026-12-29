@@ -1,11 +1,22 @@
 import { SUBMISSION_UUID } from "./submissionRecords";
 import { JOB_PLATFORM_REGISTRY } from "./jobPlatformClassifier";
+import { STUCK_CATEGORIES } from "./museQueue";
 
 // Open leaves out applied tickets. History holds both and serves direct links.
 export const aiApplyQueueViews = ["ai_apply", "ai_apply_history", "ai_apply_open", "ai_apply_applied", "ai_apply_attention", "ai_apply_easy"] as const;
-export function isAiApplyQueueView(view: string) {
-  return aiApplyQueueViews.some(item => item === view);
+// The AE Queue lists reviewed tickets whether or not a worker ever ran on them. History also serves direct links.
+export const aeQueueViews = ["ae_open", "ae_in_progress", "ae_attention", "ae_stuck", "ae_applied", "ae_history"] as const;
+export function isAeQueueView(view: string) {
+  return aeQueueViews.some(item => item === view);
 }
+/** Views that share the AI Apply filters, activity columns and paging. */
+export function isAiApplyQueueView(view: string) {
+  return aiApplyQueueViews.some(item => item === view) || isAeQueueView(view);
+}
+
+/** "any" is every ticket Muse got stuck on. */
+export const aeStuckOptions = [["", "Any reason or none"], ["any", "Any Muse stuck ticket"],
+  ...STUCK_CATEGORIES.map(item => [item.key, item.label] as const)] as const;
 
 export const aiApplyTimelineOptions = [
   ["", "Any time"], ["24h", "Last 1 day"], ["2d", "Last 2 days"], ["3d", "Last 3 days"],
@@ -54,7 +65,7 @@ export const aiApplyDestinationPlatformOptions = [["", "All destination platform
   ...JOB_PLATFORM_REGISTRY.map((platform) => [platform.key, platform.label] as const)] as const;
 
 const options = { blocker: aiApplyBlockerOptions, method: aiApplyMethodOptions, timeline: aiApplyTimelineOptions, action: [...aiApplyActionOptions, ...handoffActionOptions], source: aiApplySourceOptions, platform: aiApplyPlatformOptions,
-  routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions } as const;
+  routeStatus: aiApplyRouteStatusOptions, destinationPlatform: aiApplyDestinationPlatformOptions, stuck: aeStuckOptions } as const;
 const maximumSearchLength = 200;
 export const maximumAiApplySearchLength = 1400;
 
@@ -87,7 +98,10 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
   const zone = params.get("activityZone") ?? "";
   const candidateId = params.get("candidateId") ?? "";
   const search = (params.get("search") ?? "").trim();
+  const stuck = optionValue(options.stuck, params.get("stuck"));
   return {
+    // Only the AE Queue sends this, so AI Apply filters and reset cursors keep their shape.
+    ...(stuck && { stuck }),
     candidateId: SUBMISSION_UUID.test(candidateId) ? candidateId.toLowerCase() : "",
     worker: (params.get("worker") ?? "").trim().slice(0, 120),
     blocker: optionValue(options.blocker, params.get("blocker")),
@@ -109,7 +123,7 @@ export function parseAiApplyQueueFilters(params: URLSearchParams) {
 // Snapshot filters predate the platform facet; keep the new field optional so
 // existing reset-all callers/cursors can omit the default empty value.
 type ParsedFilters = ReturnType<typeof parseAiApplyQueueFilters>;
-type OptionalFacets = "activityDate" | "activityZone" | "platform" | "routeStatus" | "destinationPlatform" | "worker" | "method" | "blocker";
+type OptionalFacets = "stuck" | "activityDate" | "activityZone" | "platform" | "routeStatus" | "destinationPlatform" | "worker" | "method" | "blocker";
 export type AiApplyQueueFilters = Omit<ParsedFilters, OptionalFacets> & Partial<Pick<ParsedFilters, OptionalFacets>>;
 
 export function invalidAiApplyQueueFilters(params: URLSearchParams) {

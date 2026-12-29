@@ -2,6 +2,7 @@ import { parseAiApplyTicketList, isHandoffAction, type AiApplyQueueFilters, type
 import { handoffStageSql } from "./aiApplyHandoffView";
 import { aiApplyLatestActivityAt, aiApplyNeedsAttention, aiApplyRoutingPending, aiCurrentRunReasonSql } from "./aiApplyQueueProjection";
 import { nativeEasyApplySql } from "./jobEasyApplyRepository";
+import { museStuckCategorySql } from "./museStuckSql";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
 
 // Classify the original posting first, falling back to the apply link when a
@@ -73,8 +74,10 @@ function searchSql(search: string, params: unknown[]) {
 
 // Both listing and Reset All use this predicate. Reset batches reuse their
 // original cutoff so a time window does not drift between pages.
-export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()", handoffEnabled = false) {
+export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unknown[], asOf = "statement_timestamp()", handoffEnabled = false,
+  activityAt = aiApplyLatestActivityAt) {
   const where = [searchSql(filters.search, params)];
+  if (filters.stuck) where.push(museStuckCategorySql(filters.stuck));
   // A newer routing issue supersedes the previous PC and its stop reason.
   if (filters.worker) {
     const match = `$${params.push("%" + filters.worker.replace(/[!%_]/g, "!$&") + "%")}::text`;
@@ -91,11 +94,11 @@ export function aiApplyQueueFilterSql(filters: AiApplyQueueFilters, params: unkn
     const day = `$${params.push(filters.activityDate)}::date`;
     const zone = `$${params.push(filters.activityZone || "UTC")}::text`;
     // Convert each local midnight separately to include 23- and 25-hour days.
-    where.push(`(${aiApplyLatestActivityAt} >= (${day}::timestamp AT TIME ZONE ${zone})
-      AND ${aiApplyLatestActivityAt} < ((${day} + 1)::timestamp AT TIME ZONE ${zone}))`);
+    where.push(`(${activityAt} >= (${day}::timestamp AT TIME ZONE ${zone})
+      AND ${activityAt} < ((${day} + 1)::timestamp AT TIME ZONE ${zone}))`);
   } else if (filters.timeline) {
     const days = filters.timeline === "24h" ? 1 : Number(filters.timeline.slice(0, -1));
-    where.push(`${aiApplyLatestActivityAt} >= (${asOf} - $${params.push(days)}::int * interval '24 hours')`);
+    where.push(`${activityAt} >= (${asOf} - $${params.push(days)}::int * interval '24 hours')`);
   }
   // Bulk reset and legacy readers never receive this opt-in. A disabled
   // saved handoff filter must not widen a selection to every ticket.

@@ -10,7 +10,8 @@ import { currentActivitySql, handoffViewAvailable } from "./aiApplyHandoffView";
 import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiApplyOwnsTicket, aiApplyInProgress, aiApplyApplied, aiApplyHistoryVisible, aiApplyNeedsAttention, manualApplyBlocked, museMoveBlockedSql, aiApplyManualTakeoverSql } from "./aiApplyQueueProjection";
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
-import { isAiApplyQueueView } from "@/lib/aiApplyQueueFilters";
+import { isAeQueueView, isAiApplyQueueView } from "@/lib/aiApplyQueueFilters";
+import { aeQueueAppliedSql, aeQueueScopeSql, museStuckSql } from "./museStuckSql";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql, nativeEasyApplySql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
@@ -183,6 +184,8 @@ export interface ListApplicationsQuery {
   canOpenPortalCase?: boolean;
   applicationId?: string;
   aiApplyFilters?: AiApplyQueueFilters;
+  /** Return up to this many matching ids, in queue order, and nothing else. */
+  idsOnly?: number;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -236,7 +239,10 @@ export interface ApplicationQueueStats {
 export interface ApplicationQueueResult extends PaginatedApplicationsResult {
   handoffViewEnabled?: boolean;
   /** Tab totals for the AI Apply Queue, under the same filters as the rows. */
-  aiApplyCounts?: { open: number; inProgress: number; needsAttention: number; applied: number };
+  /** "stuck" is counted on the AE Queue only. */
+  aiApplyCounts?: { open: number; inProgress: number; needsAttention: number; applied: number; stuck?: number };
+  /** Set instead of items when only the matching ids were asked for. */
+  ids?: string[];
   stats: ApplicationQueueStats;
 }
 
@@ -760,6 +766,9 @@ export async function listApplicationQueue(
   const aiEnabled = isAiApplyQueueEnabled();
   const handoffView = queryParams.includeItems !== false && aiEnabled && queryParams.includeHandoffView === true && await handoffViewAvailable();
   const aiView = isAiApplyQueueView(queryParams.view ?? "");
+  const aeView = isAeQueueView(queryParams.view ?? "");
+  // A ticket no worker has touched is dated by the move that brought it to the AE Queue.
+  const activityAt = aeView ? `COALESCE((${aiApplyLatestActivityAt}), a.application_stage_changed_at)` : aiApplyLatestActivityAt;
   const easyApplyCheck = easyApplyProjectionSql();
   const excludeStatuses = queryParams.excludeStatuses ?? (
     aiView || lifecycleStageFilter || aeStageFilter === "applied" ? [] : APPLICATION_QUEUE_EXCLUDED_STAGES
@@ -799,7 +808,7 @@ export async function listApplicationQueue(
   }
   const routeFilter = routeFilters.length ? `AND (${routeFilters.join(" AND ")})` : "";
   const aiApplyFilter = aiEnabled && aiView && queryParams.aiApplyFilters
-    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params, undefined, handoffView) : "";
+    ? aiApplyQueueFilterSql(queryParams.aiApplyFilters, params, undefined, handoffView, activityAt) : "";
   // The selected view determines which event the Activity window measures.
   const queueJoins = `
     LEFT JOIN candidates c ON a.candidate_id = c.id
@@ -832,7 +841,7 @@ export async function listApplicationQueue(
     ${aiApplyFilter}
     ${platformFilter}
     ${routeFilter}
-    ${aiEnabled ? aiView ? "AND ai_state.status IS NOT NULL" : "" : aiView ? "AND FALSE" : ""}
+    ${aiEnabled ? aiView && !aeView ? "AND ai_state.status IS NOT NULL" : "" : aiView ? "AND FALSE" : ""}
     AND
     (NOT (${lifecycleStage} = ANY($1))${aiEnabled && !aiView ?
       " OR ai_state.status IN ('submission_unknown','receipt_sync_pending')" : ""})
@@ -867,6 +876,12 @@ export async function listApplicationQueue(
     ai_apply_open: aiEnabled ? `${aiApplyHistoryVisible} AND NOT ${aiApplyApplied}` : "FALSE",
     ai_apply_applied: aiEnabled ? `${aiApplyHistoryVisible} AND ${aiApplyApplied}` : "FALSE",
     ai_apply_attention: aiEnabled ? aiApplyNeedsAttention : "FALSE",
+    ae_open: aiEnabled ? aeQueueScopeSql : "FALSE",
+    ae_in_progress: aiEnabled ? `${aeQueueScopeSql} AND ${aiApplyInProgress}` : "FALSE",
+    ae_attention: aiEnabled ? `${aeQueueScopeSql} AND ${aiApplyNeedsAttention}` : "FALSE",
+    ae_stuck: aiEnabled ? `${aeQueueScopeSql} AND ${museStuckSql("a")}` : "FALSE",
+    ae_applied: aiEnabled ? aeQueueAppliedSql : "FALSE",
+    ae_history: aiEnabled ? `(${aeQueueScopeSql} OR ${aeQueueAppliedSql})` : "FALSE",
     ai_apply_easy: aiEnabled && queryParams.view === "ai_apply_easy"
       ? nativeEasyApplySql()
       : "FALSE",
@@ -948,11 +963,13 @@ export async function listApplicationQueue(
       ${fitScoreBand ? fitScoreJoin : ""}
       ${sortsByScore ? scoreJoins : ""}
       WHERE ${commonWhere} AND (${viewPredicates[view]})
-      ORDER BY ${aiEnabled && aiView ? `(${aiApplyLatestActivityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC` : orderBy}
+      ORDER BY ${aiEnabled && aiView ? `(${activityAt}) DESC NULLS LAST, a.app_number DESC NULLS LAST, a.id ASC` : orderBy}
       OFFSET $${offsetParam} LIMIT $${pageSizeParam}`;
   const dataSql = `
     SELECT a.id, a.candidate_id, a.app_number, a.status, a.assigned_by, a.assigned_to, a.assigned_by_user_id, a.assigned_to_user_id,
-      ${aiEnabled ? currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase) : "NULL::jsonb"} AS ai_apply,
+      ${aiEnabled ? aeView
+        ? `CASE WHEN ai_state.status IS NULL THEN NULL ELSE ${currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase)} END`
+        : currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase) : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
       a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
@@ -1009,7 +1026,8 @@ export async function listApplicationQueue(
   // Count only what the response reports: the open view's total and the tab badges.
   const countedViews = new Set<keyof typeof viewPredicates>(
     [view, "all", "mine", "ae_review", "with_muse", "with_ae", "workflow", "failed",
-      ...(aiEnabled && aiView ? ["ai_apply_open", "ai_apply", "ai_apply_attention", "ai_apply_applied"] as const : [])]);
+      ...(aiEnabled && aiView && !aeView ? ["ai_apply_open", "ai_apply", "ai_apply_attention", "ai_apply_applied"] as const : []),
+      ...(aiEnabled && aeView ? ["ae_open", "ae_in_progress", "ae_attention", "ae_stuck", "ae_applied"] as const : [])]);
   const statsSql = `
     SELECT ${[...countedViews].map(name =>
       `COUNT(*) FILTER (WHERE ${viewPredicates[name]})::int AS "${name}"`
@@ -1025,6 +1043,11 @@ export async function listApplicationQueue(
   // Keep these large reads serialized: running both together can exhaust
   // Postgres shared memory. The client may ask for rows and stats separately
   // so this request can return the visible page without waiting for counts.
+  if (queryParams.idsOnly) {
+    const rows = await query<{ id: string }>(pageSql, [...params, 0, queryParams.idsOnly], queueReadOptions);
+    return { items: [], ids: rows.map(row => row.id), total: rows.length, page: 1, pageSize: queryParams.idsOnly,
+      stats: { all: 0, mine: 0, pendingAeReview: 0, withMuse: 0, withAes: 0, aiPipeline: 0, failed: 0 } };
+  }
   const includeItems = queryParams.includeItems !== false;
   const includeStats = queryParams.includeStats !== false;
   const startedAt = Date.now();
@@ -1046,7 +1069,13 @@ export async function listApplicationQueue(
   return {
     items,
     ...(handoffView && {handoffViewEnabled:true}),
-    ...(aiEnabled && aiView && counts && { aiApplyCounts: {
+    ...(aiEnabled && aiView && counts && { aiApplyCounts: aeView ? {
+      open: counts.ae_open ?? 0,
+      inProgress: counts.ae_in_progress ?? 0,
+      needsAttention: counts.ae_attention ?? 0,
+      stuck: counts.ae_stuck ?? 0,
+      applied: counts.ae_applied ?? 0,
+    } : {
       open: counts.ai_apply_open ?? 0,
       inProgress: counts.ai_apply ?? 0,
       needsAttention: counts.ai_apply_attention ?? 0,
