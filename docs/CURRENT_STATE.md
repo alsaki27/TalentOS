@@ -122,7 +122,7 @@ Worker secrets are not visible here. The deploy workflow keeps any it does not s
 
 ### Muse-stuck tickets and the AE Queue
 
-The AE Queue (`/ai-apply-queue/ae`) uses the same ticket list as the AI Apply Queue. Muse-stuck tickets can be sent to the lab worker by hand. Automatic handover (`AI_APPLY_MUSE_STUCK_HANDOVER`) is off. See [the handover notes](MUSE_STUCK_HANDOVER.md).
+The AE Queue (`/ai-apply-queue/ae`) uses the same ticket list as the AI Apply Queue. Muse-stuck tickets can be sent to the lab worker by hand. Automatic handover (`AI_APPLY_MUSE_STUCK_HANDOVER`) is on since 29 December 2026. See [the handover notes](MUSE_STUCK_HANDOVER.md).
 
 ### Also in the code
 
