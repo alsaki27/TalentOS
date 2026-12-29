@@ -32,6 +32,8 @@ test('unwraps one LinkedIn safety destination only', () => {
   assert.equal(good, 'https://jobs.lever.co/acme/123');
   assert.equal(vm.runInContext(`unwrapLinkedInSafetyRedirect('https://www.linkedin.com/safety/go?url=https%3A%2F%2Fjobs.lever.co%2Fa&url=https%3A%2F%2Fjobs.ashbyhq.com%2Fb')`, context), null);
   assert.equal(vm.runInContext(`unwrapLinkedInSafetyRedirect('https://www.linkedin.com/safety/go?url=http%3A%2F%2F127.0.0.1')`, context), null);
+  // The shape LinkedIn really sends, with its checksum and tracking fields.
+  assert.equal(vm.runInContext(`unwrapLinkedInSafetyRedirect('https://www.linkedin.com/safety/go/?url=https%3A%2F%2Facme%2Ewd1%2Emyworkdayjobs%2Ecom%2Fen%2Fjob%2FR1&urlhash=AbC1&mt=xyz&isSdui=true')`, context), 'https://acme.wd1.myworkdayjobs.com/en/job/R1');
 });
 
 test('keeps external and direct-site hints unresolved and excludes destinations for other modes', () => {

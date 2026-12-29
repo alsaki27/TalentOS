@@ -29,6 +29,10 @@ describe("public postings with a reviewed form", () => {
     "https://jobs.dayforcehcm.com/en-US/acme/CANDIDATEPORTAL/jobs/9795",
     "https://jobs.dayforcehcm.com/acme/CANDIDATEPORTAL/jobs/9795",
     "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
+    "https://acme.applytojob.com/apply/AbCdEf1234/CAD-Technician",
+    "https://acme.applytojob.com/apply/AbCdEf1234?source=LinkedIn",
+    "https://app.filamentats.com/careers/c/acme/design-engineer-4vrutk?src=linkedin",
+    "https://app.filamentats.com/careers/c/acme/design-engineer-4vrutk/apply",
   ])("accepts %s", url => expect(reviewedPublicFormPosting(url)).toBe(true));
 
   it.each([
@@ -77,6 +81,13 @@ describe("public postings with a reviewed form", () => {
     "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842/apply/email",
     "https://acme.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842?utm=1",
     "https://acme.fa.us6.oraclecloud.com.example.org/hcmUI/CandidateExperience/en/sites/CX_1/job/1006842",
+    "https://www.applytojob.com/apply/AbCdEf1234",
+    "https://acme.applytojob.com/apply",
+    "https://acme.applytojob.com/apply/AbCdEf1234?x=1",
+    "https://acme.applytojob.com.example.org/apply/AbCdEf1234",
+    "https://app.filamentats.com/careers/c/acme",
+    "https://app.filamentats.com/careers/c/acme/apply",
+    "https://www.filamentats.com/careers/c/acme/design-engineer-4vrutk",
     "not a url",
   ])("refuses %s", url => expect(reviewedPublicFormPosting(url)).toBe(false));
 });

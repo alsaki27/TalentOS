@@ -28,7 +28,8 @@ function isRecognizedAtsDestination(value) {
 function unwrapLinkedInSafetyRedirect(value, base) {
   const wrapper = safeRouteHttpsUrl(value, base);
   if (!wrapper || !/(^|\.)linkedin\.com$/i.test(wrapper.hostname) || !/\/(?:safety\/go|redir\/redirect)\/?$/i.test(wrapper.pathname)) return null;
-  const values = [...wrapper.searchParams.entries()].filter(([key]) => /^(?:url|urlhash|target)$/i.test(key));
+  // `urlhash` is LinkedIn's checksum of `url`, not a second address.
+  const values = [...wrapper.searchParams.entries()].filter(([key]) => /^(?:url|target)$/i.test(key));
   if (values.length !== 1 || !values[0][1]) return null;
   const target = safeRouteHttpsUrl(values[0][1]);
   if (!target || /(^|\.)linkedin\.com$/i.test(target.hostname)) return null;
