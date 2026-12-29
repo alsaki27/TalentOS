@@ -409,7 +409,7 @@ export async function scoreStage2(params: {
           temperature: 0,
           // A ceiling is not a target: the concise prompt keeps normal usage
           // low, while headroom avoids paying repeatedly for cut-off JSON.
-          maxTokens: precision ? 4500 : 1400,
+          maxTokens: precision ? 4500 : 2800,
           timeoutMs: 30_000,
           responseMimeType:"application/json",responseSchema:{
             type:"object",additionalProperties:false,required:precision ? ["tier","score","reason","hard_gates","assessment","base_resume_id"] : ["tier","score","reason","hard_gates"],

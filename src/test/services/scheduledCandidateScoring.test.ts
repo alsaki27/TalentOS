@@ -74,7 +74,7 @@ describe("structured eligibility output and scoped retry policy",()=>{
     const deadlineAt=Date.now()+25_000;
     expect((await scoreStage2({...input,reviewExecution:{deadlineAt}})).status).toBe("scored");
     expect(mocks.call.mock.calls[0][1]).toEqual({scheduledPoolRecovery:true,deadlineAt,extensionReview:true});
-    expect(mocks.send.mock.calls[0][0]).toMatchObject({timeoutMs:30_000,maxTokens:1400,reasoningEffort:"low"});
+    expect(mocks.send.mock.calls[0][0]).toMatchObject({timeoutMs:30_000,maxTokens:2800,reasoningEffort:"low"});
   });
   it("pauses scheduled work on pool exhaustion instead of producing ATS-only review floods",async()=>{
     mocks.call.mockRejectedValue(new Error("All keys cooling"));
