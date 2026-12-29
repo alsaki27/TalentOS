@@ -153,7 +153,9 @@ describe.skipIf(!url)("AI Apply entry gate in PostgreSQL", () => {
       CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
-      CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
+      CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);
+      CREATE TABLE application_stage_history(application_id uuid,from_stage text,to_stage text,changed_by_user_id text,
+        changed_by_name text,reason text,source text,changed_at timestamptz DEFAULT clock_timestamp());`);
     for (const file of ["013_notification_dedup", "136_candidate_application_facts", "145_browser_worker_queue", "152_ai_apply_queue_routing",
       "153_browser_worker_submission_attempts", "154_browser_worker_working_hours", "155_browser_worker_employer_receipts", "165_ae_live_browser_handoff",
       "167_ats_preparation_worker_origins", "156_candidate_application_team", "159_job_easy_apply_checks", "169_global_application_answers",

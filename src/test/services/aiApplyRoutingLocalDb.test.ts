@@ -120,7 +120,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
-      CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);`);
+      CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);
+      CREATE TABLE application_stage_history(application_id uuid,from_stage text,to_stage text,changed_at timestamptz DEFAULT now(),
+        changed_by_user_id uuid,changed_by_name text,reason text,source text);`);
     for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","165_ae_live_browser_handoff","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers","170_parked_browser_handoffs"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
@@ -435,8 +437,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         ADD COLUMN updated_at timestamptz, ADD COLUMN created_at timestamptz;
         ALTER TABLE application_resume_versions ADD COLUMN title text, ADD COLUMN base_resume_id uuid, ADD COLUMN one_page_fit_score numeric,
         ADD COLUMN page_fit_metrics jsonb, ADD COLUMN updated_at timestamptz;
-        CREATE TABLE application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);
-        CREATE TABLE application_stage_history(application_id uuid, changed_at timestamptz, from_stage text, to_stage text);`);
+        CREATE TABLE application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);`);
       await client.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
       const [dates] = (await client.query("SELECT (current_date-2)::text AS recent, (current_date-90)::text AS old")).rows;
       const unrelatedBefore = (await client.query("SELECT to_jsonb(a) AS value FROM applications a WHERE id=$1", [app])).rows;
@@ -5505,6 +5506,377 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(cases.rows[0].status).toBe("open");
       if(change==="conflicting observation") expect(cases.rows[0].reason_code).toBe("conflicting_route_observation");
       expect((await client.query("SELECT * FROM browser_worker_queue_jobs WHERE application_id=$1",[a.ticket])).rows).toHaveLength(0);
+    });
+  });
+
+  // A ticket Muse stops on goes to AE Queue and, when nothing speaks against it, to the lab worker once.
+  describe("Muse-stuck tickets and the lab worker", () => {
+    const origin = "https://job-boards.greenhouse.io";
+    const reason = "CAPTCHA blocked the form, so nothing was submitted";
+    const staff = { userId: actor, name: "Fixture staff" };
+    const muse = { userId: actor, name: "MUSE1" };
+    const handover = () => import("@/server/services/museHandoverService");
+    const museQueue = () => import("@/server/services/museQueueService");
+    let serial = 1000;
+
+    beforeAll(async () => {
+      for (const file of ["224_muse_apply_queue", "225_muse_claims"]) {
+        await db.client!.query(await readFile("sql/neon_fixes/" + file + ".sql", "utf8"));
+      }
+      await db.client!.query(`ALTER TABLE applications ADD COLUMN IF NOT EXISTS application_stage_changed_at timestamptz,
+        ADD COLUMN IF NOT EXISTS application_stage_changed_by_user_id uuid, ADD COLUMN IF NOT EXISTS application_stage_changed_by_name text,
+        ADD COLUMN IF NOT EXISTS ae_stage_updated_at timestamptz, ADD COLUMN IF NOT EXISTS ae_stage_updated_by_user_id uuid,
+        ADD COLUMN IF NOT EXISTS ae_stage_updated_by_name text, ADD COLUMN IF NOT EXISTS updated_at timestamptz,
+        ADD COLUMN IF NOT EXISTS proof_url text;
+        ALTER TABLE jobs ADD COLUMN IF NOT EXISTS description_text text;
+        ALTER TABLE application_resume_versions ADD COLUMN IF NOT EXISTS release_receipt jsonb;
+        CREATE TABLE IF NOT EXISTS very_large_companies(match_name text PRIMARY KEY, name text, added_by uuid);
+        INSERT INTO very_large_companies(match_name,name) VALUES('amazon','Amazon') ON CONFLICT DO NOTHING`);
+      // The queue listing reads more than routing does. An earlier test adds these when the whole file runs.
+      await db.client!.query(`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS resume_url text, ADD COLUMN IF NOT EXISTS resume_filename text,
+        ADD COLUMN IF NOT EXISTS avatar_url text;
+        ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work_mode text,
+        ADD COLUMN IF NOT EXISTS job_category text, ADD COLUMN IF NOT EXISTS category_relevance_score numeric, ADD COLUMN IF NOT EXISTS eligibility_restricted boolean,
+        ADD COLUMN IF NOT EXISTS requires_citizenship boolean, ADD COLUMN IF NOT EXISTS citizenship_countries text[], ADD COLUMN IF NOT EXISTS export_control_restricted boolean,
+        ADD COLUMN IF NOT EXISTS eligibility_restriction_evidence jsonb;
+        ALTER TABLE applications ADD COLUMN IF NOT EXISTS priority text, ADD COLUMN IF NOT EXISTS assigned_by text, ADD COLUMN IF NOT EXISTS assigned_by_user_id uuid,
+        ADD COLUMN IF NOT EXISTS assignment_note text, ADD COLUMN IF NOT EXISTS assignment_due_at date, ADD COLUMN IF NOT EXISTS review_note text,
+        ADD COLUMN IF NOT EXISTS reviewed_at timestamptz, ADD COLUMN IF NOT EXISTS next_action text, ADD COLUMN IF NOT EXISTS notes text, ADD COLUMN IF NOT EXISTS proof_url text,
+        ADD COLUMN IF NOT EXISTS proof_filename text, ADD COLUMN IF NOT EXISTS proof_uploaded_at timestamptz, ADD COLUMN IF NOT EXISTS ae_stage_updated_at timestamptz,
+        ADD COLUMN IF NOT EXISTS ae_stage_updated_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_stage_updated_by_name text, ADD COLUMN IF NOT EXISTS ae_reviewed_by_name text,
+        ADD COLUMN IF NOT EXISTS ae_applied_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_applied_by_name text, ADD COLUMN IF NOT EXISTS application_stage_changed_at timestamptz,
+        ADD COLUMN IF NOT EXISTS resume_generation_status text, ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+        ALTER TABLE application_ai_workflows ADD COLUMN IF NOT EXISTS application_id uuid, ADD COLUMN IF NOT EXISTS status text, ADD COLUMN IF NOT EXISTS current_stage text,
+        ADD COLUMN IF NOT EXISTS updated_at timestamptz, ADD COLUMN IF NOT EXISTS created_at timestamptz;
+        ALTER TABLE application_resume_versions ADD COLUMN IF NOT EXISTS title text, ADD COLUMN IF NOT EXISTS base_resume_id uuid, ADD COLUMN IF NOT EXISTS one_page_fit_score numeric,
+        ADD COLUMN IF NOT EXISTS page_fit_metrics jsonb, ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+        CREATE TABLE IF NOT EXISTS application_ai_artifacts(id uuid, workflow_id uuid, automation_id text, created_at timestamptz, data jsonb);`);
+      await db.client!.query(await readFile("sql/neon_fixes/137_application_resume_qc.sql", "utf8"));
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", "true");
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", JSON.stringify([{ portal: "greenhouse", origin }]));
+    });
+    afterAll(() => {
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_ENABLED", undefined);
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES", undefined);
+      vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined);
+    });
+
+    /** A reviewed ticket with no worker run, held by Muse, with its own candidate and lab PC. */
+    async function museTicket(options: { url?: string } = {}) {
+      const client = db.client!;
+      const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), version = randomUUID(), lane = randomUUID();
+      const pc = randomUUID(), workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
+      const url = options.url ?? `${origin}/acme/jobs/${++serial}`;
+      await client.query("INSERT INTO candidates VALUES($1,'active','applying','Muse candidate')", [owner]);
+      await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Muse employer','Engineer',$2,null,true)", [posting, url]);
+      await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
+          tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
+        VALUES($1,$2,$3,'ready_for_muse','ready_for_muse','in_progress','approved',$4,now(),$5)`, [ticket, owner, posting, version, actor]);
+      await client.query("INSERT INTO target_jobs VALUES($1,$2,$3)", [lane, owner, posting]);
+      await client.query("INSERT INTO application_resume_versions VALUES($1,$2,$3,$4,$5,NULL,'approved')", [version, owner, ticket, posting, lane]);
+      const exportId = randomUUID(), workflow = randomUUID();
+      await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'sharepoint',
+        'https://files.example/muse.pdf','muse.pdf',now(),now())`, [exportId, ticket, version, "c".repeat(64)]);
+      // The Muse queue only takes a ticket whose approved résumé has a release receipt.
+      await client.query("UPDATE applications SET ai_workflow_id=$2 WHERE id=$1", [ticket, workflow]);
+      await client.query(`UPDATE application_resume_versions SET workflow_id=$2,
+        release_receipt=jsonb_build_object('exportId',$3::text,'pdfHash',$4::text) WHERE id=$1`, [version, workflow, exportId, "c".repeat(64)]);
+      await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,ats_preparation_origins)
+        VALUES($1,'Muse fallback PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text])`,
+      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, origin]);
+      const stuck = async (why = reason) => (await museQueue()).moveMuseStage(ticket, "grunter_apply", muse, why);
+      const claimAsMuse = () => client.query("INSERT INTO muse_claims(application_id,muse_number) VALUES($1,1)", [ticket]);
+      await claimAsMuse();
+      const stage = async () => (await client.query("SELECT application_stage AS stage FROM applications WHERE id=$1", [ticket])).rows[0].stage;
+      const runs = async () => (await client.query("SELECT id,status,attempt FROM browser_worker_queue_jobs WHERE application_id=$1 ORDER BY created_at", [ticket])).rows;
+      const waiting = async () => (await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1", [ticket])).rows;
+      const poll = () => pollResetPool(workerKey, owner, origin, "muse-profile", true);
+      const worker = { key: workerKey, pc };
+      return { owner, posting, ticket, version, pc, url, worker, stuck, stage, runs, waiting, poll, claimAsMuse };
+    }
+    type MuseFixture = Awaited<ReturnType<typeof museTicket>>;
+    const blockerOf = async (ticket: string) => (await (await handover()).handoverBlockers([ticket])).get(ticket);
+    const stop = async (f: MuseFixture, claim: NonNullable<Awaited<ReturnType<typeof pollResetPool>>>, why: string) =>
+      recordBrowserQueueResult(new Request("http://127.0.0.1/result", { headers: {
+        Authorization: "Bearer " + f.worker.key, "x-browser-worker-lease": claim.leaseToken } }), claim.requestId,
+      { status: "needs_human", reason: why });
+
+    it("keeps the ticket in the AE queue while automatic handover is off", async () => {
+      vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined);
+      const f = await museTicket();
+      await f.stuck();
+      expect(await f.stage()).toBe("grunter_apply");
+      expect(await blockerOf(f.ticket)).toBeNull();
+      expect(await f.poll()).toBeNull();
+      expect(await f.runs()).toEqual([]);
+    });
+
+    it.each(["false", "verified-external"])("hands a stuck ticket to a lab PC once and shows both stops, rollout=%s", async rollout => {
+      vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", rollout);
+      vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", "true");
+      try {
+        const f = await museTicket();
+        await f.stuck();
+        expect(await f.stage()).toBe("ready_for_application");
+        expect(await f.waiting()).toEqual([{ reason: "staff_reset_waiting_worker" }]);
+        expect((await db.client!.query("SELECT to_stage,source,reason FROM application_stage_history WHERE application_id=$1 ORDER BY changed_at", [f.ticket])).rows)
+          .toEqual([{ to_stage: "grunter_apply", source: "queue", reason }, { to_stage: "ready_for_application", source: "muse_handover", reason: "Sent to the lab worker" }]);
+
+        const claim = await f.poll();
+        expect(claim).toMatchObject({ manifest: { applicationId: f.ticket }, jobUrl: f.url });
+        // Muse and the worker never hold the same ticket.
+        await expect((await museQueue()).moveMuseStage(f.ticket, "ready_for_muse", staff)).rejects.toThrow(/AI Apply is working/);
+        await stop(f, claim!, "captcha_required");
+
+        const listed = (await (await museQueue()).listMuseQueue("grunter_apply", "Fixture staff")).tickets.find(t => t.id === f.ticket)!;
+        expect(listed).toMatchObject({ stage: "ready_for_application", museStuck: true, handedOver: true, stuckReason: reason, labBlocker: "already_sent" });
+        expect((await read(f.ticket)).details).toMatchObject({ status: "needs_human", reason: "captcha_required" });
+        expect(await (await handover()).sendToLabWorker(f.ticket, staff)).toMatchObject({ sent: false, reason: "already_sent" });
+        expect(await f.poll()).toBeNull();
+
+        // Muse again, stuck again: the earlier run keeps it with a person until Reset.
+        await (await museQueue()).moveMuseStage(f.ticket, "ready_for_muse", staff);
+        await f.claimAsMuse();
+        await f.stuck();
+        expect(await f.stage()).toBe("grunter_apply");
+        expect(await blockerOf(f.ticket)).toBe("earlier_run");
+        expect(await f.runs()).toHaveLength(1);
+      } finally {
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED", "false");
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined);
+      }
+    });
+
+    it("does not let discovery or a pending review handoff take a stuck ticket that was only moved back", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      await (await museQueue()).moveMuseStage(f.ticket, "ready_for_application", staff);
+      await db.client!.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by) VALUES($1,$2)", [f.ticket, actor]);
+      await db.client!.query("UPDATE browser_worker_queue_workers SET last_seen_at=now() WHERE id=$1", [f.pc]);
+      await dispatchReviewedAiTicket(f.ticket);
+      expect(await f.poll()).toBeNull();
+      expect(await f.runs()).toEqual([]);
+      // The button still works from Ready for AE Application.
+      expect(await (await handover()).sendToLabWorker(f.ticket, staff)).toMatchObject({ sent: true });
+      expect(await f.poll()).toMatchObject({ manifest: { applicationId: f.ticket } });
+    });
+
+    it("says why a ticket stays with the AE, for every reason", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      const client = db.client!;
+      const where = ` WHERE id='${f.ticket}'`;
+      const history = `INSERT INTO application_stage_history(application_id,from_stage,to_stage,reason,source)`;
+      const failedRun = `INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,
+          job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length,
+          status,attempt,completed_at,result,result_hash,queue_lane)
+        VALUES('${f.ticket}','${f.owner}','${f.posting}','${f.pc}','${actor}','muse:${f.ticket}','${f.url}','Apply',repeat('a',64),repeat('a',64),
+          '${randomUUID()}','${f.version}',repeat('a',64),60,'failed',1,now(),'{"status":"failed"}',repeat('a',64),'ai_apply')`;
+      const cases: [string, string | string[]][] = [
+        ["not_stuck", `${history} VALUES('${f.ticket}','ready_for_muse','applied',null,'queue')`],
+        ["not_open", "UPDATE applications SET status='rejected'" + where],
+        ["already_sent", `INSERT INTO application_stage_history(application_id,from_stage,to_stage,source,changed_at)
+          VALUES('${f.ticket}','grunter_apply','ready_for_application','muse_handover',now()+interval '1 second')`],
+        ["may_be_submitted", `${history.replace("source)", "source,changed_at)")}
+          VALUES('${f.ticket}','ready_for_muse','grunter_apply','I submitted it but saw no confirmation','queue',now()+interval '1 second')`],
+        ["unconfirmed_submission", [failedRun, `INSERT INTO browser_worker_submission_attempts(request_id,application_id,provider,receipt_public_key,facts_digest,expires_at,status)
+            SELECT id,application_id,'fixture','fixture',repeat('a',64),now()+interval '5 minutes','submission_unknown'
+              FROM browser_worker_queue_jobs WHERE application_id='${f.ticket}'`]],
+        ["earlier_run", failedRun],
+        ["easy_apply", [`UPDATE jobs SET apply_url='https://www.linkedin.com/jobs/view/7770001/' WHERE id='${f.posting}'`,
+          `INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id) VALUES('${f.posting}','linkedin:7770001','native','${actor}')`]],
+        ["duplicate", `INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,applied_at)
+          VALUES('${randomUUID()}','${f.owner}','${f.posting}','applied','applied','applied',now())`],
+        ["staff_took_over", `INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+          VALUES('${f.ticket}','${actor}','muse:takeover','manual_takeover')`],
+        ["candidate_not_applying", `UPDATE candidates SET pipeline_stage='paused' WHERE id='${f.owner}'`],
+        ["review_incomplete", "UPDATE applications SET review_status='pending'" + where],
+        ["job_closed", `UPDATE jobs SET is_active=false WHERE id='${f.posting}'`],
+        ["no_approved_pdf", `UPDATE application_resume_versions SET status='draft' WHERE id='${f.version}'`],
+        ["very_large_company", `UPDATE jobs SET company='Amazon' WHERE id='${f.posting}'`],
+        ["employer_link_needed", `UPDATE jobs SET apply_url='https://www.indeed.com/viewjob?jk=1' WHERE id='${f.posting}'`],
+        ["site_not_supported", `UPDATE jobs SET apply_url='https://careers.example.org/jobs/1' WHERE id='${f.posting}'`],
+        ["no_worker_pc", `UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id='${f.pc}'`],
+        ["site_not_on_pc", `UPDATE browser_worker_queue_workers SET ats_preparation_origins='{}' WHERE id='${f.pc}'`],
+      ];
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED", "true");
+      await client.query("BEGIN");
+      try {
+        expect(await blockerOf(f.ticket)).toBeNull();
+        for (const [expected, changes] of cases) {
+          await client.query("SAVEPOINT scenario");
+          for (const change of [changes].flat()) await client.query(change);
+          expect(await blockerOf(f.ticket), expected).toBe(expected);
+          await client.query("ROLLBACK TO scenario");
+        }
+        vi.stubEnv("AI_APPLY_ROLLOUT", "off");
+        expect(await blockerOf(f.ticket)).toBe("not_enrolled");
+        vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+        const controls = await import("@/server/services/automationControls");
+        const paused = vi.spyOn(controls, "isAiApplyPaused").mockResolvedValueOnce(true);
+        expect(await blockerOf(f.ticket)).toBe("paused");
+        paused.mockRestore();
+        const off = vi.spyOn(controls, "isAutomationEffective").mockResolvedValueOnce(false);
+        expect(await blockerOf(f.ticket)).toBe("ats_off");
+        off.mockRestore();
+      } finally {
+        vi.stubEnv("AI_APPLY_ROLLOUT", "all");
+        vi.stubEnv("EASY_APPLY_TAGS_ENABLED", undefined);
+        await client.query("ROLLBACK");
+      }
+    });
+
+    it("never hands over a ticket that may have been sent, even with the switch on", async () => {
+      vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", "true");
+      try {
+        const f = await museTicket();
+        await f.stuck("Clicked submit, then the page froze");
+        expect(await f.stage()).toBe("grunter_apply");
+        expect(await (await handover()).sendToLabWorker(f.ticket, staff)).toMatchObject({ sent: false, reason: "may_be_submitted" });
+        expect(await f.waiting()).toEqual([]);
+      } finally { vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined); }
+    });
+
+    it("keeps a handed-over ticket blocking a second ticket for the same opening", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      await (await handover()).sendToLabWorker(f.ticket, staff);
+      const second = randomUUID();
+      await db.client!.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,tailored_resume_version_id)
+        VALUES($1,$2,$3,'ready_for_application','ready_for_application','assigned','approved',$4)`, [second, f.owner, f.posting, f.version]);
+      const beforeMove = vi.fn(async () => undefined);
+      expect(await (await museQueue()).autoSendToMuse(second, staff, beforeMove)).toBe(false);
+      expect(beforeMove).not.toHaveBeenCalled();
+    });
+
+    it("gives the ticket to one side only when Muse, two clicks and a PC race", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      const clients = [new Client({ connectionString: url }), new Client({ connectionString: url })];
+      try {
+        for (const client of clients) { await client.connect(); await client.query(`SET search_path=${schema}`); }
+        const service = await handover();
+        const clicks = await Promise.all(clients.map(client =>
+          connectionContext.run(client, () => service.sendToLabWorker(f.ticket, staff))));
+        expect(clicks.filter(click => click.sent)).toHaveLength(1);
+        expect(await f.waiting()).toHaveLength(1);
+
+        const queue = await museQueue();
+        const [move, claim] = await Promise.allSettled([
+          connectionContext.run(clients[0], () => queue.moveMuseStage(f.ticket, "ready_for_muse", staff)),
+          connectionContext.run(clients[1], () => f.poll()),
+        ]);
+        const claimed = claim.status === "fulfilled" && claim.value !== null;
+        expect(move.status === "fulfilled").not.toBe(claimed);
+        expect(await f.stage()).toBe(claimed ? "ready_for_application" : "ready_for_muse");
+        if (!claimed) {
+          expect(await f.waiting()).toEqual([]);
+          expect(await f.poll()).toBeNull();
+        }
+      } finally { await Promise.all(clients.map(client => client.end())); }
+    });
+
+    it("cancels the waiting handover when the ticket goes back to Muse", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      await (await handover()).sendToLabWorker(f.ticket, staff);
+      await (await museQueue()).moveMuseStage(f.ticket, "ready_for_muse", staff);
+      expect(await f.waiting()).toEqual([]);
+      expect(await f.poll()).toBeNull();
+      expect(await f.stage()).toBe("ready_for_muse");
+    });
+
+    const asStaff = (role = "manager") => vi.spyOn(auth, "requireCurrentUser").mockImplementation(async roles =>
+      roles && !roles.includes(role as never)
+        ? { context: null, response: new NextResponse(null, { status: 403 }) }
+        : { context: { user: { id: actor, email: "staff@example.com" }, profile: { user_id: actor, role, display_name: "Fixture staff" } } as never, response: null });
+    const list = async (view: string, f: MuseFixture, extra = "") => {
+      const response = await readApplicationQueue(new NextRequest(
+        `http://127.0.0.1/api/application-queue?view=${view}&candidateId=${f.owner}${extra}`));
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+
+    it("lists every AE Queue ticket, with no worker run too, and keeps the AI Apply views unchanged", async () => {
+      const login = asStaff();
+      try {
+        const f = await museTicket();
+        await f.stuck();
+        const open = await list("ae_open", f);
+        expect(open.items).toHaveLength(1);
+        expect(open.items[0]).toMatchObject({ id: f.ticket, ai_apply: null,
+          ae: { museStuck: true, stuckReason: reason, handedOver: false, labBlocker: null, applyHeld: false, museHeld: false, questions: [] } });
+        expect(open.aiApplyCounts).toEqual({ open: 1, inProgress: 0, needsAttention: 0, stuck: 1, applied: 0 });
+        // AI Apply still lists only tickets with worker activity.
+        const ai = await list("ai_apply_open", f);
+        expect(ai.items).toEqual([]);
+        expect(ai.aiApplyCounts).toEqual({ open: 0, inProgress: 0, needsAttention: 0, applied: 0 });
+
+        expect((await list("ae_stuck", f, "&stuck=captcha")).items).toHaveLength(1);
+        expect((await list("ae_stuck", f, "&stuck=closed")).items).toEqual([]);
+        expect((await list("ae_open", f, "&stuck=any")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&timeline=24h")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&search=Muse%20employer")).items).toHaveLength(1);
+        expect((await list("ae_open", f, "&action=needs_attention")).items).toEqual([]);
+
+        await (await handover()).sendToLabWorker(f.ticket, staff);
+        const waiting = await list("ae_in_progress", f);
+        expect(waiting.items[0]).toMatchObject({ ai_apply: { status: "queued", reason: "staff_reset_waiting_worker" }, ae: { handedOver: true } });
+        const claim = await f.poll();
+        expect((await list("ae_open", f)).items[0].ae).toMatchObject({ applyHeld: true, museHeld: true });
+        await stop(f, claim!, "captcha_required");
+        const stopped = await list("ae_attention", f);
+        expect(stopped.items[0]).toMatchObject({ ai_apply: { status: "needs_human", reason: "captcha_required" },
+          ae: { stuckReason: reason, museHeld: false } });
+
+        await db.client!.query(`UPDATE applications SET application_stage='applied',ae_stage='applied',status='applied',ae_applied_at=now() WHERE id=$1`, [f.ticket]);
+        await db.client!.query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage) VALUES($1,'ready_for_application','applied')`, [f.ticket]);
+        expect((await list("ae_open", f)).items).toEqual([]);
+        expect((await list("ae_applied", f)).items.map((item: { id: string }) => item.id)).toEqual([f.ticket]);
+        expect((await list("ae_history", f, "&applicationId=" + f.ticket)).items).toHaveLength(1);
+      } finally { login.mockRestore(); }
+    });
+
+    it("keeps the AE Queue to AE roles", async () => {
+      const login = asStaff("recruiter");
+      try {
+        const response = await readApplicationQueue(new NextRequest("http://127.0.0.1/api/application-queue?view=ae_open"));
+        expect(response.status).toBe(403);
+      } finally { login.mockRestore(); }
+    });
+
+    it("sends only what the AE Queue's filters show", async () => {
+      const login = asStaff();
+      const { POST } = await import("@/app/api/muse-queue/route");
+      const send = async (body: object) => (await POST(new NextRequest("http://127.0.0.1/api/muse-queue", { method: "POST", body: JSON.stringify(body) }))).json();
+      try {
+        const captcha = await museTicket(), closed = await museTicket();
+        await captcha.stuck();
+        await closed.stuck("The job is closed");
+        const filters = `candidateId=${captcha.owner}&stuck=captcha`;
+        expect(await send({ action: "send_eligible", view: "ae_open", filters })).toMatchObject({ eligible: [captcha.ticket], sent: 0 });
+        expect(await send({ action: "send_eligible", view: "ae_open", filters, confirm: true })).toMatchObject({ sent: 1 });
+        expect(await captcha.stage()).toBe("ready_for_application");
+        expect(await closed.stage()).toBe("grunter_apply");
+        expect(await send({ action: "send_eligible", view: "ai_apply_open", filters })).toHaveProperty("error");
+      } finally { login.mockRestore(); }
+    });
+
+    it("previews a bulk send, then sends the eligible tickets and counts the rest", async () => {
+      const ready = await museTicket(), boardOnly = await museTicket({ url: "https://www.linkedin.com/jobs/view/5550001/" }), sent = await museTicket();
+      for (const f of [ready, boardOnly]) await f.stuck();
+      await sent.stuck("I already applied");
+      const ids = [ready.ticket, boardOnly.ticket, sent.ticket, randomUUID()];
+      const service = await handover();
+      const preview = await service.sendEligibleToLabWorker(ids, staff, false);
+      expect(preview).toMatchObject({ eligible: [ready.ticket], sent: 0 });
+      expect(preview.skipped.map(item => [item.reason, item.count]).sort())
+        .toEqual([["employer_link_needed", 1], ["may_be_submitted", 1], ["not_open", 1]]);
+      expect(await ready.stage()).toBe("grunter_apply");
+      expect(await service.sendEligibleToLabWorker(ids, staff, true)).toMatchObject({ sent: 1 });
+      expect(await ready.stage()).toBe("ready_for_application");
+      expect(await boardOnly.stage()).toBe("grunter_apply");
+      expect(await sent.stage()).toBe("grunter_apply");
     });
   });
 });

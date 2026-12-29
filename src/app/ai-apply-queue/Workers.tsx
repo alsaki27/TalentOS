@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Monitor, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { QueueLink } from "./QueueLink";
 import { RunTime } from "./AiApplyActivity";
 import ui from "./queue.module.css";
@@ -23,7 +24,7 @@ async function request(path:string, method:string, data?:object) {
   return body;
 }
 
-export function Workers({navigation}:{navigation:ReactNode}) {
+export function Workers({navigation,title="AI Apply Queue"}:{navigation:ReactNode; title?:string}) {
   const [workers,setWorkers]=useState<Worker[]>();
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -68,7 +69,7 @@ export function Workers({navigation}:{navigation:ReactNode}) {
   };
   const active=workers?.flatMap(w=>w.tickets).filter(t=>t.status==="leased").length;
   return <main className={ui.page}>
-    <header className={ui.header}><div><h1>AI Apply Queue</h1>
+    <header className={ui.header}><div><h1>{title}</h1>
       {refreshed && <small className={ui.updated}>Last updated <RunTime value={refreshed} /></small>}</div>
       <button className={ui.control} disabled={busy} onClick={()=>void refresh()}><RefreshCw/>Refresh</button>
     </header>
@@ -147,7 +148,9 @@ function Pc({worker:w,change,busy}:{worker:Worker;change:Action;busy:boolean}){
 }
 
 function TicketLink({ticket:t}:{ticket:Ticket}){
-  return <QueueLink href={"/ai-apply-queue?tab=all-activity&search="+t.number}>{t.status==="leased"?"Running":"Queued"} A#{t.number}</QueueLink>;
+  // Stay on whichever queue opened the Workers tab.
+  const base = usePathname() || "/ai-apply-queue";
+  return <QueueLink href={base+"?tab=all-activity&search="+t.number}>{t.status==="leased"?"Running":"Queued"} A#{t.number}</QueueLink>;
 }
 
 function ProfileRow({profile:p,busy,paused,tickets,save}:{profile:Profile;busy:boolean;paused:boolean;tickets:Ticket[];save:(data:object)=>Promise<void>}){

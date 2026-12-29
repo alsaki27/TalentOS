@@ -8,6 +8,7 @@ import { APPLICATION_WORKER_ROLES } from "@/lib/auth";
 import { GRUNTER_STAGE, MUSE_STAGE } from "@/lib/museQueue";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
+import { museStuckReasonSql } from "@/server/repositories/museStuckSql";
 import { manualApplyBlockedFor, museMoveBlockedSql, unconfirmedSubmissionSql } from "@/server/repositories/aiApplyQueueProjection";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
@@ -56,8 +57,7 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
         EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
           WHERE o.candidate_id = a.candidate_id AND o.id <> a.id AND o.applied_at IS NOT NULL
             AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")})) AS possible_duplicate,
-        (SELECT h.reason FROM application_stage_history h WHERE h.application_id = a.id AND h.to_stage = '${GRUNTER_STAGE}'
-          ORDER BY h.changed_at DESC LIMIT 1) AS muse_stuck_reason
+        ${museStuckReasonSql("a")} AS muse_stuck_reason
       FROM applications a
       JOIN candidates c ON c.id = a.candidate_id
       LEFT JOIN jobs j ON j.id = a.job_id

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { PATCH } from "@/app/api/applications/[id]/route";
 
 const mocks = vi.hoisted(() => ({
-  find: vi.fn(), update: vi.fn(), execute: vi.fn(), queryOne: vi.fn(),
+  find: vi.fn(), update: vi.fn(), query: vi.fn(), transaction: vi.fn(), execute: vi.fn(), queryOne: vi.fn(),
   refresh: vi.fn(), dispatch: vi.fn(), reopen: vi.fn(), verifyStored: vi.fn(),
   archive: vi.fn(), render: vi.fn(), logActivity: vi.fn(), recordExtensionActivity: vi.fn(),
   StageChangedError: class extends Error {},
@@ -22,7 +22,10 @@ vi.mock("@/server/services/automationControls", async importOriginal => ({
   refreshAutomationSnapshot: mocks.refresh,
 }));
 vi.mock("@/lib/webhookEngine", () => ({ triggerWebhooks: vi.fn() }));
-vi.mock("@/server/db/neon", () => ({ execute: mocks.execute, queryOne: mocks.queryOne }));
+vi.mock("@/server/db/neon", () => ({
+  execute: mocks.execute, queryOne: mocks.queryOne, query: mocks.query,
+  sql: () => ({ query: vi.fn(), transaction: mocks.transaction }),
+}));
 vi.mock("@/server/lib/waitUntil", () => ({ backgroundDispatch: vi.fn() }));
 vi.mock("@/server/repositories/applicationsRepository", () => ({
   findApplicationById: mocks.find, updateApplication: mocks.update, deleteApplication: vi.fn(),
@@ -85,8 +88,9 @@ describe("reviewed AI handoff", () => {
     mocks.queryOne.mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ company: "Acme", eligible: true })
       .mockResolvedValueOnce({ stage: "ready_for_application" })
-      .mockResolvedValueOnce({ stage: "ready_for_application", export_id: "current-export", open: true, easy_apply: false, working: true })
-      .mockResolvedValueOnce({ id: "ticket" });
+      .mockResolvedValueOnce({ stage: "ready_for_application", export_id: "current-export", open: true, easy_apply: false, working: true });
+    // The move runs as one locked transaction; its last statement returns the moved ticket.
+    mocks.transaction.mockResolvedValue([[], [], [{ id: "ticket" }]]);
     const response = await patch({ ae_stage: "ready_for_application" });
     expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse", application_stage: "ready_for_muse" });
     expect(mocks.dispatch).not.toHaveBeenCalled();

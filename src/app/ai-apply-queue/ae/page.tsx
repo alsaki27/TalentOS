@@ -1,5 +1,5 @@
-import { MuseBoard } from "../MuseBoard";
+import { AeQueue } from "./AeQueue";
 
 export default function AeQueuePage() {
-  return <MuseBoard view="ae" />;
+  return <AeQueue />;
 }

@@ -79,11 +79,11 @@ export function RunBadge({ status, reason, applied, pending, answerPriority }: {
   return <span className={`badge ${color}`}>{aiApplyStopLabel(status, reason, pending) ?? label}</span>;
 }
 
-export function isAppliedTicket(ticket: AiApplyQueueTicket) {
-  return Boolean(ticket.applied_at || ticket.ae_applied_at || ticket.effective_application_stage === "applied" || ticket.ai_apply.status === "submitted");
+export function isAppliedTicket(ticket: Pick<AiApplyQueueTicket, "applied_at" | "ae_applied_at" | "effective_application_stage"> & { ai_apply?: { status: string } | null }) {
+  return Boolean(ticket.applied_at || ticket.ae_applied_at || ticket.effective_application_stage === "applied" || ticket.ai_apply?.status === "submitted");
 }
 
-export function canShowStaffActions(ticket: AiApplyQueueTicket) {
+export function canShowStaffActions(ticket: Parameters<typeof isAppliedTicket>[0]) {
   return ticket.effective_application_stage === "ready_for_application" && !isAppliedTicket(ticket);
 }
 
@@ -337,8 +337,13 @@ function StaffHandoffActions({ runId, kind, reason, disabled, onRefresh }: {
   </section>;
 }
 
+/** Shared links name the AI Apply Queue. On the AE Queue they stay on the AE Queue. */
+const inQueue = (href: string, pathname: string | null) =>
+  pathname === "/ai-apply-queue/ae" ? href.replace(/^\/ai-apply-queue(?=\?)/, pathname) : href;
+
 export function RunDetails({ activity, candidateId, applicationId, jobId, job, current = true, currentRunId, staffActionsAllowed = true, applied = false, refreshing = false,
   runHref = aiApplyRunHref, onNavigate, onReconciled, onHandoffChange }: Omit<Props, "title">) {
+  const pathname = usePathname();
   const [syncResult, setSyncResult] = useState("");
   const [checkingProof, setCheckingProof] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -371,7 +376,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
   const canRecover = blocked && (!needsCompletedRun || (!applied && terminalWorkerBlock));
   const kind = canRecover ? aiApplyStaffHandoff(activity.reason) ?? (terminalWorkerBlock ? "manual" : null) : null;
   const runId = activity.requestId || activity.routingEventId || currentRunId;
-  const ticketHref = aiApplyTicketHref(applicationId, activity.status, applied);
+  const ticketHref = inQueue(aiApplyTicketHref(applicationId, activity.status, applied), pathname);
   const takenOver = activity.reason === "manual_takeover" || activity.status === "manual_takeover";
   const verifyProof = current && staffActionsAllowed && !applied && canVerifyWorkerSubmission(activity);
   const confirmedPosting = safeActivityUrl(activity.receiptPostingUrl);
@@ -413,7 +418,7 @@ export function RunDetails({ activity, candidateId, applicationId, jobId, job, c
     </section>}
     {action && !verifyProof && <section className={styles.nextAction} aria-label="Staff action">
       <h3>{activity.status === "manual_takeover" || activity.reason === "manual_takeover" ? "Continue manually" : "What staff should do"}</h3>
-      <QueueLink className={`${styles.control} ${styles.nextLink}`} href={action.href} onClick={onNavigate}>
+      <QueueLink className={`${styles.control} ${styles.nextLink}`} href={inQueue(action.href, pathname)} onClick={onNavigate}>
         {kind === "manual" && action.href === ticketHref ? "Open the manual application ticket" : action.label}<ArrowRight aria-hidden="true" />
       </QueueLink>
       {kind === "manual" && action.href !== ticketHref && <Link className={styles.textLink} href={ticketHref} onClick={onNavigate}>Open the manual application ticket</Link>}
@@ -634,6 +639,8 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
   const [loadedVersion, setLoadedVersion] = useState(-1);
   const [handoffMessage, setHandoffMessage] = useState("");
   const refreshing = loadedVersion !== version;
+  // Where this dialog opened, so focus returns to its opener only while still there.
+  const pathname = usePathname();
   useEffect(() => {
     const controller = new AbortController();
     const stop = watchAiApplyQueue(async () => {
@@ -665,7 +672,7 @@ function ExactRunDialog({ run, runHref, close, onReconciled }: {
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className={styles.dialog} onCloseAutoFocus={event => {
       event.preventDefault();
-      if (window.location.pathname !== "/ai-apply-queue" || new URLSearchParams(window.location.search).has("run")) return;
+      if (window.location.pathname !== pathname || new URLSearchParams(window.location.search).has("run")) return;
       const opener = document.getElementById(`ai-queue-run-link-${run}`) ?? document.getElementById("ai-apply-heading");
       opener?.focus({ preventScroll: true });
     }}>

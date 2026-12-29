@@ -78,7 +78,9 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,pdf_archive_state text);
       CREATE TABLE browser_worker_submission_attempts(application_id uuid,status text,expires_at timestamptz);
-      CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz,id uuid DEFAULT gen_random_uuid());`);
+      CREATE TABLE browser_worker_queue_handoffs(application_id uuid PRIMARY KEY,requested_by uuid,reason text,created_at timestamptz DEFAULT now());
+      CREATE TABLE browser_worker_queue_jobs(application_id uuid,queue_lane text,status text,lease_expires_at timestamptz,id uuid DEFAULT gen_random_uuid(),
+        completed_at timestamptz,result jsonb,result_hash text);`);
     for (const file of ["159_job_easy_apply_checks", "160_easy_apply_original_posting_age"]) {
       await db.client.query((await readFile(`sql/neon_fixes/${file}.sql`, "utf8")).replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));
     }
