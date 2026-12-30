@@ -2,7 +2,7 @@ import { allowsLabSignup, type LabJob } from "@/server/services/labSignup";
 import { createHash, randomUUID } from "node:crypto";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { encryptSecret, decryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
-import { listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
+import { hasActiveSharedGmailAccount, listActiveSharedGmailAccount } from "@/server/repositories/gmailIntegrationRepository";
 import { localFakeGmailRequested, localFakeSharedMailboxAccount } from "@/server/services/localFakeGmailMailbox";
 import { countForwardedMail, locateEmployerAccountRecoveryEmail, readVerifiedEmployerAccountRecoveryMessage, traceAccountMail } from "@/server/services/employerAccountRecoveryEmailLocator";
 import { describeEmailLinks, describeEmailWording, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
@@ -74,6 +74,15 @@ async function assertRecoveryEnabled(origin: string, newWork = false, job?:LabJo
     throw new BrowserWorkerQueueError(403, "This portal is not enabled for automated account recovery");
   }
   if (!isEncryptionAvailable()) throw new BrowserWorkerQueueError(503, "Credential encryption is unavailable");
+}
+
+// A read-only availability signal. Only a current lease can open a request.
+export async function recoveryAvailableForDesk(origin: string) {
+  try {
+    await assertRecoveryEnabled(normalizedOrigin(origin), true);
+    if(localFakeGmailRequested()) return (await localFakeSharedMailboxAccount())?.status === "active";
+    return await hasActiveSharedGmailAccount();
+  } catch { return false; }
 }
 
 function parseRecoveryId(value: unknown): string {

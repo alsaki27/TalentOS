@@ -75,11 +75,13 @@ function isExtensionApiPath(pathname: string) {
   return pathname.startsWith("/api/extension/v1/");
 }
 
-// The external MCP connector authenticates with its own mcp_live_* bearer key
-// inside the route handler. Do not require a browser session before that
-// handler can validate the machine credential.
+// The legacy MCP connector checks mcp_live_* directly. Apply Desk uses its
+// own OAuth bearer check and a public protected-resource metadata endpoint.
 function isMcpApiPath(pathname: string) {
-  return pathname === "/api/mcp";
+  return pathname === "/api/mcp" || pathname === "/api/mcp/apply-desk" ||
+    pathname === "/.well-known/oauth-protected-resource/api/mcp/apply-desk" ||
+    pathname === "/.well-known/oauth-authorization-server" ||
+    ["/api/mcp/apply-desk/register","/api/mcp/apply-desk/token","/api/mcp/apply-desk/revoke"].includes(pathname);
 }
 
 // Browser finalization uses the registered PC credential and the lease for this
@@ -332,6 +334,10 @@ export async function middleware(req: NextRequest) {
   // rotation. Clear it immediately so the browser does not keep sending a
   // permanently-invalid cookie and turning every API call into a 401.
   const tokenPayload = token ? await verifyJWT(token) : null;
+  if (tokenPayload?.mfa_pending && (pathname.startsWith("/ai-apply-queue/desk") ||
+      pathname.startsWith("/api/ai-apply-queue/desk/"))) {
+    return NextResponse.json({error:"Complete staff verification first."},{status:403});
+  }
   if (token && !tokenPayload) {
     if (pathname.startsWith("/api")) {
       const response = NextResponse.json({ error: "Authentication required" }, { status: 401 });

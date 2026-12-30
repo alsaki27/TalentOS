@@ -42,7 +42,24 @@ export async function resolveKeyActor(keyName: string): Promise<AeActor | null> 
   return { userId: profile.user_id, name: profile.display_name || profile.email };
 }
 
-export async function getApplyQueue(input: { candidate?: unknown; limit?: unknown }) {
+// Keep legacy key-based tools separate from the OAuth resource. Apply the
+// same active operator and assignment rules even when called outside the skill.
+const visible = `EXISTS (SELECT 1 FROM profiles staff WHERE staff.user_id=$1 AND staff.is_active
+  AND staff.role IN ('application_engineer','manager','admin') AND (staff.user_id=a.assigned_to_user_id
+  OR (staff.role IN ('manager','admin') AND COALESCE(to_jsonb(staff)->>'role_variant','') NOT IN
+  ('application_engineer_reviewer','application_engineer_grunter'))))`;
+
+export async function requireTicketActor(keyName:string, applicationId:unknown) {
+  const actor=await resolveKeyActor(keyName);
+  if (!actor) throw new Error("This key is not tied to an application engineer.");
+  if (!await queryOne(`SELECT 1 FROM applications a WHERE a.id=$2 AND ${visible}`,[actor.userId,String(applicationId ?? "")]))
+    throw new Error("Only the assigned application engineer or a manager can access this ticket.");
+  return actor;
+}
+
+export async function getApplyQueue(input: { candidate?: unknown; limit?: unknown }, keyName:string) {
+  const actor=await resolveKeyActor(keyName);
+  if (!actor) throw new Error("This key is not tied to an application engineer.");
   const limit = Math.min(50, Math.max(1, Math.trunc(Number(input.limit)) || 10));
   const candidate = String(input.candidate ?? "").trim();
   // Same hold rule as marking applied: Muse's stuck tickets are held only while a worker or a submission is open.
@@ -67,22 +84,22 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
       LEFT JOIN jobs j ON j.id = a.job_id
       LEFT JOIN application_resume_versions rv ON rv.id = a.tailored_resume_version_id
       ${APPROVED_RESUME_PDF_JOIN}
-     WHERE ${STAGE} = ANY($1::text[]) AND ${OPEN} ${held}
+     WHERE ${visible} AND ${STAGE} = ANY($2::text[]) AND ${OPEN} ${held}
        AND c.status = 'active' AND c.pipeline_stage IS DISTINCT FROM 'dropped' AND c.pipeline_stage IS DISTINCT FROM 'paused'
        AND COALESCE(a.review_status, '') NOT IN ('pending', 'changes_requested')
-       AND ($2 = '' OR c.name ILIKE '%' || $2 || '%' OR a.candidate_id::text = $2)
+       AND ($3 = '' OR c.name ILIKE '%' || $3 || '%' OR a.candidate_id::text = $3)
      ORDER BY a.application_stage_changed_at DESC NULLS LAST, a.app_number DESC NULLS LAST
-     LIMIT $3`,
-    [APPLY_FROM, candidate, limit],
+     LIMIT $4`,
+    [actor.userId, APPLY_FROM, candidate, limit],
   );
   const big = await listVeryLargeCompanies().catch(() => STARTING_VERY_LARGE_COMPANIES);
   // Why the lab worker would refuse each ticket Muse passed on. Other tickets are checked when they are sent.
   const blockers = await handoverBlockers(rows.filter(row => row.stage === GRUNTER_STAGE).map(row => row.application_id))
     .catch(error => { console.error("[mcp] Could not check the lab worker", error); return new Map() as Awaited<ReturnType<typeof handoverBlockers>>; });
   const labCheck = (id: string) => {
-    if (!blockers.has(id)) return "Checked when sent.";
+    if (!blockers.has(id)) return "Preview in TalentOS.";
     const blocker = blockers.get(id);
-    return blocker ? HANDOVER_BLOCKERS[blocker] : "Ready to send.";
+    return blocker ? HANDOVER_BLOCKERS[blocker] : "Staff review in TalentOS.";
   };
   return rows.map(({ resume_export_id, ...row }) => ({
     ...row,
@@ -98,10 +115,7 @@ export async function markApplied(input: { application_id?: unknown; confirmatio
   const applicationId = String(input.application_id ?? "");
   const confirmation = String(input.confirmation ?? "").trim().slice(0, 1000);
   if (!confirmation) throw new Error("Say what the employer site showed after you submitted.");
-  const actor = await resolveKeyActor(keyName);
-  if (!actor) {
-    throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
-  }
+  const actor = await requireTicketActor(keyName,applicationId);
 
   const current = await queryOne<{
     id: string; candidate_id: string; job_id: string | null; status: string | null; stage: string | null;
@@ -174,7 +188,8 @@ async function ticketOwner(applicationId: unknown) {
 }
 
 /** What may be typed into this ticket's form: staff-approved answers, and replies already given on the ticket. */
-export async function getTicketAnswers(input: { application_id?: unknown }) {
+export async function getTicketAnswers(input: { application_id?: unknown }, keyName:string) {
+  await requireTicketActor(keyName,input.application_id);
   const ticket = await ticketOwner(input.application_id);
   if (!ticket.job_id) throw new Error("This ticket has no job.");
   const [approved, asked] = await Promise.all([
@@ -195,8 +210,7 @@ export async function recordTicketAnswer(
   const answer = String(input.answer ?? "").trim();
   if (!question || question.length > 2000) throw new Error("Give the exact question from the form (up to 2,000 characters).");
   if (!answer || answer.length > 4000) throw new Error("Give the person's answer (up to 4,000 characters).");
-  const actor = await resolveKeyActor(keyName);
-  if (!actor) throw new Error("This key is not tied to an application engineer. A manager must create a key named with the AE's TalentOS email.");
+  const actor = await requireTicketActor(keyName,input.application_id);
   const ticket = await ticketOwner(input.application_id);
   assertNotWithMuse(ticket.stage);
   await execute(

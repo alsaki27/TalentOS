@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertTicketAllowed } from "@/server/services/ticketGate";
 import { authenticateMcp, auditMcp, type McpScope } from "@/lib/mcpAuth";
 import { query, queryOne } from "@/server/db/neon";
-import { assertNotWithMuse, getApplyQueue, getTicketAnswers, markApplied, recordTicketAnswer, resolveKeyActor } from "@/server/services/mcpApplyService";
+import { assertNotWithMuse, getApplyQueue, getTicketAnswers, markApplied, recordTicketAnswer, requireTicketActor } from "@/server/services/mcpApplyService";
 import { answerLabWorkerQuestion, getLabWorkerStatus, sendToLabWorker } from "@/server/services/mcpLabWorkerService";
 import { retryWorkflow, regenerateAiWorkflowForApplication, triggerAiWorkflowForApplication } from "@/server/services/applicationAiWorkflowService";
 
@@ -21,7 +21,7 @@ const tools = [
   { name: "get_apply_queue", description: "List reviewed tickets ready for an application engineer to apply: candidate, job, apply link and approved résumé link. The links need a TalentOS sign-in in the browser.", inputSchema: { type: "object", properties: { candidate: { type: "string", description: "Candidate name or ID" }, limit: { type: "number" } } } },
   { name: "get_ticket_answers", description: "Approved application answers for a ticket's candidate and job, plus replies already saved on the ticket. Fill forms only from these, the approved résumé, or the person's own reply. Never guess: ask the person.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
   { name: "record_ticket_answer", description: "Save the person's reply to a form question on the ticket. Only their own words.", inputSchema: { type: "object", required: ["application_id","question","answer"], properties: { application_id: { type: "string" }, question: { type: "string" }, answer: { type: "string" } } } },
-  { name: "send_to_lab_worker", description: "Hand a reviewed ticket to the lab PC worker. It fills the form in the candidate's browser and stops at Review; a person submits.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
+  { name: "send_to_lab_worker", description: "Preview one handoff for staff confirmation in TalentOS. This never queues or submits.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
   { name: "get_lab_worker_status", description: "The lab worker's latest run for a ticket, and the form questions it is waiting on.", inputSchema: { type: "object", required: ["application_id"], properties: { application_id: { type: "string" } } } },
   { name: "answer_lab_worker_question", description: "Save the person's own answer to a question the lab worker is waiting on. It becomes an approved answer for this candidate and the ticket resumes. Never invent an answer.", inputSchema: { type: "object", required: ["application_id","run_id","question","answer"], properties: { application_id: { type: "string" }, run_id: { type: "string" }, question: { type: "string", description: "Exactly as get_lab_worker_status returned it" }, answer: {}, value_type: { type: "string", enum: ["text","boolean","integer","decimal","date","option"] } } } },
   { name: "mark_applied", description: "Record that the application was actually submitted on the employer site. Call only after the person confirms they submitted it.", inputSchema: { type: "object", required: ["application_id","confirmation"], properties: { application_id: { type: "string" }, confirmation: { type: "string", description: "What the employer site showed after submitting" } } } },
@@ -69,8 +69,8 @@ export async function POST(req: NextRequest) {
     }
     if (tool === "find_duplicate_applications") result = await query(`SELECT a.candidate_id,c.name,a.job_id,j.title,j.company,COUNT(*)::int duplicate_count,ARRAY_AGG(a.id) application_ids FROM applications a JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id WHERE ($1='' OR a.candidate_id=$1::uuid) GROUP BY a.candidate_id,c.name,a.job_id,j.title,j.company HAVING COUNT(*)>1 ORDER BY duplicate_count DESC`, [String(a.candidate_id ?? "")]);
     if (tool === "find_missing_sharepoint_exports") result = await query(`SELECT a.id application_id,a.candidate_id,c.name candidate_name,j.title,j.company,a.application_stage,a.applied_at FROM applications a JOIN candidates c ON c.id=a.candidate_id LEFT JOIN jobs j ON j.id=a.job_id WHERE ($1='' OR a.candidate_id=$1::uuid) AND a.application_stage IN ('applied','screening','interview','offer') AND NOT EXISTS (SELECT 1 FROM application_resume_exports e WHERE e.application_id=a.id AND e.storage_provider='sharepoint' AND e.status='created') ORDER BY a.applied_at DESC NULLS LAST LIMIT $2`, [String(a.candidate_id ?? ""), Math.min(200,Math.max(1,Number(a.limit??100)))]) as any[];
-    if (tool === "get_apply_queue") result = await getApplyQueue(a);
-    if (tool === "get_ticket_answers") result = await getTicketAnswers(a);
+    if (tool === "get_apply_queue") result = await getApplyQueue(a, auth.name);
+    if (tool === "get_ticket_answers") result = await getTicketAnswers(a, auth.name);
     if (tool === "record_ticket_answer") result = await recordTicketAnswer(a, auth.name);
     if (tool === "send_to_lab_worker") result = await sendToLabWorker(a, auth.name);
     if (tool === "get_lab_worker_status") result = await getLabWorkerStatus(a, auth.name);
@@ -79,12 +79,13 @@ export async function POST(req: NextRequest) {
     if (tool === "change_application_stage") {
       // Earlier stages have résumé, review and queue checks that only the TalentOS pages and mark_applied run.
       const allowed=["screening","interview","offer","rejected","withdrawn","on_hold","closed"]; if(!allowed.includes(String(a.to_stage))) throw new Error("Unsupported application stage. Use mark_applied for applied; move tickets between earlier stages in TalentOS.");
+      const actor=await requireTicketActor(auth.name,a.application_id);
       const existing=await queryOne<any>("SELECT id,application_stage,ae_stage FROM applications WHERE id=$1",[a.application_id]); if(!existing) throw new Error("Application not found");
       assertNotWithMuse(existing.application_stage ?? existing.ae_stage);
       const marker=`[${a.idempotency_key}]`;
       const prior=await queryOne<any>("SELECT id FROM application_stage_history WHERE application_id=$1 AND strpos(reason,$2)>0 LIMIT 1",[a.application_id,marker]);
       if(prior) result={idempotent:true,application_id:a.application_id,to_stage:a.to_stage}; else {
-        const actor=await resolveKeyActor(auth.name); const actorName=actor?.name ?? `MCP: ${auth.name}`;
+        const actorName=actor.name;
         await query(`UPDATE applications SET application_stage=$1,application_stage_changed_at=now(),application_stage_changed_by_user_id=$3,application_stage_changed_by_name=$4,updated_at=now() WHERE id=$2`,[a.to_stage,a.application_id,actor?.userId ?? null,actorName]);
         await query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage,changed_at,changed_by_user_id,changed_by_name,reason,source) VALUES($1,$2,$3,now(),$4,$5,$6,'mcp')`,[a.application_id,existing.application_stage,a.to_stage,actor?.userId ?? null,actorName,`${a.reason} ${marker}`]);
         result={idempotent:false,application_id:a.application_id,from_stage:existing.application_stage,to_stage:a.to_stage};

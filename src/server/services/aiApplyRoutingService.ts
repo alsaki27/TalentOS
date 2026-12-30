@@ -29,6 +29,7 @@ import { isAiApplyPaused, refreshAutomationSnapshot } from "./automationControls
 import { emitTicketEventFromRows, isTicketEventRecordingAvailable } from "./aiApplyAgents/ticketEvents";
 import { approvedPdfDiagnosticMessages, recoverMissingApprovedPdf } from "./recoverMissingApprovedPdf";
 import { ticketResumeEvidence } from "./ticketResumeEvidence";
+import { deskPolicies, deskRowsSql } from "./applyDeskSql";
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const activityTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -426,7 +427,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
       ? "AND (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' OR w.last_seen_at>now()-interval '5 minutes')"
       : "";
   const permission = request?.accessId ? "$" + params.push(request.accessId) : "";
-  const decision = (forRecovery = false) => `WITH candidate_workers AS MATERIALIZED (
+  const decision = (forRecovery = false, deskGuard = "") => `WITH candidate_workers AS MATERIALIZED (
       SELECT w.id FROM applications a JOIN browser_worker_queue_workers w ON
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
@@ -456,7 +457,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
         ${routesEnabled ? `AND (${externalOnly ? "application_route.id IS NULL OR" : ""}
           (application_route.destination_status='verified' AND application_route.route_kind IN ('board_native','direct_site','external')))` : ""}
     ), decision AS MATERIALIZED (
-      SELECT a.id, CASE${atsScope ? `
+      SELECT a.id, CASE${deskGuard}${atsScope ? `
         WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
         WHEN NOT (${ticketEnrollment}) THEN 'pilot_not_enrolled'
         ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
@@ -603,12 +604,13 @@ export async function releaseVisualCase(caseId:string,applicationId:string,actor
   return {status:"queued",requestId:fresh.id};
 }
 
-export async function explainPreparation(applicationId: string) {
+export async function explainPreparation(applicationId: string, desk?: {actor:string; worker:string; recovery?:AiApplyRecovery}) {
   checkTicket(applicationId);
   await refreshAutomationSnapshot();
   const paused = await isAiApplyPaused();
   const { decision, params, routeJoin, siteJoin, url, routeUrl, ticketEnrollment, employerEnabled } =
-    await buildRoutingDecision(applicationId, null);
+    await buildRoutingDecision(applicationId, desk ? {actor:desk.actor,key:"desk-preview"} : null,
+      desk?.worker, !desk, false, desk?.recovery);
   const row = await queryOne<{
     reason: string | null; hold: string | null; source: string | null; destination: string | null;
     stage: boolean; review: boolean; candidate: boolean; job: boolean; pdf: boolean; reviewer: boolean;
@@ -660,7 +662,7 @@ export async function explainPreparation(applicationId: string) {
   const gate=intake ? "portal_discovery_needed" : board ?? original;
   const reason = gate === "submission_already_reserved" ? gate : hold ??
     (gate === "existing_worker_request" ? gate : paused ? "automation_paused" : gate) ?? (denied ? "portal_permission_required" : null) ??
-    (previous ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
+    (previous && !desk?.recovery ? "existing_worker_request" : !checks.reviewer ? "reviewer_unavailable" :
       !checks.policy ? "unsupported_platform" : !checks.pdf ? "approved_pdf_unavailable" : availability);
   const forecast = !hold && !paused && checks.stage && checks.review && checks.candidate && checks.job && checks.enrolled
     ? await questionPreflight(applicationId,permission?.id) : undefined;
@@ -674,8 +676,14 @@ export async function explainPreparation(applicationId: string) {
 export async function routeAiApplyTicket(applicationId: string, actor: string, key: string, workerId: string | null = null,
   pendingOnly = false, requireLinkedInSubmission = false, recovery?: AiApplyRecovery, reset?: ResetRouteContext,
   eventActorType: "ae" | "system" = "ae", atsOrigins?: readonly string[],
-  options: { manualSelection?: boolean; reprint?: boolean } = {}): Promise<RouteResult> {
+  options: { manualSelection?: boolean; reprint?: boolean; deskRevision?: string } = {}): Promise<RouteResult> {
   const manualSelection = options.manualSelection === true;
+  const desk = options.deskRevision !== undefined;
+  if (desk && (process.env.AI_APPLY_DESK_ENABLED !== "true" || !/^[0-9a-f]{64}$/.test(options.deskRevision!) ||
+      manualSelection || !workerId || pendingOnly || reset || requireLinkedInSubmission || eventActorType !== "ae" ||
+      !atsOrigins?.length || key !== "desk:" + options.deskRevision)) {
+    throw new BrowserWorkerQueueError(409, "Invalid Apply Desk confirmation");
+  }
   if (options.reprint && !manualSelection) {
     throw new BrowserWorkerQueueError(400, "Reprinting requires an individual staff handoff");
   }
@@ -696,6 +704,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const permissionGate = await routingPortalPermission(applicationId);
   const access = permissionGate.permission;
   if (permissionGate.required && !access) {
+    if (desk) return { status:"routing_blocked", requestId:null, reason:"portal_permission_required" };
     const hold = portalAccessEnabled() ? await recordIdentityHold(applicationId,manualSelection) : null;
     const board = hold ? null : await scopedBoardStop(applicationId,manualSelection,true);
     const intake=hold || board ? null : await discoveryIntake(applicationId,manualSelection,true);
@@ -729,8 +738,8 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const routedEvent = recordTicketEvents ? emitTicketEventFromRows("event_source", {
     stage: "queued",
     eventType: "ticket_routed",
-    actorType: isAutomaticRecovery ? "system" : "ae",
-    actorId: isAutomaticRecovery ? null : actor,
+    actorType: isAutomaticRecovery && !desk ? "system" : "ae",
+    actorId: isAutomaticRecovery && !desk ? null : actor,
     payload: { source: "ai_apply_queue" },
   }, params.length + 1) : null;
   if (routedEvent) params.push(...routedEvent.values);
@@ -738,7 +747,19 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
       SELECT source.id AS application_id, source.candidate_id, enqueued.id::text AS request_id
         FROM source CROSS JOIN enqueued
     )${routedEvent.sql}` : "";
-  const statement = `${decision()}, enqueued AS (
+  // Re-read the ticket after taking the locks. A preview never grants ownership.
+  // Compare the precise ATS snapshot, including the current account or PDF revision.
+  const deskGuard = desk ? `
+        WHEN NOT EXISTS (SELECT FROM (
+          ${deskRowsSql(snapshot, "$2", "$" + params.push(JSON.stringify(deskPolicies())), "a.id=$1")}
+        ) current_desk JOIN source s ON s.id=current_desk.id
+          AND s.export_id=current_desk.export_id AND s.content_sha256=current_desk.content_sha256
+          AND s.revision=current_desk.revision AND s.url=current_desk.policy->>'jobUrl'
+          ${employerEnabled ? "AND s.policy=current_desk.policy" : "AND FALSE"}
+          WHERE current_desk.decision='check_preparation' AND current_desk.available_worker=$4
+            AND current_desk.revision_key=$${params.push(options.deskRevision)})
+          THEN 'staff_handoff_changed'` : "";
+  const statement = `${decision(false, deskGuard)}, enqueued AS (
       INSERT INTO browser_worker_queue_jobs(application_id,candidate_id,job_id,worker_id,requested_by,idempotency_key,queue_lane,
         job_url,expected_dialog_heading,job_version,resume_revision,export_id,resume_version_id,content_sha256,byte_length${pinAnswers ? ",ai_answer_evidence" : ""}${access ? ",portal_access_id" : ""}${employerEnabled ? ",browser_policy" : ""}${grantProfile ? ",profile_version" : ""}${routesEnabled ? ",application_route_id,application_route_version,application_route_destination_url,application_route_posting_key" : ""})
       SELECT s.id,s.candidate_id,s.job_id,w.id,$2,$3,'ai_apply',s.url,s.heading,s.job_version,s.revision,s.export_id,s.version_id,
@@ -796,6 +817,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
   const forecast = await questionPreflight(applicationId,access?.id);
   const results = await connection.transaction<RouteResult[]>([
     connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    ...(desk ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
     // Take the candidate lock in a separate statement so a competing source
     // sees the winner after waiting. A partial unique index covers a stale snapshot.
     ...(access ? [
@@ -806,7 +828,7 @@ export async function routeAiApplyTicket(applicationId: string, actor: string, k
     // Stabilize the posting from the scope recheck through cleanup and the canonical decision.
     ...(atsOrigins ? [connection.query("SELECT j.id FROM jobs j JOIN applications a ON a.job_id=j.id WHERE a.id=$1 FOR SHARE OF j", [applicationId])] : []),
     ...(recovery?.answerEvidence ? [connection.query("SELECT c.id FROM candidates c JOIN applications a ON a.candidate_id=c.id WHERE a.id=$1 FOR UPDATE OF c", [applicationId])] : []),
-    ...(recovery || bulkReset ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
+    ...(desk || recovery || bulkReset ? [] : [connection.query(`UPDATE browser_worker_queue_jobs q SET status='failed',completed_at=now(),
       result=jsonb_build_object('status','failed','reason',CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),
       result_hash=encode(sha256(convert_to((CASE WHEN q.status='leased' THEN 'worker_lease_expired' ELSE 'worker_pickup_timed_out' END),'UTF8')),'hex')
       FROM browser_worker_queue_workers w WHERE q.application_id=$1 AND q.queue_lane='ai_apply' AND q.worker_id=w.id

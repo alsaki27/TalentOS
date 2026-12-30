@@ -1,3 +1,7 @@
+## Apply Desk for ChatGPT and Claude
+
+For the five read-only Apply Desk tools, connect to `https://talent.skarion.com/api/mcp/apply-desk` with OAuth and the staff member's TalentOS login. Each one-hour grant requires consent. Staff must separately confirm preparation on the review page. Humans handle final review and submission. Never give the plugin a general MCP key. The key-based instructions below are for the separate legacy connector.
+
 # TalentOS MCP Connector
 
 ## Endpoint
@@ -84,7 +88,8 @@ The skill in `.claude/skills/talentos-apply-desk` holds the working rules for a 
 - "Where is the <company> one?" (`get_lab_worker_status`)
 - "For that question, answer yes." (`answer_lab_worker_question`)
 
-`send_to_lab_worker` is the AI Apply Queue's individual hand-off, with the same eligibility checks and Pause all. The worker fills the form and stops at Review; no chat tool asks it to submit. A refusal comes back as a `reason`, for example `review_incomplete`, `candidate_not_applying` or `candidate_profile_not_registered`. A ticket Muse passed on (`grunter_apply`) takes the AE Queue button's path instead: the same checks, one try for each Muse stop, and `waiting_for_worker` or `refused` with a `message`. `get_apply_queue` shows that check ahead of time as `lab_worker`, and flags `very_large_company`. Answering follows the queue page's rule (the assigned AE or a manager) and saves an approved answer for that candidate.
+Legacy `send_to_lab_worker` now returns a single revision-bound link for staff confirmation or a refusal. It cannot dispatch directly or hand a ticket over from another queue. Apply tools require a key mapped to an active operator with access to the ticket. Use the existing staff dashboard for exceptions.
+
 
 ## Current tools
 

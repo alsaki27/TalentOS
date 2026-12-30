@@ -58,6 +58,15 @@ export async function listActiveSharedGmailAccount(includeErrors = false): Promi
   );
 }
 
+// A desk readiness check does not need the mailbox address, scopes or tokens.
+export async function hasActiveSharedGmailAccount(): Promise<boolean> {
+  const row=await queryOne<{active:boolean}>(`SELECT EXISTS (
+    SELECT FROM integration_accounts WHERE provider='gmail'
+      AND owner_type='shared_application_mailbox' AND lower(email)=$1::text AND status='active'
+  ) AS active`,[configuredSharedGmailEmail()]);
+  return row?.active===true;
+}
+
 export async function getDecryptedGmailAccount(id: string) {
   const row = await queryOne<GmailAccountRow>(
     `SELECT id, candidate_id, email, scopes, access_token, refresh_token, token_expires_at, status, gmail_history_id,

@@ -18,7 +18,15 @@ binding = "RESUME_BROWSER"
 binding = "RESUME_PDF_STAGING"
 bucket_name = "talentos-approved-resume-pdfs"
 
+[[d1_databases]]
+binding = "APPLY_DESK_GRANTS"
+database_name = "talentos-apply-desk-grants"
+database_id = "efe10f43-2543-4c62-90a3-9e4b2878f8e9"
+
 [vars]
+AI_APPLY_DESK_ENABLED = "true"
+APPLY_DESK_AUTH = "staff"
+APPLY_DESK_ORIGIN = "https://talent.skarion.com"
 # Backup for AI Apply tickets with no eligible team or active owner. Rechecked against active staff.
 AI_APPLY_FALLBACK_MANAGER_ID = "3c266669-a33c-4ede-88f9-bf194099e81b"
 TALENTOS_BASE_URL = "https://talent.skarion.com"

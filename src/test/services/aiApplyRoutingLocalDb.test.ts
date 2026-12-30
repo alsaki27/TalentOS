@@ -5601,6 +5601,366 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         Authorization: "Bearer " + f.worker.key, "x-browser-worker-lease": claim.leaseToken } }), claim.requestId,
       { status: "needs_human", reason: why });
 
+    async function freshReview() {
+      const f = await museTicket();
+      await (await museQueue()).releaseMuseTicket(f.ticket);
+      await db.client!.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application' WHERE id=$1", [f.ticket]);
+      await db.client!.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by) VALUES($1,$2)", [f.ticket, actor]);
+      await db.client!.query("UPDATE browser_worker_queue_workers SET last_seen_at=now() WHERE id=$1", [f.pc]);
+      return f;
+    }
+
+    describe("Apply Desk", () => {
+      const desk = () => import("@/server/services/applyDesk");
+      beforeAll(async () => {
+        vi.stubEnv("AI_APPLY_DESK_ENABLED","true");
+        vi.stubEnv("ACCOUNT_RECOVERY_ENABLED","false");
+        await db.client!.query("CREATE TABLE IF NOT EXISTS extension_api_keys(id uuid PRIMARY KEY)");
+        for(const file of ["163_candidate_employer_account_ledger","168_candidate_employer_credentials",
+          "171_ae_employer_credential_versions","177_employer_account_recovery","193_recovery_verification_link"]) {
+          try { await db.client!.query(await readFile("sql/neon_fixes/"+file+".sql","utf8")); }
+          catch(error) { await db.client!.query("ROLLBACK"); throw error; }
+        }
+      });
+      afterAll(() => {
+        vi.stubEnv("AI_APPLY_DESK_ENABLED",undefined);
+        vi.stubEnv("ACCOUNT_RECOVERY_ENABLED",undefined);
+      });
+
+      async function fixture() {
+        const f = await freshReview();
+        await db.client!.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1",[f.ticket]);
+        await db.client!.query("UPDATE candidates SET email='test@example.test' WHERE id=$1",[f.owner]);
+        return f;
+      }
+
+      it("checks public URLs, restricts staff access and rejects stale ownership even under lock", async () => {
+        const {deskDetail,deskConfirm,deskCheckLink,deskInbox} = await desk();
+        const f = await fixture();
+        const ae = randomUUID();
+        await db.client!.query("INSERT INTO profiles(user_id,role) VALUES($1,'application_engineer')",[ae]);
+        await expect(deskDetail(ae,f.ticket)).rejects.toMatchObject({status:404});
+        expect(await deskCheckLink(actor,f.ticket,f.url)).toMatchObject({match:"saved_posting",eligible_site:true});
+        expect(await deskCheckLink(actor,f.ticket,f.url+"1")).toMatchObject({match:"unverified"});
+        await expect(deskCheckLink(actor,f.ticket,"http://localhost")).rejects.toMatchObject({status:400});
+        const preview=await deskDetail(actor,f.ticket);
+        expect(preview).toMatchObject({can_prepare:true,decision:"prepare",owner:"ae"});
+        await db.client!.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[f.ticket,ae]);
+        expect((await deskInbox(ae)).tickets.map(t=>t.application_id)).toContain(f.ticket);
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("assigned_elsewhere");
+        expect(await deskDetail(ae,f.ticket)).toMatchObject({can_prepare:true,assigned_to_me:true});
+        await expect(deskConfirm(actor,f.ticket,preview.revision)).rejects.toMatchObject({status:409});
+        const raced=await routeAiApplyTicket(f.ticket,actor,"desk:"+preview.revision,f.pc,false,false,undefined,undefined,
+          "ae",[origin],{deskRevision:preview.revision});
+        expect(raced.reason).toBe("staff_handoff_changed");
+        expect(await f.runs()).toHaveLength(0);
+        expect(await f.waiting()).toHaveLength(0);
+      });
+
+      it("requires a mapped OAuth staff member and a separate same-origin dashboard confirmation", async()=>{
+        const f=await fixture();
+        const {POST}=await import("@/app/api/mcp/apply-desk/route");
+        const {GET}=await import("@/app/.well-known/oauth-protected-resource/api/mcp/apply-desk/route");
+        const dashboard=await import("@/app/api/ai-apply-queue/desk/[id]/route");
+        const issuer="https://issuer.example.test";
+        const origin="https://talent.example.test";
+        const resource=origin+"/api/mcp/apply-desk";
+        const config:Record<string,string>={APPLY_DESK_ORIGIN:origin,APPLY_DESK_ISSUER:issuer,APPLY_DESK_INTROSPECTION_ID:"fixture",
+          APPLY_DESK_INTROSPECTION_SECRET:"synthetic",APPLY_DESK_INTROSPECTION_URL:issuer+"/introspect",
+          APPLY_DESK_ACTORS:JSON.stringify({tester:actor}),TALENTOS_BASE_URL:origin};
+        const old=Object.fromEntries(Object.keys(config).map(k=>[k,process.env[k]]));
+        for(const [key,value] of Object.entries(config)) vi.stubEnv(key,value);
+        const token={active:true,sub:"tester",iss:issuer,aud:resource,exp:Date.now()/1000+120,scope:"apply-desk:read"};
+        const lookup=vi.spyOn(globalThis,"fetch").mockImplementation(async()=>Response.json(token));
+        const login=vi.spyOn(auth,"requireCurrentUser").mockResolvedValue({context:null,response:new NextResponse(null,{status:403})});
+        const post=(method:string,params={},auth=true,clientOrigin?:string)=>POST(new Request(resource,{method:"POST",
+          headers:{"content-type":"application/json",...(auth?{authorization:"Bearer fixture"}:{}),
+            ...(clientOrigin===undefined?{}:{origin:clientOrigin})},
+          body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})}));
+        const call=async(name:string,args={})=>(await (await post("tools/call",{name,arguments:{application_id:f.ticket,...args}})).json()).result;
+        const params={params:{id:f.ticket}};
+        const confirm=(revision:string,from=origin,extra={})=>dashboard.POST(new Request(origin+"/api/ai-apply-queue/desk/"+f.ticket,
+          {method:"POST",headers:{origin:from},body:JSON.stringify({confirm:true,revision,...extra})}),params);
+        try {
+          expect(await GET().json()).toMatchObject({resource,authorization_servers:[issuer]});
+          expect((await post("initialize",{},false)).headers.get("www-authenticate")).toContain("oauth-protected-resource");
+          for(const invalid of [{active:false},{aud:origin},{iss:origin},{sub:"unknown"},{scope:"write"},{exp:1}]) {
+            lookup.mockResolvedValueOnce(Response.json({...token,...invalid}));
+            expect((await post("initialize")).status).toBe(401);
+          }
+          expect((await (await post("initialize",{protocolVersion:"2025-06-18"})).json()).result.protocolVersion).toBe("2025-06-18");
+          const list=(await (await post("tools/list")).json()).result.tools;
+          expect(list.map((t:{name:string})=>t.name)).toEqual(["get_apply_inbox","explain_apply_ticket","check_employer_link","get_account_status","preview_preparation"]);
+          expect(list.every((t:{annotations:{readOnlyHint:boolean}})=>t.annotations.readOnlyHint)).toBe(true);
+          expect((await call("check_employer_link",{url:f.url})).structuredContent.match).toBe("saved_posting");
+          expect((await call("get_account_status")).structuredContent.account.access).toBe("no_automatic_access_indicated");
+          expect((await call("explain_apply_ticket")).structuredContent.owner).toBe("ae");
+          expect((await call("preview_preparation",{worker_id:f.pc})).isError).toBe(true);
+          expect((await call("submit")).isError).toBe(true);
+          const data=(await call("preview_preparation")).structuredContent;
+          for(const clientOrigin of ["https://claude.ai","https://chatgpt.com"]) {
+            expect((await post("tools/list",{},false,clientOrigin)).status).toBe(401);
+            const response=await post("tools/call",{name:"preview_preparation",arguments:{application_id:f.ticket}},true,clientOrigin);
+            const {result}=await response.json();
+            expect(result.structuredContent).toEqual(data);
+            expect(JSON.parse(result.content[0].text)).toEqual(data);
+          }
+          for(const badOrigin of ["https://claude.ai.example.test","http://claude.ai","null",""])
+            expect((await post("tools/list",{},true,badOrigin)).status).toBe(403);
+          expect(data.review_url).toBe(origin+"/ai-apply-queue/desk?applicationId="+f.ticket+"&revision="+data.revision);
+          for(const forbidden of ["test@example.test",f.owner,f.pc,"candidate_name","leaseToken","encrypted_password"])
+            expect(JSON.stringify(data)).not.toContain(forbidden);
+          expect((await confirm(data.revision)).status).toBe(403);
+          login.mockResolvedValue({context:{user:{id:actor},profile:{user_id:actor,role:"manager"}} as NonNullable<Awaited<ReturnType<typeof auth.requireCurrentUser>>["context"]>,response:null});
+          expect((await confirm(data.revision,issuer)).status).toBe(403);
+          expect((await confirm(data.revision,"https://claude.ai")).status).toBe(403);
+          expect((await confirm(data.revision,"https://chatgpt.com")).status).toBe(403);
+          expect((await confirm(data.revision,origin,{submit:true})).status).toBe(400);
+          const view=await dashboard.GET(new Request(origin),params);
+          expect(await view.json()).toMatchObject({revision:data.revision,candidate_id:f.owner,worker:f.pc});
+          expect(await f.runs()).toHaveLength(0);
+          const accepted=await confirm(data.revision);
+          expect(accepted.status).toBe(200);
+          expect(await accepted.json()).toMatchObject({status:"queued"});
+          expect((await call("preview_preparation")).structuredContent.review_url).toBeNull();
+          expect(await f.runs()).toHaveLength(1);
+          expect(lookup.mock.calls.every(([target])=>String(target)===issuer+"/introspect")).toBe(true);
+        } finally {
+          lookup.mockRestore(); login.mockRestore();
+          for(const [key,value] of Object.entries(old)) vi.stubEnv(key,value);
+        }
+      });
+
+      it("serializes simultaneous confirmations from separate connections",async()=>{
+        const {deskDetail,deskConfirm}=await desk();
+        const f=await fixture();
+        const preview=await deskDetail(actor,f.ticket);
+        const second=new Client({connectionString:url});
+        await second.connect();
+        try {
+          await second.query("SET search_path TO "+schema+",public");
+          const run=()=>deskConfirm(actor,f.ticket,preview.revision);
+          const confirmed=await Promise.allSettled([run(),connectionContext.run(second,run)]);
+          const successes=confirmed.filter(r=>r.status==="fulfilled");
+          expect(successes.length).toBeGreaterThan(0);
+          expect(new Set(successes.map(r=>r.status==="fulfilled" && r.value.request_id)).size).toBe(1);
+          for(const result of confirmed) if(result.status==="rejected") expect(result.reason).toMatchObject({status:409});
+          expect(await f.runs()).toHaveLength(1);
+        } finally { await second.end(); }
+      });
+
+      it("honors an existing reservation and a withdrawn PDF",async()=>{
+        const {deskDetail,deskConfirm}=await desk();
+        const f=await freshReview();
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("existing_handoff");
+        const g=await fixture();
+        const preview=await deskDetail(actor,g.ticket);
+        await db.client!.query("UPDATE application_resume_versions SET status='draft' WHERE id=$1",[g.version]);
+        expect((await deskDetail(actor,g.ticket)).decision).toBe("resume");
+        await expect(deskConfirm(actor,g.ticket,preview.revision)).rejects.toMatchObject({status:409});
+        expect(await g.runs()).toHaveLength(0);
+      });
+
+      it("queues once, hands off to the leased lab and keeps verification with humans",async()=>{
+        const {deskDetail,deskConfirm} = await desk();
+        const f=await fixture();
+        const preview=await deskDetail(actor,f.ticket);
+        const queued=await deskConfirm(actor,f.ticket,preview.revision);
+        expect(await deskConfirm(actor,f.ticket,preview.revision)).toMatchObject({request_id:queued.request_id,replayed:true});
+        const job=await f.poll();
+        expect(job).toMatchObject({manifest:{applicationId:f.ticket},browserPolicy:{kind:"ats_preparation"}});
+        expect(await deskDetail(actor,f.ticket)).toMatchObject({owner:"lab",decision:"working",can_prepare:false});
+        await stop(f,job!,"captcha_required");
+        const held=await deskDetail(actor,f.ticket);
+        expect(held).toMatchObject({owner:"ae",decision:"verify",can_prepare:false});
+        await expect(deskConfirm(actor,f.ticket,held.revision)).rejects.toMatchObject({status:409});
+        expect(await f.runs()).toHaveLength(1);
+      });
+
+      it("only accepts a newer verified employer route and never falls back through a stale record",async()=>{
+        const {deskDetail,deskCheckLink,deskConfirm}=await desk();
+        const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+        try {
+          const f=await fixture();
+          const source="https://www.linkedin.com/jobs/view/12345/";
+          const client=db.client!;
+          await client.query("UPDATE jobs SET source_url=$2 WHERE id=$1",[f.posting,source]);
+          await client.query("UPDATE browser_worker_queue_workers SET application_route_support=true WHERE id=$1",[f.pc]);
+          await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason) VALUES($1,$2,'application_route_unresolved')",[f.ticket,actor]);
+          await client.query(`INSERT INTO job_application_routes(job_id,posting_key,source_url,route_kind,
+              destination_url,destination_platform_id,destination_status,observation_method,evidence_source,observed_at,route_version)
+              VALUES($1,job_application_posting_key($2),$2,'external',$3,'greenhouse','verified','verified_final_main_frame_url','background_verifier',now()-interval '1 hour',1)`,
+            [f.posting,source,f.url]);
+          expect(await deskDetail(actor,f.ticket)).toMatchObject({decision:"research",can_prepare:false});
+          await client.query("UPDATE job_application_routes SET observed_at=now(),route_version=2 WHERE job_id=$1",[f.posting]);
+          const view=await deskDetail(actor,f.ticket);
+          expect(view).toMatchObject({decision:"prepare",change:"verified_route_after_stop",requisition:f.url.split("/").pop()});
+          expect(await deskCheckLink(actor,f.ticket,f.url)).toMatchObject({match:"verified_route"});
+          await client.query("UPDATE job_application_routes SET destination_status='stale',route_version=3 WHERE job_id=$1",[f.posting]);
+          expect(await deskCheckLink(actor,f.ticket,f.url)).toMatchObject({match:"unverified",eligible_site:false});
+          await expect(deskConfirm(actor,f.ticket,view.revision)).rejects.toMatchObject({status:409});
+          expect(await f.runs()).toHaveLength(0);
+          await client.query("UPDATE job_application_routes SET destination_status='verified',route_version=4 WHERE job_id=$1",[f.posting]);
+          await deskConfirm(actor,f.ticket,(await deskDetail(actor,f.ticket)).revision);
+          expect(await f.runs()).toHaveLength(1);
+          expect(await f.waiting()).toHaveLength(0);
+        } finally { vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",old); }
+      });
+
+      it("honors durable hold, assignment, pause and current review presence",async()=>{
+        const {deskDetail,deskConfirm}=await desk();
+        const f=await fixture(),client=db.client!;
+        const preview=await deskDetail(actor,f.ticket);
+        const controls=await import("@/server/services/automationControls");
+        const paused=vi.spyOn(controls,"isAiApplyPaused").mockResolvedValue(true);
+        try {
+          expect((await deskDetail(actor,f.ticket)).decision).toBe("paused");
+          await expect(deskConfirm(actor,f.ticket,preview.revision)).rejects.toMatchObject({status:409});
+        } finally {paused.mockRestore();}
+        await client.query(`INSERT INTO ai_apply_manual_packets(application_id,candidate_id,job_id,owner_id,state)
+          VALUES($1,$2,$3,$4,'manual')`,[f.ticket,f.owner,f.posting,actor]);
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("staff_hold");
+        await expect(deskConfirm(actor,f.ticket,preview.revision)).rejects.toMatchObject({status:409});
+        const g=await fixture();
+        const queued=await deskConfirm(actor,g.ticket,(await deskDetail(actor,g.ticket)).revision);
+        await client.query("UPDATE browser_worker_queue_jobs SET pickup_after=now()-interval '16 minutes' WHERE id=$1",[queued.request_id]);
+        expect((await deskDetail(actor,g.ticket)).decision).toBe("inspect_queue");
+        await client.query(`UPDATE browser_worker_queue_jobs SET status='prepared',attempt=1,
+          completed_at=now()-interval '4 minutes',lease_token_hash=repeat('b',64),lease_expires_at=now()-interval '1 minute',
+          result='{"status":"prepared","reason":"final_review_ready","manualReview":true}',result_hash=repeat('c',64)
+          WHERE id=$1`, [queued.request_id]);
+        expect((await deskDetail(actor,g.ticket)).decision).toBe("inspect_draft");
+        await currentReviewPresence(queued.request_id);
+        expect(await deskDetail(actor,g.ticket)).toMatchObject({decision:"review",owner:"ae",can_prepare:false,review_tab_current:true});
+        await client.query("UPDATE browser_worker_queue_workers SET lab_controls=lab_controls-'reviewPresence' WHERE id=$1",[g.pc]);
+        expect((await deskDetail(actor,g.ticket)).decision).toBe("inspect_draft");
+      });
+
+      it("fails closed on disabled rollout, matching openings and withdrawn pilot access",async()=>{
+        const {deskDetail,deskConfirm,deskInbox}=await desk();
+        const f=await fixture(),client=db.client!;
+        const preview=await deskDetail(actor,f.ticket);
+        const rollout=process.env.AI_APPLY_ROLLOUT;
+        try {
+          vi.stubEnv("AI_APPLY_DESK_ENABLED","false");
+          await expect(deskInbox(actor)).rejects.toMatchObject({status:404});
+          vi.stubEnv("AI_APPLY_DESK_ENABLED","true");
+          vi.stubEnv("AI_APPLY_ROLLOUT","off");
+          expect((await deskDetail(actor,f.ticket)).decision).toBe("outside_pilot");
+          await expect(deskConfirm(actor,f.ticket,preview.revision)).rejects.toMatchObject({status:409});
+        } finally {
+          vi.stubEnv("AI_APPLY_DESK_ENABLED","true"); vi.stubEnv("AI_APPLY_ROLLOUT",rollout);
+        }
+        await client.query("INSERT INTO applications(id,candidate_id,job_id,application_stage,status) VALUES($1,$2,$3,'applied','applied')",
+          [randomUUID(),f.owner,f.posting]);
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("duplicate");
+        await expect(deskConfirm(actor,f.ticket,preview.revision)).rejects.toMatchObject({status:409});
+      });
+
+      it("shows a masked reset only after the leased worker opens it in the real account broker",async()=>{
+        const {deskDetail,deskConfirm}=await desk();
+        const {requestEmployerAccountRecovery}=await import("@/server/services/accountRecoveryBroker");
+        const mailbox=await import("@/server/repositories/gmailIntegrationRepository");
+        const crypto=await import("@/server/security/secretCrypto");
+        const settings={ACCOUNT_RECOVERY_ENABLED:"true",ACCOUNT_RECOVERY_ORIGINS:origin,AI_APPLY_EMAIL_MOCK:""};
+        const old=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));
+        const available=vi.spyOn(crypto,"isEncryptionAvailable").mockReturnValue(true);
+        const connected=vi.spyOn(mailbox,"hasActiveSharedGmailAccount").mockResolvedValue(true);
+        const inbox=vi.spyOn(mailbox,"listActiveSharedGmailAccount").mockResolvedValue({
+          id:randomUUID(),status:"active",email:"mailbox@example.test",
+        } as NonNullable<Awaited<ReturnType<typeof mailbox.listActiveSharedGmailAccount>>>);
+        for(const [key,value] of Object.entries(settings)) vi.stubEnv(key,value);
+        try {
+          const f=await fixture(), preview=await deskDetail(actor,f.ticket);
+          expect(preview.account).toMatchObject({access:"worker_lease_required",status:null,operation:null});
+          expect(inbox).not.toHaveBeenCalled();
+          const queued=await deskConfirm(actor,f.ticket,preview.revision);
+          const request=(token:string)=>new Request("http://127.0.0.1/",{headers:{Authorization:"Bearer "+f.worker.key,
+            "x-browser-worker-lease":token}});
+          const operation={origin,kind:"password_reset"};
+          await expect(requestEmployerAccountRecovery(request("a".repeat(64)),queued.request_id,operation)).rejects.toThrow();
+          const job=await f.poll();
+          const open=()=>requestEmployerAccountRecovery(request(job!.leaseToken),job!.requestId,operation);
+          const record=await open();
+          expect(record.status).toBe("requested");
+          const current=await deskDetail(actor,f.ticket);
+          expect(current).toMatchObject({owner:"lab",can_prepare:false,account:{
+            operation:"password_reset",status:"requested",recovery_in_progress:true}});
+          for(const hidden of [job!.leaseToken,record.recoveryId,"@example.test",f.worker.key])
+            expect(JSON.stringify(current)).not.toContain(hidden);
+          await expect(open()).rejects.toMatchObject({status:409});
+          expect(await f.runs()).toHaveLength(1);
+        } finally {
+          available.mockRestore(); connected.mockRestore(); inbox.mockRestore();
+          for(const [key,value] of Object.entries(old))vi.stubEnv(key,value);
+        }
+      });
+
+      it("only resumes the PDF blocker for the new approved release on this exact ticket",async()=>{
+        const {deskDetail,deskConfirm}=await desk();
+        const f=await fixture(),client=db.client!;
+        await deskConfirm(actor,f.ticket,(await deskDetail(actor,f.ticket)).revision);
+        await stop(f,(await f.poll())!,"approved_pdf_unavailable");
+        expect(await deskDetail(actor,f.ticket)).toMatchObject({can_prepare:false,decision:"resume"});
+        const next=randomUUID();
+        await client.query(`INSERT INTO application_resume_exports VALUES($1,$2,$3,'created','pdf',$4,60,'sharepoint',
+          'https://files.example/updated.pdf','updated.pdf',now(),now())`,[next,f.ticket,f.version,"d".repeat(64)]);
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("resume");
+        await client.query(`UPDATE application_resume_versions SET
+          release_receipt=jsonb_build_object('exportId',$2::text,'pdfHash',$3::text) WHERE id=$1`,[f.version,next,"d".repeat(64)]);
+        const permitted=await deskDetail(actor,f.ticket);
+        expect(permitted).toMatchObject({change:"new_approved_export",can_prepare:true});
+        const queued=await deskConfirm(actor,f.ticket,permitted.revision);
+        expect((await client.query("SELECT export_id,worker_id FROM browser_worker_queue_jobs WHERE id=$1",[queued.request_id])).rows)
+          .toEqual([{export_id:next,worker_id:f.pc}]);
+      });
+
+      it("requires newer confirmed access for this candidate, login and origin after a sign-in stop",async()=>{
+        const {deskDetail,deskConfirm} = await desk();
+        const f=await fixture();
+        await deskConfirm(actor,f.ticket,(await deskDetail(actor,f.ticket)).revision);
+        const job=await f.poll();
+        await stop(f,job!,"employer_sign_in_required");
+        const seen=await deskDetail(actor,f.ticket);
+        expect(seen).toMatchObject({decision:"account",can_prepare:false});
+        await expect(deskConfirm(actor,f.ticket,seen.revision)).rejects.toMatchObject({status:409});
+        const record=async (site:string,email:string,age:string) => db.client!.query(
+          `INSERT INTO candidate_employer_credential_versions(id,candidate_id,login_email,portal_origin,confirmed_at,state,
+            application_id,source,created_by_user_id,idempotency_key,encrypted_password)
+            VALUES($1,$2,$3,$4,now()-$5::interval,'confirmed',$6,'ae_login',$7,gen_random_uuid(),'enc:fixture')`,
+          [randomUUID(),f.owner,email,site,age,f.ticket,actor]);
+        await record(origin,"test@example.test","1 hour");
+        await record(origin,"else@example.test","0 seconds");
+        await record("https://example.test","test@example.test","0 seconds");
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("account");
+        await record(origin,"test@example.test","0 seconds");
+        const changed=await deskDetail(actor,f.ticket);
+        expect(changed).toMatchObject({change:"confirmed_login_after_stop",can_prepare:true});
+        expect(JSON.stringify(changed)).not.toContain("test@example.test");
+        const client=db.client!;
+        await client.query(`INSERT INTO candidate_employer_credential_versions(id,candidate_id,login_email,portal_origin,state,
+          application_id,source,created_by_user_id,idempotency_key,encrypted_password)
+          VALUES($1,$2,'test@example.test',$3,'pending',$4,'ae_login',$5,gen_random_uuid(),'enc:fixture')`,
+          [randomUUID(),f.owner,origin,f.ticket,actor]);
+        expect((await deskDetail(actor,f.ticket)).decision).toBe("account");
+        await expect(deskConfirm(actor,f.ticket,changed.revision)).rejects.toMatchObject({status:409});
+        await client.query("UPDATE candidate_employer_credential_versions SET state='superseded' WHERE candidate_id=$1 AND state='pending'",[f.owner]);
+        const other=await fixture();
+        await deskConfirm(actor,other.ticket,(await deskDetail(actor,other.ticket)).revision);
+        const otherRun=(await other.runs())[0];
+        await client.query(`INSERT INTO employer_account_recovery_requests(id,candidate_id,portal_origin,kind,state,requested_at,
+          application_id,request_id,worker_id,login_email,lease_token_hash)
+          VALUES($1,$2,$3,'password_reset','requested',now(),$4,$5,$6,'test@example.test',repeat('d',64))`,
+          [randomUUID(),f.owner,origin,other.ticket,otherRun.id,other.pc]);
+        expect((await deskDetail(actor,f.ticket)).account).toMatchObject({recovery_in_progress:true,status:null,operation:null});
+        await expect(deskConfirm(actor,f.ticket,changed.revision)).rejects.toMatchObject({status:409});
+        await client.query("UPDATE employer_account_recovery_requests SET state='completed' WHERE candidate_id=$1",[f.owner]);
+        await deskConfirm(actor,f.ticket,changed.revision);
+        expect(await f.runs()).toHaveLength(2);
+      });
+    });
+
     it("keeps the ticket in the AE queue while automatic handover is off", async () => {
       vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined);
       const f = await museTicket();

@@ -28,6 +28,8 @@ const lab = vi.hoisted(() => ({ route: vi.fn(async () => ({ status: "queued", re
 vi.mock("@/server/services/aiApplyRoutingService", async original => ({ ...await original<object>(), routeAiApplyTicket: lab.route }));
 vi.mock("@/server/services/aiApplyTicketAnswers", async original => ({ ...await original<object>(), approveAiTicketAnswer: lab.approve,
   getAiTicketQuestions: async () => ({ candidateId: "c", questions: ["Willing to relocate?"], runId: "run-1" }) }));
+const preview = vi.hoisted(()=>vi.fn());
+vi.mock("@/server/services/applyDesk",()=>({deskDetail:preview}));
 const muse = vi.hoisted(() => ({ blockers: new Map<string, string | null>(), send: vi.fn() }));
 vi.mock("@/server/services/museHandoverService", async original => ({ ...await original<object>(),
   handoverBlockers: async (ids: string[]) => new Map([...muse.blockers].filter(([id]) => ids.includes(id))), sendToLabWorker: muse.send }));
@@ -63,6 +65,7 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     if (options.easy) {
       await q("INSERT INTO job_easy_apply_checks(job_id,posting_key,mode) SELECT id, job_easy_apply_posting_key(apply_url), 'native' FROM jobs WHERE id=$1", [job]);
     }
+    await q("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[id,ae]);
     return id;
   }
 
@@ -160,28 +163,31 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     expect(await q("SELECT application_stage, ae_stage FROM applications WHERE id=$1", [id])).toEqual([{ application_stage: "ready_for_muse", ae_stage: "ready_for_muse" }]);
   });
 
-  it("hands a ticket to the lab worker for preparation only, as the AE", async () => {
-    const id = await ticket();
-    expect(await call("send_to_lab_worker", { application_id: id })).toMatchObject({ status: "queued" });
-    const args = lab.route.mock.calls[0] as unknown as unknown[];
-    expect(args.slice(0, 2)).toEqual([id, ae]);
-    expect(args.slice(4, 6)).toEqual([false, false]); // no LinkedIn submission
-    expect(args[10]).toEqual({ manualSelection: true });
-    await expect(call("send_to_lab_worker", { application_id: id }, sharedKey)).rejects.toThrow("not tied");
+  it("returns a staff confirmation link only and never uses manual dispatch or handover", async () => {
+    const id = await ticket(), revision = "a".repeat(64);
+    preview.mockResolvedValueOnce({can_prepare:true,revision});
+    expect(await call("send_to_lab_worker",{application_id:id})).toMatchObject({status:"confirmation_required",
+      review_url:expect.stringContaining("applicationId="+id+"&revision="+revision)});
+    expect(preview).toHaveBeenCalledWith(ae,id);
+    preview.mockResolvedValueOnce({can_prepare:false,decision:"outside_pilot"});
+    expect(await call("send_to_lab_worker",{application_id:id})).toEqual({status:"refused",reason:"outside_pilot"});
+    expect(muse.send).not.toHaveBeenCalled();
+    expect(lab.route).not.toHaveBeenCalled();
   });
 
-  it("sends a ticket Muse passed on through the AE Queue's own check", async () => {
-    const id = await ticket({ stage: "grunter_apply" });
-    lab.route.mockClear();
-    muse.send.mockResolvedValueOnce({ sent: true, reason: null, message: "Sent" })
-      .mockResolvedValueOnce({ sent: false, reason: "very_large_company", message: "A person decides" });
-    expect(await call("send_to_lab_worker", { application_id: id })).toEqual({ status: "waiting_for_worker", reason: null, message: "Sent" });
-    expect(muse.send).toHaveBeenCalledWith(id, { userId: ae, name: "Test AE" });
-    expect(await call("send_to_lab_worker", { application_id: id })).toMatchObject({ status: "refused", reason: "very_large_company" });
-    await expect(call("send_to_lab_worker", { application_id: id }, sharedKey)).rejects.toThrow("not tied");
-    await expect(call("send_to_lab_worker", { application_id: randomUUID() })).rejects.toThrow("Application not found");
-    expect(muse.send).toHaveBeenCalledTimes(2);
-    expect(lab.route).not.toHaveBeenCalled();
+  it("rejects shared keys and another AE's ticket across apply operations", async()=>{
+    const id=await ticket();
+    await q("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[id,randomUUID()]);
+    await expect(call("get_apply_queue",{},sharedKey)).rejects.toThrow("not tied");
+    const queue=await call("get_apply_queue",{limit:50});
+    expect(queue.map((t:{application_id:string})=>t.application_id)).not.toContain(id);
+    for(const tool of ["send_to_lab_worker","get_lab_worker_status","answer_lab_worker_question","get_ticket_answers",
+      "record_ticket_answer","mark_applied","change_application_stage"]) {
+      const args={application_id:id,confirmation:"test",question:"test",answer:"test",to_stage:"closed"};
+      await expect(call(tool,args,sharedKey)).rejects.toThrow("not tied");
+      await expect(call(tool,args)).rejects.toThrow("assigned application engineer");
+    }
+    expect(await q("SELECT * FROM application_stage_history WHERE application_id=$1",[id])).toHaveLength(0);
   });
 
   it("says in the queue whether the lab worker would take a ticket, and flags very large companies", async () => {
@@ -190,20 +196,15 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     muse.blockers.set(free, null).set(held, "employer_link_needed");
     const queue = await call("get_apply_queue", { limit: 50 });
     const row = (id: string) => queue.find((t: any) => t.application_id === id);
-    expect(row(free)).toMatchObject({ lab_worker: "Ready to send.", very_large_company: false });
+    expect(row(free)).toMatchObject({ lab_worker: "Staff review in TalentOS.", very_large_company: false });
     expect(row(held).lab_worker).toContain("Employer link needed");
-    expect(row(ready)).toMatchObject({ lab_worker: "Checked when sent.", very_large_company: true });
-  });
-
-  it("says when the connector's key belongs to nobody", async () => {
-    const id = await ticket();
-    expect((await call("get_lab_worker_status", { application_id: id }, sharedKey)).note).toContain("not tied");
-    expect((await call("get_lab_worker_status", { application_id: id })).note).toContain("assigned AE or a manager");
+    expect(row(ready)).toMatchObject({ lab_worker: "Preview in TalentOS.", very_large_company: true });
   });
 
   it("shows and answers the worker's questions only for the assigned AE", async () => {
     const id = await ticket();
-    expect(await call("get_lab_worker_status", { application_id: id })).toMatchObject({ questions: null });
+    await q("UPDATE applications SET assigned_to_user_id=NULL WHERE id=$1",[id]);
+    await expect(call("get_lab_worker_status", { application_id: id })).rejects.toThrow("assigned application engineer");
     const answer = { application_id: id, run_id: "run-1", question: "Willing to relocate?", answer: "Yes" };
     await expect(call("answer_lab_worker_question", answer)).rejects.toThrow("assigned application engineer");
     await q("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1", [id, ae]);
