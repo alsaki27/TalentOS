@@ -9,7 +9,7 @@ const callbacks = new Map([
   ["claude", "https://claude.ai/api/mcp/auth_callback"],
 ]);
 const headers = {
-  "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
+  "Cache-Control":"private, no-store", "Referrer-Policy":"same-origin",
   "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'",
   "X-Frame-Options":"DENY", "X-Content-Type-Options":"nosniff",
 };
@@ -126,7 +126,9 @@ async function exchange(req:Request,cfg:Config) {
 export async function deskOAuth(req:Request,operation:"metadata"|"register"|"authorize"|"token"|"revoke") {
   try {
     const cfg=localDeskIssuer();
-    if (!cfg || new URL(req.url).origin!==cfg.origin) return invalid("unavailable",404);
+    // The deployment checks the incoming URL before OpenNext rewrites it.
+    // Consent still requires the exact browser Origin and the signed staff session.
+    if (!cfg) return invalid("unavailable",404);
     if (req.url.length>8192 || Number(req.headers.get("content-length"))>16384) return invalid();
     const base=cfg.origin+"/api/mcp/apply-desk";
     switch(operation) {

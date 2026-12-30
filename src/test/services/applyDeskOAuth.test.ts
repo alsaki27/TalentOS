@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
+import { deskRequestAllowed } from "@/lib/applyDeskOrigin";
 import { deskOAuth } from "@/server/services/applyDeskOAuth";
 import { handleDeskMcp } from "@/server/services/applyDeskMcp";
 
@@ -39,6 +40,20 @@ beforeEach(()=>{
 });
 afterEach(()=>vi.unstubAllEnvs());
 
+it("validates the external Worker URL before an internal OpenNext rewrite", async()=>{
+  for(const route of ["/.well-known/oauth-authorization-server","/.well-known/oauth-protected-resource/api/mcp/apply-desk",
+    "/api/mcp/apply-desk","/api/mcp/apply-desk/token","/ai-apply-queue/desk/connect","/api/ai-apply-queue/desk/id"]) {
+    expect(deskRequestAllowed(origin+route,origin)).toBe(true);
+    expect(deskRequestAllowed(origin+".invalid"+route,origin)).toBe(false);
+    expect(deskRequestAllowed("http://desk.example.test"+route,origin)).toBe(false);
+    expect(deskRequestAllowed(origin+route,undefined)).toBe(false);
+  }
+  expect(deskRequestAllowed("https://other.example.test/api/mcp",undefined)).toBe(true);
+  const rewritten=new Request("http://localhost:3000/.well-known/oauth-authorization-server",
+    {headers:{"x-forwarded-host":"bad.example.test"}});
+  expect(await (await deskOAuth(rewritten,"metadata")).json()).toMatchObject({issuer:origin,token_endpoint:resource+"/token"});
+});
+
 it.each([["chatgpt","https://chatgpt.com/connector_platform_oauth_redirect"],
   ["claude","https://claude.ai/api/mcp/auth_callback"]])("binds %s to consent, PKCE and one grant", async(client,uri)=>{
   const meta=await (await deskOAuth(new Request(origin+"/.well-known/oauth-authorization-server"),"metadata")).json();
@@ -54,6 +69,9 @@ it.each([["chatgpt","https://chatgpt.com/connector_platform_oauth_redirect"],
   staff.mockResolvedValueOnce({context:null,response:new Response(null,{status:401})});
   expect((await consent()).status).toBe(401);
   expect((await consent("allow","https://evil.example.test")).status).toBe(403);
+  expect((await consent("allow","null")).status).toBe(403);
+  const page=await deskOAuth(new Request(url),"authorize");
+  expect(page.headers.get("referrer-policy")).toBe("same-origin");
   expect((await consent("deny")).headers.get("location")).toContain("error=access_denied");
   expect((await deskOAuth(new Request(url),"authorize")).headers.get("x-frame-options")).toBe("DENY");
   expect(db.prepare("SELECT count(*) AS n FROM desk_grant").get().n).toBe(0);

@@ -1,4 +1,5 @@
 import worker from "./.open-next/worker.js";
+import { deskRequestAllowed } from "./src/lib/applyDeskOrigin.ts";
 import { applyNavigatorRuntime } from "./src/lib/navigatorRuntime.ts";
 import { getDueTeamActivityReportPeriods } from "./src/lib/teamActivityEmailSchedule.ts";
 import { getDueEmailReminderSlot } from "./src/lib/emailReminderSchedule.ts";
@@ -73,6 +74,9 @@ function applyRuntimeSecrets(env) {
 
 async function handleFetch(request, env, ctx) {
     applyRuntimeSecrets(env);
+    if (!deskRequestAllowed(request.url, env.APPLY_DESK_ORIGIN)) {
+      return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
     const response = await worker.fetch(request, env, ctx);
     // Cloudflare Web Analytics injects a RUM beacon into HTML responses. The
     // beacon is routinely blocked by Brave/ad blockers as ERR_BLOCKED_BY_CLIENT
