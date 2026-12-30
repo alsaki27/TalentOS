@@ -963,7 +963,11 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             return;
           }
         }
-        if (approvalRevision || data.code === "resume_release_required") {
+        // A refusal to send to Muse also shows on the row, where the AE is looking.
+        if (stage === "ready_for_muse") {
+          setResumeStageErrors(prev => ({ ...prev, [id]: error }));
+          setFeedback({ kind: "error", text: error });
+        } else if (approvalRevision || data.code === "resume_release_required") {
           setResumeStageErrors(prev => ({ ...prev, [id]: error }));
         } else {
           setFeedback({ kind: "error", text: error });
@@ -981,7 +985,10 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         void refreshQueueInPlace();
         return;
       }
+      const returnedConflict = queueStagePresentation(returnedStage).conflict;
+      const heldReason = updated?.muse_held_reason;
       setResumeStageErrors(prev => {
+        if (heldReason) return { ...prev, [id]: `Not sent to Muse: ${heldReason}` };
         if (!(id in prev)) return prev;
         const next = { ...prev };
         delete next[id];
@@ -1002,10 +1009,18 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       } : item));
       const pageCount = updated?.resume_release?.pageCount;
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
-      const returnedConflict = queueStagePresentation(returnedStage).conflict;
-      setFeedback({ kind: returnedConflict ? "error" : "success", aiTicket: !returnedConflict && updated?.ai_apply_handoff ? id : undefined, text: !returnedConflict && approvalRevision && updated?.resume_release && returnedStage.effective_application_stage === "applied"
-        ? `Saved résumé approved and application marked applied.${pageNotice}`
-        : `${queueStageSaveMessage(returnedStage)}${pageNotice}` });
+      if (returnedConflict || heldReason) {
+        const refusal = heldReason ? `Review saved. Not sent to Muse: ${heldReason} ` : "";
+        setFeedback({ kind: "error", text: `${refusal}${queueStageSaveMessage(returnedStage)}${pageNotice}` });
+      } else {
+        setFeedback({
+          kind: "success",
+          aiTicket: updated?.ai_apply_handoff ? id : undefined,
+          text: approvalRevision && updated?.resume_release && returnedStage.effective_application_stage === "applied"
+            ? `Saved résumé approved and application marked applied.${pageNotice}`
+            : `${queueStageSaveMessage(returnedStage)}${pageNotice}`,
+        });
+      }
       void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {
@@ -1876,6 +1891,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                     {pendingStages[item.id] && (
                       <div className="queue-stage-meta" role="status">
                         {pendingStages[item.id] === "ready_for_application" ||
+                          (pendingStages[item.id] === "ready_for_muse" && item.ae_stage === "ready_for_review") ||
                           (pendingStages[item.id] === "applied" && item.resume_approval_required)
                           ? "Checking and archiving the Studio PDF…"
                           : "Saving stage…"}

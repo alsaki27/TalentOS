@@ -200,6 +200,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   const effectiveStage = previousApplicationStage ?? previousAeStage;
 
+  // AEs finish a review by picking Muse directly. That is the same as finishing it into Ready for
+  // AE Application, which approves the résumé and then sends the ticket to Muse if Muse may take it.
+  const reviewedForMuse = effectiveStage === "ready_for_review" && updates.ae_stage === MUSE_STAGE &&
+    Object.keys(updates).every(key => key === "ae_stage");
+  if (reviewedForMuse) updates.ae_stage = "ready_for_application";
+
   // Moves into, out of, or between the Muse and Grunter queues have their own checks.
   // Marking applied from either queue continues through the normal applied path.
   const requestedStage = (updates.ae_stage ?? updates.application_stage) as string | undefined;
@@ -392,6 +398,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const stageWriteMs = Math.round(performance.now() - stageWriteStarted);
     // A finished review goes straight into the Muse queue when Muse may take it.
     let reviewRecorded = false;
+    let museHeldReason: string | undefined;
     const sentToMuse = effectiveStage === "ready_for_review" && updates.ae_stage === "ready_for_application" &&
       !isCustomInterviewStatusUpdate && await autoSendToMuse(params.id, {
         userId: currentUser.profile.user_id,
@@ -404,7 +411,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             currentUser.profile.display_name || currentUser.profile.email, body.event_note ?? null, "queue"],
         );
         reviewRecorded = true;
-      });
+      }, why => { museHeldReason = why; });
     if (sentToMuse) Object.assign(data, { ae_stage: MUSE_STAGE, application_stage: MUSE_STAGE });
 
     let aiHandoff = false;
@@ -556,7 +563,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       backgroundDispatch(Promise.all(backgroundTasks));
     }
 
-    if (!createdInterview && !resumeRelease && !aiHandoff) return NextResponse.json(data);
+    const museHeld = reviewedForMuse && !sentToMuse ? museHeldReason : undefined;
+    if (!createdInterview && !resumeRelease && !aiHandoff && !museHeld) return NextResponse.json(data);
     const headers = new Headers();
     if (resumeRelease) {
       const timings = { ...resumeRelease.timings, stage_write: stageWriteMs };
@@ -570,6 +578,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({
       ...data,
       ...(aiHandoff ? { ai_apply_handoff: true } : {}),
+      ...(museHeld ? { muse_held_reason: museHeld } : {}),
       ...(createdInterview ? { interview: createdInterview } : {}),
       ...(resumeRelease ? { resume_release: { pageCount: resumeRelease.pageCount } } : {}),
     }, { headers });

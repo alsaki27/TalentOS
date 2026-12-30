@@ -61,9 +61,10 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
   );
   if (!ticket) throw new MuseQueueError("Application not found", 404);
   if (!canMoveMuseStage(ticket.stage, to)) {
-    throw new MuseQueueError(to === MUSE_STAGE
-      ? "Move the ticket to Ready for AE Application first, then send it to Muse."
-      : "This ticket cannot move there from its current stage.");
+    throw new MuseQueueError(to !== MUSE_STAGE ? "This ticket cannot move there from its current stage."
+      : !ticket.open ? "This ticket is already applied or closed."
+      : ticket.stage === "in_ai_pipeline" ? "The résumé is still in the AI pipeline. Pick Muse once it reaches Ready for AE Review."
+      : "Move the ticket to Ready for AE Application first, then send it to Muse.");
   }
   if (!ticket.open) throw new MuseQueueError("This ticket is already applied or closed.");
   if (to === MUSE_STAGE && !ticket.working) {
@@ -170,25 +171,32 @@ export const APPLIED_OR_QUEUED_ELSEWHERE = `EXISTS (SELECT 1 FROM applications o
 /**
  * Puts a ticket whose review just finished into the Muse queue. It stays in Ready for AE Application
  * when Muse must not take it: LinkedIn Easy Apply, a very large company, a duplicate, an inactive or
- * dropped candidate, or no approved résumé. Returns whether it moved.
+ * dropped candidate, or no approved résumé. Returns whether it moved. "held" hears why it did not.
  */
-export async function autoSendToMuse(applicationId: string, actor: MuseActor, beforeMove: () => Promise<unknown>) {
+export async function autoSendToMuse(applicationId: string, actor: MuseActor, beforeMove: () => Promise<unknown>,
+  held: (why: string) => void = () => {}) {
   try {
-    const ticket = await queryOne<{ company: string | null; eligible: boolean }>(
-      `SELECT j.company,
-         (${WORKING} AND NOT ${linkedInEasyApply()}
-           AND NOT ${APPLIED_OR_QUEUED_ELSEWHERE}) AS eligible
+    const ticket = await queryOne<{ company: string | null; working: boolean; easy_apply: boolean; duplicate: boolean }>(
+      `SELECT j.company, ${WORKING} AS working, ${linkedInEasyApply()} AS easy_apply,
+         ${APPLIED_OR_QUEUED_ELSEWHERE} AS duplicate
        FROM applications a JOIN candidates c ON c.id = a.candidate_id LEFT JOIN jobs j ON j.id = a.job_id
        WHERE a.id = $1 AND a.source_type IS DISTINCT FROM 'custom_interview'`,
       [applicationId],
     );
-    if (!ticket?.eligible || await isVeryLargeCompany(ticket.company)) return false;
+    const why = !ticket ? "Muse does not apply for this ticket."
+      : !ticket.working ? "This candidate is inactive, paused or dropped, so Muse does not apply for them."
+      : ticket.easy_apply ? "This is a LinkedIn Easy Apply job, so a person has to apply."
+      : ticket.duplicate ? "Another ticket for the same job is already applied or queued."
+      : await isVeryLargeCompany(ticket.company) ? "This is a very large company, so an AE applies."
+      : null;
+    if (why) { held(why); return false; }
     await beforeMove();
     await moveMuseStage(applicationId, MUSE_STAGE, actor, "Review finished");
     return true;
   } catch (error) {
     console.warn("[muse-queue] Reviewed ticket stays in Ready for AE Application", applicationId,
       error instanceof Error ? error.message : typeof error);
+    held(error instanceof MuseQueueError ? error.message : "It could not be sent to Muse. Try the stage again.");
     return false;
   }
 }
