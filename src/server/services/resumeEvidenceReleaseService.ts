@@ -24,8 +24,8 @@ const savedResumeRevisionSql = `v.id::text || ':' ||
   encode(sha256(convert_to(jsonb_build_array(v.content, v.formatting, v.generated_text)::text, 'UTF8')), 'hex')`;
 
 export async function findResumeApprovalDetails(applicationId: string) {
-  return queryOne<{ revision: string; pdf_refresh_state?: string; pdf_refresh_error?: string }>(
-    `SELECT ${savedResumeRevisionSql} AS revision,
+  return queryOne<{ revision: string; status: string; stage: string; pdf_refresh_state?: string; pdf_refresh_error?: string }>(
+    `SELECT ${savedResumeRevisionSql} AS revision, v.status, COALESCE(a.application_stage, a.ae_stage) AS stage,
             to_jsonb(v)->>'pdf_refresh_state' AS pdf_refresh_state, to_jsonb(v)->>'pdf_refresh_error' AS pdf_refresh_error
        FROM applications a JOIN application_ai_workflows w ON w.id = a.ai_workflow_id
        JOIN application_resume_versions v ON v.id = a.tailored_resume_version_id
