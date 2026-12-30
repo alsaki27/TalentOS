@@ -34,7 +34,8 @@ const config: TicketQueueConfig = {
 async function jsonRequest(url: string, method: string, body: unknown) {
   const response = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "That did not work. Please try again.");
+  if (!response.ok) throw Object.assign(new Error(data.error || "That did not work. Please try again."),
+    { code: data.code as string | undefined, revision: data.resume_approval_revision as string | undefined });
   return data;
 }
 
@@ -135,7 +136,15 @@ function AeTickets() {
   const markApplied = (ticket: QueueTicket) => {
     if (!window.confirm(`Mark ${ticket.candidates?.name}'s application to ${ticket.jobs?.company ?? "this company"} as applied?`)) return;
     void run(async () => {
-      await jsonRequest(`/api/applications/${ticket.id}`, "PATCH", { ae_stage: "applied" });
+      try {
+        await jsonRequest(`/api/applications/${ticket.id}`, "PATCH", { ae_stage: "applied" });
+      } catch (error) {
+        const { code, revision } = error as { code?: string; revision?: string };
+        if (code !== "resume_release_required" || !revision) throw error;
+        if (!window.confirm("The saved résumé changed since it was approved. Confirm that you reviewed the current saved résumé in Studio and submitted this application. TalentOS will approve that PDF and record AE Applied.")) throw error;
+        await jsonRequest(`/api/applications/${ticket.id}`, "PATCH",
+          { ae_stage: "applied", approve_resume: true, resume_approval_revision: revision });
+      }
       return "Marked AE Applied.";
     }, ticket.id);
   };

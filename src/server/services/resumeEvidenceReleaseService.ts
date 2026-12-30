@@ -16,7 +16,7 @@ export class ResumeReleaseReviewRequiredError extends ResumeReleaseError {}
 export class ResumeReleaseUpdatingError extends ResumeReleaseError {}
 
 export const RESUME_RELEASE_REQUIRED_MESSAGE =
-  "The current saved résumé needs approval. Select AE Applied on the ticket to confirm it.";
+  "The saved résumé changed since it was approved. Check it in Studio, then select AE Applied on the ticket to confirm it.";
 
 // Approval changes status and timestamps. The confirmation follows the saved
 // document fields that invalidate the release receipt, not timestamp writes.
@@ -31,7 +31,7 @@ export async function findResumeApprovalDetails(applicationId: string) {
        JOIN application_resume_versions v ON v.id = a.tailored_resume_version_id
          AND v.application_id = a.id AND v.workflow_id = w.id
       WHERE a.id = $1 AND a.applied_at IS NULL
-        AND COALESCE(a.application_stage, a.ae_stage) = 'ready_for_application'
+        AND COALESCE(a.application_stage, a.ae_stage) IN ('ready_for_application', 'ready_for_muse', 'grunter_apply')
         AND w.config_snapshot->>'pipelineVariant' = $2 AND w.status = 'completed'
         AND v.content IS NOT NULL`,
     [applicationId, RESUME_EVIDENCE_VARIANT],

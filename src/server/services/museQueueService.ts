@@ -14,6 +14,8 @@ import { manualApplyBlockedFor, museMoveBlockedSql } from "@/server/repositories
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 
 export class MuseQueueError extends Error {
+  /** True when confirming the saved résumé would clear the refusal. */
+  needsResumeApproval = false;
   constructor(message: string, public status = 409) { super(message); }
 }
 
@@ -74,7 +76,8 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
     throw new MuseQueueError("This is a LinkedIn Easy Apply job, so it is on the AE queue instead of going to Muse.");
   }
   if (to === MUSE_STAGE && !ticket.export_id) {
-    throw new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first.");
+    throw Object.assign(new MuseQueueError("This ticket has no approved résumé PDF, so Muse cannot apply. Approve the résumé first."),
+      { needsResumeApproval: true });
   }
   let note = reason?.trim().slice(0, 1000) || null;
   if (to === GRUNTER_STAGE && !note) {
