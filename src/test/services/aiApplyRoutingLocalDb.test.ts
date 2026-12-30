@@ -6074,6 +6074,71 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(await f.runs()).toHaveLength(1);
         expect((await client.query("SELECT source FROM application_stage_history WHERE application_id=$1 AND source='muse_handover'",[f.ticket])).rowCount).toBe(1);
       }));
+      it.each(['verified_destination_duplicate','changed_revision'])(
+        'does not starve a second return on the same PC after %s',kind=>scopedTest(async()=>{
+          const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+          vi.stubEnv('JOB_APPLICATION_ROUTES_ENABLED','verified-external');
+          let change: ReturnType<typeof vi.spyOn> | undefined;
+          try {
+            const first=await backlog(),second=await backlog(),client=db.client!;
+            await client.query('UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1',[second.pc]);
+            await client.query('UPDATE applications SET candidate_id=$2 WHERE id=$1',[second.ticket,first.owner]);
+            await client.query('UPDATE application_resume_versions SET candidate_id=$2 WHERE id=$1',[second.version,first.owner]);
+            await client.query('UPDATE target_jobs SET candidate_id=$2 WHERE job_id=$1',[second.posting,first.owner]);
+            await client.query("UPDATE jobs SET company='Separate employer' WHERE id=$1",[second.posting]);
+            const [blocked,clean]=[first,second].sort((a,b)=>a.ticket.localeCompare(b.ticket));
+            if(kind==='verified_destination_duplicate') {
+              const peer=randomUUID(),posting=randomUUID(),source='https://www.linkedin.com/jobs/view/998877665';
+              await client.query("INSERT INTO jobs(id,company,title,apply_url,is_active) VALUES($1,'Alias feed','Different title',$2,true)",[posting,source]);
+              await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,applied_at)
+                VALUES($1,$2,$3,'applied','applied','applied',now())`,[peer,first.owner,posting]);
+              for(const [job,url] of [[blocked.posting,blocked.url],[posting,source]]) {
+                await client.query(`INSERT INTO job_application_routes(id,job_id,posting_key,source_url,route_kind,destination_url,
+                  destination_status,observation_method,evidence_source,observed_at,route_version)
+                  VALUES($1,$2,job_application_posting_key($3),$3,'external',$4,'verified','ae_override','fixture',now(),1)`,
+                  [randomUUID(),job,url,blocked.url]);
+              }
+            } else {
+              const service=await handover(),original=service.handoverBlockers;
+              change=vi.spyOn(service,'handoverBlockers').mockImplementationOnce(async ids=>{
+                const result=await original(ids);
+                await client.query('UPDATE applications SET updated_at=clock_timestamp() WHERE id=$1',[blocked.ticket]);
+                return result;
+              });
+              expect(await poll(first)).toBeNull();
+              expect((await client.query("SELECT lab_controls->>'aeReturnRecheckCursor' AS cursor FROM browser_worker_queue_workers WHERE id=$1",[first.pc])).rows[0].cursor)
+                .toBe(blocked.ticket);
+            }
+            expect(await poll(first)).toMatchObject({manifest:{applicationId:clean.ticket},jobUrl:clean.url});
+            expect(await blocked.stage()).toBe('grunter_apply');
+            expect(await blocked.runs()).toEqual([]);
+            expect(await clean.runs()).toHaveLength(1);
+          } finally {change?.mockRestore();vi.stubEnv('JOB_APPLICATION_ROUTES_ENABLED',old);}
+        }));
+      it("takes an idle automatic return through live final Review without submission or another lease",()=>scopedTest(async()=>{
+        const previous=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
+        try {
+          const f=await backlog(),client=db.client!;
+          await client.query("UPDATE applications SET assigned_to_user_id=$2 WHERE id=$1",[f.ticket,actor]);
+          const claim=await poll(f);
+          expect(claim).toMatchObject({manifest:{applicationId:f.ticket}});
+          await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{
+            Authorization:'Bearer '+f.worker.key,'x-browser-worker-lease':claim!.leaseToken}}),claim!.requestId,
+          {status:'prepared',reason:'final_review_ready',manualReview:true,
+            reviewSnapshot:[{label:'Synthetic field',displayedValue:'Private synthetic answer'}]});
+          await currentReviewPresence(claim!.requestId);
+          const ready=await readHandoff(f.ticket);
+          expect(ready.handoff).toMatchObject({stage:'review_ready',owner:'Fixture staff',reviewFields:1,reviewUntil:expect.any(String)});
+          expect(JSON.stringify(ready)).not.toContain('Private synthetic answer');
+          expect(await matchesHandoff(f.ticket,'review_ready')).toBe(true);
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toEqual([{id:claim!.requestId,status:'prepared',attempt:1}]);
+          expect((await client.query("SELECT application_stage,ae_stage,applied_at,ae_applied_at FROM applications WHERE id=$1",[f.ticket])).rows)
+            .toEqual([{application_stage:'ready_for_application',ae_stage:'ready_for_application',applied_at:null,ae_applied_at:null}]);
+          expect((await client.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].n).toBe(0);
+        } finally {vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",previous);}
+      }));
       it("rejects an ambiguous stop, active Muse claim, wrong rollout, busy profile, duplicate registration and disabled switch",()=>scopedTest(async()=>{
         const unsafe=await backlog("Possibly submitted already");
         expect(await poll(unsafe)).toBeNull();
@@ -6146,6 +6211,41 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
           expect(await f.runs()).toHaveLength(1);
         } finally {vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",old);}
       }));
+      it.each(['exact','recognized_posting_alias'])("holds distinct board postings for the same verified employer destination before any preparation: %s",kind=>scopedTest(async()=>{
+        const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+        try {
+          const f=await readyRoute('unsupported_platform'),client=db.client!,peer=randomUUID(),posting=randomUUID();
+          const source='https://www.linkedin.com/jobs/view/'+String(++serial+9000000);
+          await client.query("INSERT INTO jobs(id,company,title,apply_url,is_active) VALUES($1,'Different feed name','Different feed title',$2,true)",[posting,source]);
+          await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,applied_at)
+            VALUES($1,$2,$3,'applied','applied','applied',now())`,[peer,f.owner,posting]);
+          await client.query(`INSERT INTO job_application_routes(id,job_id,posting_key,source_url,route_kind,destination_url,
+            destination_status,observation_method,evidence_source,observed_at,route_version)
+            VALUES($1,$2,job_application_posting_key($3),$3,'external',$4,'verified','ae_override','fixture',now(),1)`,
+            [randomUUID(),posting,source,kind==='exact' ? f.destination : f.destination.replace('job-boards.greenhouse.io','boards.greenhouse.io')]);
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toEqual([]);
+          expect(await f.waiting()).toEqual([{reason:'unsupported_platform'}]);
+          await client.query("DELETE FROM browser_worker_queue_handoffs WHERE application_id=$1",[f.ticket]);
+          await client.query("UPDATE applications SET application_stage='grunter_apply',ae_stage='grunter_apply' WHERE id=$1",[f.ticket]);
+          await client.query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage,reason,source)
+            VALUES($1,'ready_for_muse','grunter_apply','Public form unavailable; nothing was submitted','queue')`,[f.ticket]);
+          await (await handover()).autoHandOver(f.ticket,staff);
+          expect(await f.stage()).toBe('grunter_apply');
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toEqual([]);
+          expect(await f.waiting()).toEqual([]);
+          // An unrelated verified destination is not a duplicate.
+          await client.query("UPDATE job_application_routes SET destination_url=destination_url||'99' WHERE job_id=$1",[posting]);
+          expect(await blockerOf(f.ticket)).toBeNull();
+          await (await handover()).autoHandOver(f.ticket,staff);
+          expect(await f.stage()).toBe('ready_for_application');
+          expect(await poll(f)).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.destination});
+          expect(await f.runs()).toHaveLength(1);
+        } finally {vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",old);}
+      }));
       it("throttles a blocked sweep and rechecks changed evidence on the next interval",()=>scopedTest(async()=>{
         const f=await backlog(),client=db.client!;
         await client.query("UPDATE application_resume_versions SET status='draft' WHERE id=$1",[f.version]);
@@ -6167,9 +6267,12 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         }));
       it("checks the exact return revision and holds again under the locked stage move",()=>scopedTest(async()=>{
         const f=await backlog(),client=db.client!;
-        const {rows:[seen]}=await client.query(`SELECT a.candidate_id AS candidate,a.job_id AS job,a.xmin::text AS revision,
-          (SELECT max(changed_at)::text FROM application_stage_history WHERE application_id=a.id) AS returned
-          FROM applications a WHERE a.id=$1`,[f.ticket]);
+        const evidence = async (ticket:string) => (await client.query(`SELECT a.candidate_id AS candidate,a.job_id AS job,a.xmin::text AS revision,
+          pass.changed_at::text AS returned,pass.reason AS "stopReason"
+          FROM applications a JOIN LATERAL (SELECT changed_at,reason FROM application_stage_history
+            WHERE application_id=a.id ORDER BY changed_at DESC LIMIT 1) pass ON true WHERE a.id=$1`,[ticket])).rows[0];
+        const seen=await evidence(f.ticket);
+        expect(seen.stopReason).toBeTruthy();
         await client.query("UPDATE applications SET updated_at=now() WHERE id=$1",[f.ticket]);
         expect(await (await handover()).sendToLabWorker(f.ticket,staff,seen)).toMatchObject({sent:false});
         expect(await f.stage()).toBe('grunter_apply');
@@ -6179,6 +6282,39 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(await poll(f)).toBeNull();
         expect(await f.stage()).toBe('grunter_apply');
       }));
+      it("accepts the exact current return revision and reason under the locked stage move",()=>scopedTest(async()=>{
+        const f=await backlog(),client=db.client!;
+        const {rows:[seen]}=await client.query(`SELECT a.candidate_id AS candidate,a.job_id AS job,a.xmin::text AS revision,
+          pass.changed_at::text AS returned,pass.reason AS "stopReason"
+          FROM applications a JOIN LATERAL (SELECT changed_at,reason FROM application_stage_history
+            WHERE application_id=a.id ORDER BY changed_at DESC LIMIT 1) pass ON true WHERE a.id=$1`,[f.ticket]);
+        expect(seen.stopReason).toBeTruthy();
+        expect(await (await handover()).sendToLabWorker(f.ticket,staff,seen)).toMatchObject({sent:true});
+        expect(await f.stage()).toBe('ready_for_application');
+        expect(await f.waiting()).toEqual([{reason:'staff_reset_waiting_worker'}]);
+      }));
+      it.each(['canonical_ready','legacy_ready','missing_canonical','missing_legacy','canonical_muse','legacy_muse','later_history','ambiguous_history','missing_return'])(
+        'keeps automatic handover closed for inconsistent return evidence: %s',kind=>scopedTest(async()=>{
+          const f=await backlog(),client=db.client!;
+          if(kind==='canonical_ready') await client.query("UPDATE applications SET application_stage='ready_for_application' WHERE id=$1",[f.ticket]);
+          if(kind==='legacy_ready') await client.query("UPDATE applications SET ae_stage='ready_for_application' WHERE id=$1",[f.ticket]);
+          if(kind==='missing_canonical') await client.query("UPDATE applications SET application_stage=NULL WHERE id=$1",[f.ticket]);
+          if(kind==='missing_legacy') await client.query("UPDATE applications SET ae_stage=NULL WHERE id=$1",[f.ticket]);
+          if(kind==='canonical_muse') await client.query("UPDATE applications SET application_stage='ready_for_muse' WHERE id=$1",[f.ticket]);
+          if(kind==='legacy_muse') await client.query("UPDATE applications SET ae_stage='ready_for_muse' WHERE id=$1",[f.ticket]);
+          if(kind==='later_history') await client.query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage,reason,source,changed_at)
+            VALUES($1,'grunter_apply','ready_for_application','Later staff decision','queue',clock_timestamp())`,[f.ticket]);
+          if(kind==='ambiguous_history') await client.query(`INSERT INTO application_stage_history(application_id,from_stage,to_stage,reason,source,changed_at)
+            SELECT application_id,'grunter_apply','ready_for_application','Conflicting decision','queue',changed_at
+            FROM application_stage_history WHERE application_id=$1`,[f.ticket]);
+          if(kind==='missing_return') await client.query("DELETE FROM application_stage_history WHERE application_id=$1",[f.ticket]);
+          const before=(await client.query("SELECT application_stage,ae_stage FROM applications WHERE id=$1",[f.ticket])).rows;
+          await (await handover()).autoHandOver(f.ticket,staff);
+          expect((await client.query("SELECT application_stage,ae_stage FROM applications WHERE id=$1",[f.ticket])).rows).toEqual(before);
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toEqual([]);
+          expect(await f.waiting()).toEqual([]);
+        }));
       it("refuses a wrong sole lab, ambiguous label and stale duplicate registration, including after waiting",()=>scopedTest(async()=>{
         const f=await backlog(),client=db.client!;
         await client.query("UPDATE browser_worker_queue_workers SET label='Other lab' WHERE id=$1",[f.pc]);
@@ -6220,13 +6356,36 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
 
     describe("Application Queue Muse stage PATCH", () => {
-      const patch = async (ticket: string, stage: string) => (await import("@/app/api/applications/[id]/route")).PATCH(
+      const patch = async (ticket: string, stage: string | Record<string,string>) => (await import("@/app/api/applications/[id]/route")).PATCH(
         new NextRequest(`http://127.0.0.1/api/applications/${ticket}`, { method: "PATCH",
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ae_stage: stage }) }),
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(typeof stage==='string' ? { ae_stage: stage } : stage) }),
         { params: { id: ticket } });
       const login = () => vi.spyOn(auth, "getCurrentUserContext").mockResolvedValue({
         user: { id: actor }, profile: { user_id: actor, role: "manager", display_name: "Fixture staff", is_active: true },
       } as never);
+
+      it("rejects contradictory queue stage fields before they can bypass Muse ownership or history", async () => {
+        const f=await freshReview(),session=login(),client=db.client!;
+        try {
+          const before=(await client.query("SELECT application_stage,ae_stage FROM applications WHERE id=$1",[f.ticket])).rows;
+          for(const body of [
+            {ae_stage:'ready_for_application',application_stage:'ready_for_muse'},
+            {ae_stage:'ready_for_muse',application_stage:'ready_for_application'},
+          ]) {
+            const response=await patch(f.ticket,body);
+            expect(response.status).toBe(400);
+            expect(await response.json()).toMatchObject({error:expect.stringContaining('same queue stage'),code:'application_stage_conflict'});
+            expect((await client.query("SELECT application_stage,ae_stage FROM applications WHERE id=$1",[f.ticket])).rows).toEqual(before);
+          }
+          expect((await patch(f.ticket,{application_stage:'ready_for_muse'})).status).toBe(200);
+          expect((await client.query("SELECT application_stage,ae_stage FROM applications WHERE id=$1",[f.ticket])).rows)
+            .toEqual([{application_stage:'ready_for_muse',ae_stage:'ready_for_muse'}]);
+          expect((await client.query("SELECT from_stage,to_stage FROM application_stage_history WHERE application_id=$1",[f.ticket])).rows)
+            .toEqual([{from_stage:'ready_for_application',to_stage:'ready_for_muse'}]);
+          expect(await f.waiting()).toEqual([]);
+          expect(await f.runs()).toEqual([]);
+        } finally {session.mockRestore();}
+      });
 
       it("moves a reviewed App Queue ticket to Ready for Muse, cancels pending pickup and admits exactly one owner", async () => {
         const f = await freshReview(), session = login();

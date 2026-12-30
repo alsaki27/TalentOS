@@ -105,7 +105,19 @@ describe("reviewed AI handoff", () => {
     const response = await patch({ ae_stage: "ready_for_muse" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse", application_stage: "ready_for_muse" });
-    expect(mocks.update.mock.calls[0][1]).toMatchObject({ ae_stage: "ready_for_application", ae_reviewed_by_user_id: "staff" });
+    expect(mocks.update.mock.calls[0][1]).toMatchObject({ ae_stage: "ready_for_application", application_stage: "ready_for_application", ae_reviewed_by_user_id: "staff" });
+  });
+  it.each([
+    { ae_stage: "ready_for_review", application_stage: "ready_for_muse" },
+    { ae_stage: "ready_for_muse", application_stage: "ready_for_review" },
+  ])("rejects conflicting direct-to-Muse queue fields before completing the review: %j", async body => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    const response = await patch(body);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "application_stage_conflict" });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.archive).not.toHaveBeenCalled();
   });
   it("keeps the review and says why when Muse may not take the ticket", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
