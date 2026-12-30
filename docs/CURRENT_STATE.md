@@ -124,6 +124,8 @@ Worker secrets are not visible here. The deploy workflow keeps any it does not s
 
 ### Muse-stuck tickets and the AE Queue
 
+The stored stages `ready_for_application` (screens used to call it Ready for AE Application) and `grunter_apply` are both shown as **AE Queue**. A tag says why a ticket needs attention: `Muse stuck` (its latest stage history moved it between `ready_for_muse` and `grunter_apply`), `Easy Apply`, or `waiting for lab worker`. The database values did not change.
+
 The AE Queue (`/ai-apply-queue/ae`) uses the same ticket list as the AI Apply Queue. Muse-stuck tickets can be sent to the lab worker by hand. Automatic handover (`AI_APPLY_MUSE_STUCK_HANDOVER`) is on since 29 December 2026. See [the handover notes](MUSE_STUCK_HANDOVER.md).
 
 ### Also in the code
