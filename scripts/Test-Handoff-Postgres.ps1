@@ -25,7 +25,7 @@ $secret=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
 $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 try {$listener.Start();$port=$listener.LocalEndpoint.Port} finally {$listener.Stop()}
 $vars=@{}
-foreach ($key in 'AI_APPLY_TICKET_TEST_DB','DATABASE_URL','AI_APPLY_WORKER_TEST_ROOT') {
+foreach ($key in 'AI_APPLY_TICKET_TEST_DB','DATABASE_URL','AI_APPLY_WORKER_TEST_ROOT','PGPASSWORD') {
   $vars[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
 }
 $data=Join-Path $dir 'data'
@@ -44,7 +44,9 @@ try {
   $proc=Start-Process -FilePath $ctl -ArgumentList 'start -D data -l postgres.log -w -t 25' -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput 'start.log' -RedirectStandardError 'error.log'
   if(!$proc.WaitForExit(35000)){throw "Startup timed out. Check the temporary cluster in $dir"}
   if ($proc.ExitCode -ne 0){throw 'Disposable PostgreSQL did not start.'}
-  $env:AI_APPLY_TICKET_TEST_DB="postgresql://lab_test:${secret}@127.0.0.1:${port}/postgres"
+  # Keep the one-use password out of connection strings and test diagnostics.
+  $env:PGPASSWORD=$secret
+  $env:AI_APPLY_TICKET_TEST_DB="postgresql://lab_test@127.0.0.1:${port}/postgres"
   $env:DATABASE_URL=$env:AI_APPLY_TICKET_TEST_DB
   $env:AI_APPLY_WORKER_TEST_ROOT=$WorkerRoot
   Push-Location $WebRoot
@@ -57,7 +59,13 @@ try {
     if ($LASTEXITCODE) {throw 'Handoff suite failed.'}
   } finally {Pop-Location}
 } finally {
-  foreach ($key in $vars.Keys) {[Environment]::SetEnvironmentVariable($key,$vars[$key],'Process')}
+  foreach ($key in $vars.Keys) {
+    if ($null -eq $vars[$key]) {
+      Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue
+    } else {
+      [Environment]::SetEnvironmentVariable($key,$vars[$key],'Process')
+    }
+  }
   try {
     if ($proc -and !$proc.HasExited) {throw "Startup is still pending. Inspect $dir before cleanup."}
     if (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid')) {

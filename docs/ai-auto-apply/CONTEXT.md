@@ -14,7 +14,8 @@ pwsh -NoProfile -File .\scripts\Test-Handoff-Postgres.ps1 -WorkerRoot ..\talent-
 The runner creates a temporary cluster on a random loopback port, checks the
 connected server, user and database, then runs `aiApplyRoutingLocalDb`,
 `mcpApply.localDb` and `museQueue.localDb` sequentially. It sets the two database
-URLs and the test worker root for this process, restores them on exit, stops
+URLs, a temporary `PGPASSWORD` and the test worker root for this process.
+It keeps the password out of URLs, restores the environment on exit, stops
 PostgreSQL and removes its temporary directory. If shutdown fails, check the
 reported temporary directory and cluster before cleaning up. Never point the
 underlying test suites at a shared database.
