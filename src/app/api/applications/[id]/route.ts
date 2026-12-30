@@ -22,6 +22,7 @@ import {
 import { APPLICATION_STAGES } from "@/lib/applicationStages";
 import { isMuseStage, MUSE_PROOF_REQUIRED, MUSE_STAGE } from "@/lib/museQueue";
 import { assertMuseCanAct, autoSendToMuse, moveMuseStage, MuseQueueError } from "@/server/services/museQueueService";
+import { museNumberFromName } from "@/lib/museQueue";
 import { recordExtensionActivity } from "@/server/services/extensionActivityService";
 import {
   approveEvidenceResumeForApplication, findResumeApprovalDetails, isResumeReleaseGateError, resumePdfRefreshError,
@@ -218,6 +219,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json(await findApplicationById(params.id));
     } catch (error) {
       if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
+      if (isResumeReleaseGateError(error)) {
+        return NextResponse.json({ error: RESUME_RELEASE_REQUIRED_MESSAGE }, { status: 409 });
+      }
       throw error;
     }
   }
@@ -250,7 +254,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (approveAndApply && effectiveStage === "applied" && currentApplication?.applied_at) {
     return NextResponse.json(currentApplication);
   }
-  if (reapproveResume && (effectiveStage !== "ready_for_application" || currentApplication?.applied_at)) {
+  // An AE can edit a reviewed résumé while the ticket sits in a queue, and confirms it when applying.
+  const approvingFromQueue = approveAndApply && isMuseStage(effectiveStage);
+  if (approvingFromQueue && museNumberFromName(currentUser.profile.display_name || currentUser.profile.email)) {
+    return NextResponse.json({ error: "A staff member has to approve the edited résumé." }, { status: 403 });
+  }
+  if (reapproveResume && ((effectiveStage !== "ready_for_application" && !approvingFromQueue) || currentApplication?.applied_at)) {
     return NextResponse.json({ error: "The application changed. Reload the queue before approving the résumé." }, { status: 409 });
   }
 
@@ -351,7 +360,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     let resumeRelease: Awaited<ReturnType<typeof approveEvidenceResumeForApplication>>;
-    if (approveAndApply && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
+    // A queue ticket has its own, atomic check: a run that is only waiting does not hold it.
+    if (approveAndApply && !approvingFromQueue && isAiApplyQueueEnabled()) await assertManualApplyAvailable(params.id);
     const entersReadyStage = updates.ae_stage === "ready_for_application" && effectiveStage !== "ready_for_application";
     // The stage write builds its enrollment predicate from the control snapshot.
     // This must also work on a cold instance with ticket events disabled.
@@ -580,7 +590,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }, { headers });
   } catch (error: any) {
     if (isResumeReleaseGateError(error)) {
-      const details = marksAeApplied && effectiveStage === "ready_for_application"
+      const details = marksAeApplied && (effectiveStage === "ready_for_application" || isMuseStage(effectiveStage))
         ? await findResumeApprovalDetails(params.id).catch(() => null) : null;
       const pending = resumePdfRefreshError(details);
       if (pending) return NextResponse.json({ error: pending, code: "resume_pdf_updating" }, { status: 409 });

@@ -250,6 +250,26 @@ describe("AE Applied stage", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  it.each(["grunter_apply", "ready_for_muse"])("lets an AE confirm a résumé edited after review from %s", async stage => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: stage, application_stage: stage });
+    mocks.update.mockRejectedValueOnce(releaseGate());
+    // A Muse ticket is first checked for a claim.
+    const claim = () => stage === "ready_for_muse" && mocks.queryOne.mockResolvedValueOnce({ stage, claimed_by_muse: null });
+    claim();
+    mocks.queryOne.mockResolvedValueOnce({ revision });
+    const blocked = await patch({ ae_stage: "applied" });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ code: "resume_release_required", resume_approval_revision: revision });
+
+    claim();
+    mocks.queryOne.mockResolvedValueOnce(source).mockResolvedValueOnce({ id: "version" });
+    const approved = await confirmApplied();
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({ ae_stage: "applied" });
+    expect(mocks.update).toHaveBeenLastCalledWith("ticket", expect.objectContaining({ ae_stage: "applied" }),
+      { stage, reviewStatus: "not_required" });
+  });
+
   it("returns the existing Applied result if a confirmed request is retried after success", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "applied", application_stage: "applied", status: "applied", applied_at: source.updated_at });
     const response = await confirmApplied();

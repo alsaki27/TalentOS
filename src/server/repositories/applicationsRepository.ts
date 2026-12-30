@@ -977,7 +977,7 @@ export async function listApplicationQueue(
       rq.changed_by_name AS resume_qc_changed_by_name,
       (${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application')) AS resume_qc_eligible,
       EXISTS (SELECT 1 FROM application_resume_qc_notes rqn WHERE rqn.application_id = a.id) AS resume_qc_has_notes,
-      CASE WHEN ${effectiveStage} = 'ready_for_application' AND a.applied_at IS NULL THEN
+      CASE WHEN ${effectiveStage} IN ('ready_for_application', 'ready_for_muse', 'grunter_apply') AND a.applied_at IS NULL THEN
         EXISTS (SELECT 1 FROM application_ai_workflows release_workflow
           WHERE release_workflow.id = a.ai_workflow_id
             AND release_workflow.config_snapshot->>'pipelineVariant' = '${RESUME_EVIDENCE_VARIANT}')

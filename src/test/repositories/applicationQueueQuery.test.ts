@@ -321,7 +321,7 @@ describe("application queue query", () => {
     await listApplicationQueue({ page: 1, pageSize: 25 });
     const [dataSql] = vi.mocked(query).mock.calls[0];
     const [statsSql] = vi.mocked(queryOne).mock.calls[0];
-    expect(dataSql).toContain("= 'ready_for_application' AND a.applied_at IS NULL THEN");
+    expect(dataSql).toContain("IN ('ready_for_application', 'ready_for_muse', 'grunter_apply') AND a.applied_at IS NULL THEN");
     expect(dataSql).toContain("release_workflow.id = a.ai_workflow_id");
     expect(dataSql).toContain("release_workflow.config_snapshot->>'pipelineVariant' = 'resume_evidence_v2'");
     expect(dataSql).toContain("approved_pdf.application_id = a.id AND approved_pdf.resume_version_id = rv.id");
