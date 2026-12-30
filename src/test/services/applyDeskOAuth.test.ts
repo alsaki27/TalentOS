@@ -44,6 +44,12 @@ it("validates the external Worker URL before an internal OpenNext rewrite", asyn
   for(const route of ["/.well-known/oauth-authorization-server","/.well-known/oauth-protected-resource/api/mcp/apply-desk",
     "/api/mcp/apply-desk","/api/mcp/apply-desk/token","/ai-apply-queue/desk/connect","/api/ai-apply-queue/desk/id"]) {
     expect(deskRequestAllowed(origin+route,origin)).toBe(true);
+    const upstream="https://skarion-talent-os.skarion-talentos.workers.dev";
+    const production="https://talent.skarion.com";
+    expect(deskRequestAllowed(upstream+route,production)).toBe(true);
+    expect(deskRequestAllowed(upstream+route,origin)).toBe(false);
+    expect(deskRequestAllowed(upstream+".invalid"+route,production)).toBe(false);
+    expect(deskRequestAllowed("https://other.skarion-talentos.workers.dev"+route,production)).toBe(false);
     expect(deskRequestAllowed(origin+".invalid"+route,origin)).toBe(false);
     expect(deskRequestAllowed("http://desk.example.test"+route,origin)).toBe(false);
     expect(deskRequestAllowed(origin+route,undefined)).toBe(false);
@@ -70,6 +76,7 @@ it.each([["chatgpt","https://chatgpt.com/connector_platform_oauth_redirect"],
   expect((await consent()).status).toBe(401);
   expect((await consent("allow","https://evil.example.test")).status).toBe(403);
   expect((await consent("allow","null")).status).toBe(403);
+  expect((await consent("allow","https://skarion-talent-os.skarion-talentos.workers.dev")).status).toBe(403);
   const page=await deskOAuth(new Request(url),"authorize");
   expect(page.headers.get("referrer-policy")).toBe("same-origin");
   expect((await consent("deny")).headers.get("location")).toContain("error=access_denied");
