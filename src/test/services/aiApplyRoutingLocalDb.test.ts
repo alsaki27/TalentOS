@@ -114,7 +114,11 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       CREATE TABLE jobs(id uuid PRIMARY KEY,company text,title text,apply_url text,source_url text,source text,is_active boolean,posted_at date,location text,job_number bigint,
         company_website text,updated_at timestamptz DEFAULT now());
       CREATE TABLE applications(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid,application_stage text,ae_stage text,status text,
-        applied_at timestamptz,ae_applied_at timestamptz,review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
+        applied_at timestamptz,completed_at timestamptz,ae_applied_at timestamptz,ae_applied_by_user_id uuid,ae_applied_by_name text,
+        ae_stage_updated_at timestamptz,ae_stage_updated_by_user_id uuid,ae_stage_updated_by_name text,
+        application_stage_changed_at timestamptz,application_stage_changed_by_user_id uuid,application_stage_changed_by_name text,
+        next_action text,follow_up_at timestamptz,follow_up_source text,follow_up_created_at timestamptz,follow_up_completed_at timestamptz,
+        review_status text,ae_reviewed_at timestamptz,ae_reviewed_by_user_id uuid,reviewed_by_user_id uuid,
         ai_workflow_id uuid,tailored_resume_version_id uuid,source_type text,app_number bigint,assigned_to_user_id uuid,assigned_to text);
       CREATE TABLE application_ai_workflows(id uuid PRIMARY KEY,config_snapshot jsonb);
       CREATE TABLE application_resume_versions(id uuid PRIMARY KEY,candidate_id uuid,application_id uuid,job_id uuid,target_job_id uuid,workflow_id uuid,status text);
@@ -122,7 +126,9 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE target_jobs(id uuid PRIMARY KEY,candidate_id uuid,job_id uuid);
       CREATE TABLE application_stage_history(application_id uuid,from_stage text,to_stage text,changed_at timestamptz DEFAULT now(),
-        changed_by_user_id uuid,changed_by_name text,reason text,source text);`);
+        changed_by_user_id uuid,changed_by_name text,reason text,source text);
+      CREATE TABLE application_events(application_id uuid,from_status text,to_status text,note text);
+      CREATE TABLE audit_logs(action text,entity_type text,entity_id uuid,metadata jsonb);`);
     for (const file of ["013_notification_dedup","136_candidate_application_facts","145_browser_worker_queue","152_ai_apply_queue_routing","153_browser_worker_submission_attempts","154_browser_worker_working_hours","155_browser_worker_employer_receipts","165_ae_live_browser_handoff","167_ats_preparation_worker_origins","156_candidate_application_team","159_job_easy_apply_checks","169_global_application_answers","170_parked_browser_handoffs"]) {
       await db.client.query(await readFile("sql/neon_fixes/"+file+".sql","utf8"));
     }
@@ -428,10 +434,10 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         ADD COLUMN eligibility_restriction_evidence jsonb;
         ALTER TABLE applications ADD COLUMN priority text, ADD COLUMN assigned_by text, ADD COLUMN assigned_by_user_id uuid,
         ADD COLUMN assignment_note text, ADD COLUMN assignment_due_at date, ADD COLUMN review_note text,
-        ADD COLUMN reviewed_at timestamptz, ADD COLUMN next_action text, ADD COLUMN notes text, ADD COLUMN proof_url text,
-        ADD COLUMN proof_filename text, ADD COLUMN proof_uploaded_at timestamptz, ADD COLUMN ae_stage_updated_at timestamptz,
-        ADD COLUMN ae_stage_updated_by_user_id uuid, ADD COLUMN ae_stage_updated_by_name text, ADD COLUMN ae_reviewed_by_name text,
-        ADD COLUMN ae_applied_by_user_id uuid, ADD COLUMN ae_applied_by_name text, ADD COLUMN application_stage_changed_at timestamptz,
+        ADD COLUMN reviewed_at timestamptz, ADD COLUMN IF NOT EXISTS next_action text, ADD COLUMN notes text, ADD COLUMN proof_url text,
+        ADD COLUMN proof_filename text, ADD COLUMN proof_uploaded_at timestamptz, ADD COLUMN IF NOT EXISTS ae_stage_updated_at timestamptz,
+        ADD COLUMN IF NOT EXISTS ae_stage_updated_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_stage_updated_by_name text, ADD COLUMN ae_reviewed_by_name text,
+        ADD COLUMN IF NOT EXISTS ae_applied_by_user_id uuid, ADD COLUMN IF NOT EXISTS ae_applied_by_name text, ADD COLUMN IF NOT EXISTS application_stage_changed_at timestamptz,
         ADD COLUMN resume_generation_status text, ADD COLUMN created_at timestamptz DEFAULT now();
         ALTER TABLE application_ai_workflows ADD COLUMN application_id uuid, ADD COLUMN status text, ADD COLUMN current_stage text,
         ADD COLUMN updated_at timestamptz, ADD COLUMN created_at timestamptz;
@@ -6495,17 +6501,19 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
 
     it("automatically hands a native LinkedIn posting to the preparation-only worker and stops at AE review", async () => {
       const previousSites=process.env.AI_APPLY_ATS_PREPARATION_SITES;
+      const previousHandoffView=process.env.AI_APPLY_HANDOFF_VIEW_V1;
+      vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
       vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"linkedin",origin:"https://www.linkedin.com"}]));
       vi.stubEnv("EASY_APPLY_TAGS_ENABLED","true");
       vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
       try {
         const f=await museTicket({url:"https://www.linkedin.com/jobs/view/5550002/",siteOrigin:"https://www.linkedin.com",easyApply:true});
-        expect(await blockerOf(f.ticket)).toBeNull();
+        expect(await blockerOf(f.ticket)).toBe("not_stuck");
         await f.stuck("Unsupported portal question; nothing was submitted");
         expect(await f.stage()).toBe("ready_for_application");
         expect(await f.waiting()).toEqual([{reason:"staff_reset_waiting_worker"}]);
         const claim=await f.poll();
-        expect(claim).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.url,browserPolicy:{kind:"ats_preparation",portal:"linkedin"}});
+        expect(claim).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.url.replace(/\/$/,""),browserPolicy:{kind:"ats_preparation",portal:"linkedin"}});
         await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{
           Authorization:"Bearer "+f.worker.key,"x-browser-worker-lease":claim!.leaseToken}}),claim!.requestId,
         {status:"prepared",reason:"final_review_ready",manualReview:true,
@@ -6524,6 +6532,7 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].n)
           .toBe(0);
       } finally {
+        vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1",previousHandoffView);
         vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",previousSites);
         vi.stubEnv("EASY_APPLY_TAGS_ENABLED",undefined);
         vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER",undefined);

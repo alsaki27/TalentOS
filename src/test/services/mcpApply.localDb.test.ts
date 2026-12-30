@@ -197,7 +197,7 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     const queue = await call("get_apply_queue", { limit: 50 });
     const row = (id: string) => queue.find((t: any) => t.application_id === id);
     expect(row(free)).toMatchObject({ lab_worker: "Staff review in TalentOS.", very_large_company: false });
-    expect(row(held).lab_worker).toContain("Employer link needed");
+    expect(row(held).lab_worker).toContain("No supported preparation route");
     expect(row(ready)).toMatchObject({ lab_worker: "Preview in TalentOS.", very_large_company: true });
   });
 
