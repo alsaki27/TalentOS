@@ -1,5 +1,7 @@
 # TalentOS current state
 
+For local validation of AE routing and worker handoff, see [Run the handoff tests on Windows](ai-auto-apply/CONTEXT.md#run-the-handoff-tests-on-windows). These tests use synthetic records in a disposable database.
+
 Checked 24 December 2026 against `neon-cloudflare-migration` at `cbe4ae1d`. Sources: the code, `wrangler.toml`, `sql/neon_fixes/`, GitHub Actions run history and the written records linked below. The production database and Cloudflare settings were not read.
 
 This page separates four things:
