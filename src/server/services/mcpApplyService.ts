@@ -5,10 +5,10 @@
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { applicationAutomation } from "@/lib/applicationAutomation";
 import { APPLICATION_WORKER_ROLES } from "@/lib/auth";
-import { GRUNTER_STAGE, MUSE_STAGE } from "@/lib/museQueue";
+import { AE_QUEUE_FILTER, AE_QUEUE_LABEL, AE_QUEUE_STAGES, aeQueueTags, GRUNTER_STAGE, isAeQueueStage, MUSE_STAGE } from "@/lib/museQueue";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN, updateApplication } from "@/server/repositories/applicationsRepository";
-import { museStuckReasonSql } from "@/server/repositories/museStuckSql";
+import { labWorkerWaitingSql, museStuckReasonSql, museStuckSql } from "@/server/repositories/museStuckSql";
 import { manualApplyBlockedFor, museMoveBlockedSql, unconfirmedSubmissionSql } from "@/server/repositories/aiApplyQueueProjection";
 import { buildAppliedApplicationUpdates } from "@/server/services/applicationAppliedStage";
 import { getApprovedApplicationAnswers } from "@/server/services/candidateApplicationFactsService";
@@ -69,7 +69,7 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
   const rows = await query<{
     application_id: string; ticket_number: number | null; candidate_name: string; job_title: string | null;
     company: string | null; apply_url: string | null; resume_export_id: string | null; stage: string;
-    review_status: string | null; linkedin_easy_apply: boolean; possible_duplicate: boolean; muse_stuck_reason: string | null;
+    review_status: string | null; linkedin_easy_apply: boolean; possible_duplicate: boolean; muse_stuck_reason: string | null; muse_stuck: boolean; waiting_for_worker: boolean;
   }>(
     `SELECT a.id AS application_id, a.app_number AS ticket_number, c.name AS candidate_name,
         j.title AS job_title, j.company, COALESCE(j.apply_url, j.source_url) AS apply_url,
@@ -78,7 +78,8 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
         EXISTS (SELECT 1 FROM applications o LEFT JOIN jobs oj ON oj.id = o.job_id
           WHERE o.candidate_id = a.candidate_id AND o.id <> a.id AND o.applied_at IS NOT NULL
             AND (o.job_id = a.job_id OR ${sameOpeningSql("oj", "j")})) AS possible_duplicate,
-        ${museStuckReasonSql("a")} AS muse_stuck_reason
+        ${museStuckReasonSql("a")} AS muse_stuck_reason, ${museStuckSql("a")} AS muse_stuck,
+        ${isAiApplyQueueEnabled() ? labWorkerWaitingSql("a") : "FALSE"} AS waiting_for_worker
       FROM applications a
       JOIN candidates c ON c.id = a.candidate_id
       LEFT JOIN jobs j ON j.id = a.job_id
@@ -101,8 +102,10 @@ export async function getApplyQueue(input: { candidate?: unknown; limit?: unknow
     const blocker = blockers.get(id);
     return blocker ? HANDOVER_BLOCKERS[blocker] : "Staff review in TalentOS.";
   };
-  return rows.map(({ resume_export_id, ...row }) => ({
+  return rows.map(({ resume_export_id, muse_stuck, waiting_for_worker, ...row }) => ({
     ...row,
+    stage: AE_QUEUE_LABEL,
+    tags: aeQueueTags({ museStuck: muse_stuck, waitingForWorker: waiting_for_worker, easyApply: row.linkedin_easy_apply }),
     very_large_company: isOnCompanyList(row.company, big),
     lab_worker: labCheck(row.application_id),
     approved_resume_url: resume_export_id
@@ -219,4 +222,25 @@ export async function recordTicketAnswer(
     [ticket.id, question, actor.userId, answer, actor.name],
   );
   return { application_id: ticket.id, saved: true, answered_by: actor.name };
+}
+
+/**
+ * list_applications, with the two AE Queue stages under their one name. Asking for any of the three
+ * names returns the whole queue, so a count can never cover only half of it.
+ */
+export async function listApplications(input: { candidate_id?: unknown; application_stage?: unknown; limit?: unknown }) {
+  const asked = String(input.application_stage ?? "");
+  const wholeQueue = asked === AE_QUEUE_LABEL || asked === AE_QUEUE_FILTER || isAeQueueStage(asked);
+  const limit = Math.min(200, Math.max(1, Number(input.limit ?? 50)));
+  const rows = await query<{ application_stage: string | null; muse_stuck: boolean } & Record<string, unknown>>(
+    `SELECT a.id,a.candidate_id,a.job_id,a.base_resume_id,a.application_stage,a.resume_generation_status,a.applied_at,a.assigned_to,a.created_at,j.title,j.company,j.posted_at,
+        ${museStuckSql("a")} AS muse_stuck
+      FROM applications a LEFT JOIN jobs j ON j.id=a.job_id
+     WHERE ($1='' OR a.candidate_id=$1::uuid) AND ($2::text[] IS NULL OR a.application_stage = ANY($2::text[]))
+     ORDER BY a.created_at DESC LIMIT $3`,
+    [String(input.candidate_id ?? ""), wholeQueue ? [...AE_QUEUE_STAGES] : asked ? [asked] : null, limit],
+  );
+  return rows.map(({ muse_stuck, ...row }) => isAeQueueStage(row.application_stage)
+    ? { ...row, application_stage: AE_QUEUE_LABEL, tags: aeQueueTags({ museStuck: muse_stuck }) }
+    : row);
 }

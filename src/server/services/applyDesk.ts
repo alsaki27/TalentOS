@@ -10,6 +10,7 @@ import { recoveryAvailableForDesk } from "./accountRecoveryBroker";
 import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { requirePortalAccess } from "./portalPermission";
 import { aeQueueScopeSql, museStuckSql } from "@/server/repositories/museStuckSql";
+import { AE_QUEUE_LABEL, isAeQueueStage } from "@/lib/museQueue";
 import { isJobBoardUrl } from "@/lib/museHandover";
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 
@@ -100,7 +101,7 @@ function requisition(row: Row) {
 function describe(row: Row, decision:Decision=row.decision) {
   const [owner,next]=decisions[decision];
   return { application_id:row.id, app_number:row.app_number, employer:clean(row.company), title:clean(row.title),
-    location:clean(row.location), requisition:requisition(row), stage:row.stage, owner, next, decision,
+    location:clean(row.location), requisition:requisition(row), stage:isAeQueueStage(row.stage) ? AE_QUEUE_LABEL : row.stage, owner, next, decision,
     queue:row.returned?"returned":"ready",
     lab_profile:row.registered_pcs>1?"ambiguous":row.registered_pcs===0?"unavailable":"registered",
     assigned:!!row.assigned_to_user_id, assigned_to_me:row.assigned_to_user_id===row.viewer,

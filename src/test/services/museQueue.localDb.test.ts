@@ -196,7 +196,7 @@ describe.skipIf(!url)("Muse and Grunter queues in PostgreSQL", () => {
   it("refuses tickets that are unapproved, not ready, or held by a worker", async () => {
     const person = await candidate("Guard");
     await expect(moveMuseStage(await ticket(person, { pdf: false }), "ready_for_muse", staff)).rejects.toThrow("no approved");
-    await expect(moveMuseStage(await ticket(person, { stage: "ready_for_review" }), "ready_for_muse", staff)).rejects.toThrow("Ready for AE Application first");
+    await expect(moveMuseStage(await ticket(person, { stage: "ready_for_review" }), "ready_for_muse", staff)).rejects.toThrow("AE Queue first");
     const held = await ticket(person);
     await q("INSERT INTO browser_worker_queue_jobs(application_id,queue_lane,status,lease_expires_at) VALUES($1,'ai_apply','leased',now()+interval '5 minutes')", [held]);
     await expect(moveMuseStage(held, "ready_for_muse", staff)).rejects.toThrow("AI Apply is working");

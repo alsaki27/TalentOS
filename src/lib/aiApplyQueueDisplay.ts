@@ -132,7 +132,7 @@ export function aiApplyResetUnavailable(ticket: AiApplyQueueTicket): string | nu
   const hold = handoffHold(activity);
   if (hold) return hold;
   if (ticket.effective_application_stage !== "ready_for_application") {
-    return "Reset requires Ready for AE Application.";
+    return "Reset needs a reviewed ticket on the AE Queue. For a Muse stuck one, press Back to AI Apply first.";
   }
   if (!["needs_human", "failed", "routing_blocked"].includes(activity.status) || activity.reason === "review_handoff_pending") {
     return "Reset is available after a worker attempt has stopped.";

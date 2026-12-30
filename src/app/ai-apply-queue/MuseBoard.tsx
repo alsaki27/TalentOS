@@ -235,7 +235,7 @@ export function MuseBoard() {
                 title={MUSE_PROOF_REQUIRED && !ticket.hasProof ? "Upload proof first" : "Moves the ticket to AE Applied"} onClick={() => markApplied(ticket)}>Mark applied</button>
               {ticket.stage !== "ready_for_application" && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
                 { action: "move", applicationId: ticket.id, to: "ready_for_application" },
-                "Moved to Ready for AE Application.")}>Back to AI Apply</button>}
+                "Moved to the AE Queue, back with AI Apply.")}>Back to AI Apply</button>}
               </>}
             </div></td>
           </tr>;

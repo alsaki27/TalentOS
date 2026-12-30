@@ -208,7 +208,8 @@ function AeTickets() {
           {ae.museStuck ? <>
             <strong>{stuckCategory(ae.stuckReason)}</strong>
             <small className={styles.line}>{ae.stuckReason || "No reason was saved."}</small>
-            {!isAppliedTicket(ticket) && <small className={styles.line}>{ae.handedOver ? "Lab worker: sent."
+            {!isAppliedTicket(ticket) && <small className={styles.line}>{ae.waitingForWorker ? "Waiting for lab worker."
+              : ae.handedOver ? "Lab worker: sent."
               : ae.labBlocker ? `Lab worker: ${HANDOVER_BLOCKERS[ae.labBlocker]}`
               : ae.labBlocker === null ? "Lab worker: can take this ticket." : "Lab worker: could not be checked."}</small>}
           </> : <>
@@ -247,8 +248,8 @@ function AeTickets() {
           onClick={() => markApplied(ticket)}>Mark applied</button>}
         {!applied && stage === GRUNTER_STAGE && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
           { action: "move", applicationId: ticket.id, to: "ready_for_application" }, ae?.museStuck
-            ? "Moved to Ready for AE Application. No worker takes it until you press Send to lab worker."
-            : "Moved to Ready for AE Application. To have a worker try it now, press Reset.", ticket.id)}>Back to AI Apply</button>}
+            ? "Back with AI Apply, still on the AE Queue. No worker takes it until you press Send to lab worker."
+            : "Back with AI Apply, still on the AE Queue. To have a worker try it now, press Reset.", ticket.id)}>Back to AI Apply</button>}
         <Link className={styles.control} href={`/application-queue?applicationId=${ticket.id}`}>Open in App Queue</Link>
       </>;
     },

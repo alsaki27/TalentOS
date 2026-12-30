@@ -1,7 +1,7 @@
 // src/server/repositories/applicationsRepository.ts
 // Data-access abstraction for the applications table.
 
-import { isMuseStage } from "@/lib/museQueue";
+import { AE_QUEUE_FILTER, isMuseStage } from "@/lib/museQueue";
 import { parseQueueSort, type QueueSort } from "@/lib/applicationQueueFilters";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
 import { aiApplyEnrollmentSql } from "@/server/services/aiApplyEnrollment";
@@ -11,7 +11,7 @@ import { aiApplyStateJoins, aiApplyDetailsJoins, aiApplyLatestActivityAt, aiAppl
 import { answerChecksEnabled } from "../services/aiApplyAgents/answerHandoff";
 import type { AiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { isAeQueueView, isAiApplyQueueView } from "@/lib/aiApplyQueueFilters";
-import { aeQueueAppliedSql, aeQueueScopeSql, museStuckSql } from "./museStuckSql";
+import { aeQueueAppliedSql, aeQueueScopeSql, labWorkerWaitingSql, museStuckSql } from "./museStuckSql";
 import { aiApplyJobSourceSql, aiApplyQueueFilterSql } from "./aiApplyQueueFiltersSql";
 import { easyApplyProjectionSql, nativeEasyApplySql } from "./jobEasyApplyRepository";
 import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@/server/services/jobApplicationRouteProjection";
@@ -724,7 +724,7 @@ export async function listApplicationQueue(
   }
   if (idSearchNumber !== null && !Number.isSafeInteger(idSearchNumber)) idSearchNumber = -1;
   const requestedStage = queryParams.stage === "replied" ? "screening" : queryParams.stage || "";
-  const aeStageFilter = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "ready_for_muse", "grunter_apply", "applied"].includes(requestedStage)
+  const aeStageFilter = ["in_ai_pipeline", "ready_for_review", "ready_for_application", "ready_for_muse", "grunter_apply", "applied", AE_QUEUE_FILTER].includes(requestedStage)
     ? requestedStage : "";
   const lifecycleStageFilter = ["screening", "interview", "offer", "rejected", "withdrawn"].includes(requestedStage)
     ? requestedStage : "";
@@ -857,7 +857,7 @@ export async function listApplicationQueue(
     AND ($5 = '' OR a.priority = $5)
     AND ($6 = '' OR a.review_status = $6)
     AND ($7 = '' OR a.candidate_id::text = $7)
-    AND ($8 = '' OR ${effectiveStage} = $8)
+    AND ($8 = '' OR ${effectiveStage} = $8 OR ($8 = '${AE_QUEUE_FILTER}' AND ${effectiveStage} IN ('ready_for_application', 'grunter_apply')))
     AND ($11 = '' OR ${lifecycleStage} = $11)
     AND ($12 = '' OR j.work_mode = $12)
     ${qcStatus ? `AND ${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application') AND ${qcStatus === "not_checked" ? "rq.application_id IS NULL" : "rq.status = $16"}` : ""}
@@ -972,7 +972,8 @@ export async function listApplicationQueue(
         : currentActivitySql(handoffView,"true",queryParams.canOpenPortalCase) : "NULL::jsonb"} AS ai_apply,
       a.assignment_note, a.assignment_due_at, a.priority, a.review_status, a.review_note, a.reviewed_at,
       a.next_action, a.notes, a.applied_at, a.proof_url, a.proof_filename, a.proof_uploaded_at, a.source_type,
-      a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
+      a.ae_stage, ${effectiveStage} AS effective_application_stage, a.ae_stage_updated_at,
+      ${museStuckSql("a")} AS ae_muse_stuck, ${aiEnabled ? labWorkerWaitingSql("a") : "FALSE"} AS ae_waiting_worker, a.ae_stage_updated_by_user_id, a.ae_stage_updated_by_name,
       rq.status AS resume_qc_status, rq.changed_at AS resume_qc_changed_at,
       rq.changed_by_name AS resume_qc_changed_by_name,
       (${effectiveStage} IN ('in_ai_pipeline', 'ready_for_review', 'ready_for_application')) AS resume_qc_eligible,

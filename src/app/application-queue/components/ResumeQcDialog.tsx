@@ -198,7 +198,7 @@ export function ResumeQcDialog({
             borderRadius: 999, padding: "4px 10px", fontSize: 12, fontWeight: 800,
           }}>{currentMeta ? `${currentMeta.icon} ${currentMeta.label}` : "Not checked"}</span>
           {details?.state && <span className="text-muted" style={{ fontSize: 12 }}>Set by {details.state.changed_by_name} · {formatTime(details.state.changed_at)}</span>}
-          {details && !details.eligible && <span className="text-muted" style={{ marginLeft: "auto", fontSize: 12 }}>Editing is available in In AI Pipeline, AE Review Pending, and Ready for AE Application.</span>}
+          {details && !details.eligible && <span className="text-muted" style={{ marginLeft: "auto", fontSize: 12 }}>Editing is available in In AI Pipeline, AE Review Pending, and on the AE Queue (not while Muse stuck).</span>}
         </div>
 
         <nav role="tablist" aria-label="Resume QC notes and activity" style={{ display: "flex", flexShrink: 0, minHeight: 53, alignItems: "end", gap: 6, overflowX: "auto", padding: "12px 24px 0", borderBottom: "1px solid var(--border)" }}>

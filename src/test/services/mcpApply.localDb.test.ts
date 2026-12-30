@@ -116,6 +116,9 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
     const queue = await call("get_apply_queue", { candidate: "sample" });
     expect(queue.map((t: any) => t.application_id).sort()).toEqual([ready, stuck].sort());
     expect(queue[0].approved_resume_url).toContain("/resume-exports/");
+    expect(queue.map((t: any) => t.stage)).toEqual(["AE Queue", "AE Queue"]);
+    expect(queue.find((t: any) => t.application_id === stuck).tags).toEqual(["Muse stuck"]);
+    expect(queue.find((t: any) => t.application_id === ready).tags).toEqual([]);
   });
 
   it("marks applied as the AE, once", async () => {
