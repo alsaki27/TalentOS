@@ -74,7 +74,7 @@ describe("reviewed AI handoff", () => {
   it.each(["queued", "routing_blocked"])("loads pilot controls before Ready and links the %s ticket", async status => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
     // No saved PDF to approve, then a ticket Muse may not take, then the pending AI handoff.
-    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ company: "Acme", eligible: false }).mockResolvedValueOnce({ pending: true });
+    mocks.queryOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ company: "Acme", working: true, easy_apply: true, duplicate: false }).mockResolvedValueOnce({ pending: true });
     mocks.dispatch.mockResolvedValue({ status });
     const response = await patch({ ae_stage: "ready_for_application" });
     expect(response.status).toBe(200);
@@ -86,7 +86,7 @@ describe("reviewed AI handoff", () => {
   it("sends a finished review to Muse instead of AI Apply when Muse may take it", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
     mocks.queryOne.mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ company: "Acme", eligible: true })
+      .mockResolvedValueOnce({ company: "Acme", working: true, easy_apply: false, duplicate: false })
       .mockResolvedValueOnce({ stage: "ready_for_application" })
       .mockResolvedValueOnce({ stage: "ready_for_application", export_id: "current-export", open: true, easy_apply: false, working: true });
     // The move runs as one locked transaction; its last statement returns the moved ticket.
@@ -94,6 +94,35 @@ describe("reviewed AI handoff", () => {
     const response = await patch({ ae_stage: "ready_for_application" });
     expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse", application_stage: "ready_for_muse" });
     expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
+  it("finishes the review and sends to Muse when the AE picks Muse directly", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.queryOne.mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ company: "Acme", working: true, easy_apply: false, duplicate: false })
+      .mockResolvedValueOnce({ stage: "ready_for_application" })
+      .mockResolvedValueOnce({ stage: "ready_for_application", export_id: "current-export", open: true, easy_apply: false, working: true });
+    mocks.transaction.mockResolvedValue([[], [], [{ id: "ticket" }]]);
+    const response = await patch({ ae_stage: "ready_for_muse" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse", application_stage: "ready_for_muse" });
+    expect(mocks.update.mock.calls[0][1]).toMatchObject({ ae_stage: "ready_for_application", ae_reviewed_by_user_id: "staff" });
+  });
+  it("keeps the review and says why when Muse may not take the ticket", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
+    mocks.queryOne.mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ company: "Acme", working: true, easy_apply: true, duplicate: false });
+    const response = await patch({ ae_stage: "ready_for_muse" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ae_stage: "ready_for_application", muse_held_reason: expect.stringContaining("Easy Apply"),
+    });
+  });
+  it("brings both stage fields to Muse when they disagree and the AE picks Muse", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_application", application_stage: "ready_for_muse" });
+    const response = await patch({ ae_stage: "ready_for_muse" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse" });
+    expect(mocks.update.mock.calls[0][1]).toMatchObject({ ae_stage: "ready_for_muse" });
   });
   it("approves the saved résumé PDF before a reviewed ticket enters Ready", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });

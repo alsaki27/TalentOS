@@ -161,8 +161,8 @@ function openCopilotForApplication(item: QueueItem) {
 const AE_STAGE_LABELS: Record<string, string> = {
   in_ai_pipeline: "🤖 In AI Pipeline",
   ready_for_review: "🔍 Ready for AE Review",
-  ready_for_application: "📤 Ready for AE Application",
   ready_for_muse: "🤖 Ready for Muse AI Apply",
+  ready_for_application: "📤 Ready for AE Application",
   grunter_apply: "🧰 AE Queue (Muse stuck)",
   applied: "✅ AE Applied",
 };
@@ -971,7 +971,11 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             return;
           }
         }
-        if (approvalRevision || data.code === "resume_release_required") {
+        // A refusal to send to Muse also shows on the row, where the AE is looking.
+        if (stage === "ready_for_muse") {
+          setResumeStageErrors(prev => ({ ...prev, [id]: error }));
+          setFeedback({ kind: "error", text: error });
+        } else if (approvalRevision || data.code === "resume_release_required") {
           setResumeStageErrors(prev => ({ ...prev, [id]: error }));
         } else {
           setFeedback({ kind: "error", text: error });
@@ -1004,7 +1008,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       } : item));
       const pageCount = updated?.resume_release?.pageCount;
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
-      setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
+      // The review was saved, but Muse may not take this ticket: say why instead of looking unchanged.
+      if (updated?.muse_held_reason) {
+        setResumeStageErrors(prev => ({ ...prev, [id]: `Not sent to Muse: ${updated.muse_held_reason}` }));
+      }
+      setFeedback(updated?.muse_held_reason ? { kind: "error", aiTicket: updated.ai_apply_handoff ? id : undefined,
+        text: `Review saved. Not sent to Muse: ${updated.muse_held_reason} It is in Ready for AE Application.${pageNotice}` }
+        : { kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
         ? `Saved résumé approved and application marked applied.${pageNotice}`
         : `Moved to "${AE_STAGE_LABELS[updated?.ae_stage ?? stage] ?? stage}".${pageNotice}` });
       void refreshQueueInPlace();
@@ -1890,6 +1900,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                     {pendingStages[item.id] && (
                       <div className="queue-stage-meta" role="status">
                         {pendingStages[item.id] === "ready_for_application" ||
+                          (pendingStages[item.id] === "ready_for_muse" && item.ae_stage === "ready_for_review") ||
                           (pendingStages[item.id] === "applied" && item.resume_approval_required)
                           ? "Checking and archiving the Studio PDF…"
                           : "Saving stage…"}
