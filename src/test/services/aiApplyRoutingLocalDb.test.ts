@@ -6074,6 +6074,47 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(await f.runs()).toHaveLength(1);
         expect((await client.query("SELECT source FROM application_stage_history WHERE application_id=$1 AND source='muse_handover'",[f.ticket])).rowCount).toBe(1);
       }));
+      it.each(['verified_destination_duplicate','changed_revision'])(
+        'does not starve a second return on the same PC after %s',kind=>scopedTest(async()=>{
+          const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+          vi.stubEnv('JOB_APPLICATION_ROUTES_ENABLED','verified-external');
+          let change: ReturnType<typeof vi.spyOn> | undefined;
+          try {
+            const first=await backlog(),second=await backlog(),client=db.client!;
+            await client.query('UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1',[second.pc]);
+            await client.query('UPDATE applications SET candidate_id=$2 WHERE id=$1',[second.ticket,first.owner]);
+            await client.query('UPDATE application_resume_versions SET candidate_id=$2 WHERE id=$1',[second.version,first.owner]);
+            await client.query('UPDATE target_jobs SET candidate_id=$2 WHERE job_id=$1',[second.posting,first.owner]);
+            await client.query("UPDATE jobs SET company='Separate employer' WHERE id=$1",[second.posting]);
+            const [blocked,clean]=[first,second].sort((a,b)=>a.ticket.localeCompare(b.ticket));
+            if(kind==='verified_destination_duplicate') {
+              const peer=randomUUID(),posting=randomUUID(),source='https://www.linkedin.com/jobs/view/998877665';
+              await client.query("INSERT INTO jobs(id,company,title,apply_url,is_active) VALUES($1,'Alias feed','Different title',$2,true)",[posting,source]);
+              await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,applied_at)
+                VALUES($1,$2,$3,'applied','applied','applied',now())`,[peer,first.owner,posting]);
+              for(const [job,url] of [[blocked.posting,blocked.url],[posting,source]]) {
+                await client.query(`INSERT INTO job_application_routes(id,job_id,posting_key,source_url,route_kind,destination_url,
+                  destination_status,observation_method,evidence_source,observed_at,route_version)
+                  VALUES($1,$2,job_application_posting_key($3),$3,'external',$4,'verified','ae_override','fixture',now(),1)`,
+                  [randomUUID(),job,url,blocked.url]);
+              }
+            } else {
+              const service=await handover(),original=service.handoverBlockers;
+              change=vi.spyOn(service,'handoverBlockers').mockImplementationOnce(async ids=>{
+                const result=await original(ids);
+                await client.query('UPDATE applications SET updated_at=clock_timestamp() WHERE id=$1',[blocked.ticket]);
+                return result;
+              });
+              expect(await poll(first)).toBeNull();
+              expect((await client.query("SELECT lab_controls->>'aeReturnRecheckCursor' AS cursor FROM browser_worker_queue_workers WHERE id=$1",[first.pc])).rows[0].cursor)
+                .toBe(blocked.ticket);
+            }
+            expect(await poll(first)).toMatchObject({manifest:{applicationId:clean.ticket},jobUrl:clean.url});
+            expect(await blocked.stage()).toBe('grunter_apply');
+            expect(await blocked.runs()).toEqual([]);
+            expect(await clean.runs()).toHaveLength(1);
+          } finally {change?.mockRestore();vi.stubEnv('JOB_APPLICATION_ROUTES_ENABLED',old);}
+        }));
       it("takes an idle automatic return through live final Review without submission or another lease",()=>scopedTest(async()=>{
         const previous=process.env.AI_APPLY_HANDOFF_VIEW_V1;
         vi.stubEnv("AI_APPLY_HANDOFF_VIEW_V1","true");
