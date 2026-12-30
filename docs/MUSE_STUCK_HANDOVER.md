@@ -6,7 +6,7 @@ A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it fr
 
 - A person presses **Send to lab worker** on the row, or **Send eligible to lab worker** for the filtered list. Both work without any switch.
 - Automatic handover is on since 29 December 2026 (`AI_APPLY_MUSE_STUCK_HANDOVER = "true"` in `wrangler.toml`). Set it to `"false"` and deploy to turn it off. It acts when Muse gets stuck, and only when Muse gives a reason.
-- The ticket moves to Ready for AE Application and waits for the first free lab PC that may take it.
+- The ticket moves to `ready_for_application` (still shown as AE Queue) and waits for the first free lab PC that may take it.
 - "Muse stuck" is read from `application_stage_history`, so a handed-over ticket still shows as Muse stuck.
 - A Muse-stuck ticket that someone only moves back to Ready is **not** picked up by the worker on its own. Use the button.
 

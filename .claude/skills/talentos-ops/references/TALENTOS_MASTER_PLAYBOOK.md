@@ -318,7 +318,8 @@ withdrawn, on_hold, closed
 |---|---|---|
 | `in_ai_pipeline` | AI is generating/validating the packet | wait, inspect errors, or retry |
 | `ready_for_review` | packet exists, needs human quality review | read job, score, findings, tailored resume |
-| `ready_for_application` | human review passed | confirm final packet and submit |
+| `ready_for_application` | human review passed; shown as AE Queue | confirm final packet and submit |
+| `grunter_apply` | AE Queue, often returned by Muse | check the reason, then apply or hand off |
 | `applied` | submission completed/verified | record applied time, evidence, follow-up |
 | `screening` | employer screening known | add interview/screening details |
 | `interview` | interview scheduled/confirmed | capture date, interviewer, prep notes |

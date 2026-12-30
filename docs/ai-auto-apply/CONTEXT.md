@@ -522,7 +522,7 @@ Unknown routes and profile drift create durable cases deduplicated by origin, ro
 
 ## Reviewed tickets and live queue (2026-12-20)
 
-Ready for AE Application is the handoff point. AE Applied records a completed application. The review write reads the automation controls even on a cold instance and saves an eligible handoff with the stage change. The save response links to the exact AI activity after dispatch. Automation and pilot enrollment remain independent of PC setup.
+`ready_for_application` (shown as AE Queue) is the handoff point. AE Applied records a completed application. The review write reads the automation controls even on a cold instance and saves an eligible handoff with the stage change. The save response links to the exact AI activity after dispatch. Automation and pilot enrollment remain independent of PC setup.
 
 For each new lab, register a dedicated worker with a unique key. Bind each candidate ID to the correct browser profile. Provision any required credential access, advertise the approved destinations, and confirm the running PC reports every expected profile. Automatic ATS dispatch and backlog discovery count matching PCs seen within five minutes. Two eligible PCs for the same candidate and destination require resolution. A new worker can discover previously blocked eligible tickets on its idle poll. A manual takeover, an attempted job or a submission stays protected.
 

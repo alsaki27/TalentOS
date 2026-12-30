@@ -78,7 +78,9 @@ Things the AE can say:
 
 For a form question, Claude reads `get_ticket_answers` first and asks the AE about anything it does not cover. A saved reply stays on that ticket. To reuse an answer on other applications, approve it in TalentOS.
 
-`mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (Ready for AE Application or the AE queue) with an approved résumé PDF, and records the AE named on the key. Tickets in the Muse Apply Queue are not listed, and the apply tools and stage changes refuse them.
+**AE Queue.** The stored stages `ready_for_application` and `grunter_apply` are one queue. `get_apply_queue` and `list_applications` report both as `AE Queue`, with tags such as `Muse stuck`, `Easy Apply` or `waiting for lab worker`. Asking `list_applications` for either stored value, `AE Queue` or `ae_queue` returns the whole queue. Stage changes still take and write the stored values.
+
+`mark_applied` records a submission the AE has already made; it does not submit anything. It accepts only reviewed tickets (on the AE Queue) with an approved résumé PDF, and records the AE named on the key. Tickets in the Muse Apply Queue are not listed, and the apply tools and stage changes refuse them.
 
 The skill in `.claude/skills/talentos-apply-desk` holds the working rules for a chat on this connector.
 
