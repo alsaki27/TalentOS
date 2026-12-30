@@ -9,6 +9,7 @@ import { approvedLoginEmail } from "./candidateAccountEmail";
 import { recoveryAvailableForDesk } from "./accountRecoveryBroker";
 import { isWorkdayAccountAutomationAllowed } from "./workdayAccounts";
 import { requirePortalAccess } from "./portalPermission";
+import { aeQueueScopeSql, museStuckSql } from "@/server/repositories/museStuckSql";
 import { isJobBoardUrl } from "@/lib/museHandover";
 import { isExcludedRecoveryPortal } from "@/lib/ai/ai-apply-agents/recoveryLinkSelector";
 
@@ -32,6 +33,10 @@ const decisions = {
   capacity: ["assistant","Wait for a free registered candidate profile. Do not create a competing worker request."],
   resume: ["ae","Approve the correct PDF revision for this ticket before preparation."],
   working: ["lab","Track the existing request. The worker stops at review."],
+  ae_return: ["ae","Check this returned ticket in the AE Queue. Resolve the blocker there before any handoff."],
+  waiting_lab: ["lab","Already handed off. Wait for the registered candidate PC to pick it up. Do not send it again."],
+  ambiguous_pc: ["ae","Multiple PCs have this candidate enabled. Confirm the dedicated PC in Lab Controls before handoff."],
+  no_pc: ["ae","No enabled PC has this candidate. Check the dedicated profile in Lab Controls."],
   existing_handoff: ["ae","Inspect the existing TalentOS handoff. It already has a routing decision."],
   outside_pilot: ["ae","The ticket is outside the enabled rollout."],
   review_required: ["ae","Check job availability and finish the application review."],
@@ -55,17 +60,19 @@ type Row = {
   policy: {origin: string; portal:string; jobUrl:string}|null;
   recovery_state: string|null; recovery_kind: string|null; export_id: string|null;
   viewer:string; staff_id:string|null; portal_access_id:string|null; playbook_required:boolean|null;
+  registered_pcs:number; returned:boolean; pending_return:boolean;
   recovering:boolean; recovery_limited:boolean; review_live:boolean;
 };
 const safeCode = (s: string|null) => s && /^[a-z_]{1,80}$/.test(s) ? s : null;
 const clean = (s: string|null) => s?.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0,150) || null;
 
-async function rows(actor: string, id?: string, cursor?: string, limit = 1) {
+async function rows(actor: string, id?: string, cursor?: string, limit = 1, queue="all") {
   if (!deskEnabled()) throw new DeskError("Apply Desk is disabled.",404);
   if (!deskUuid.test(actor) || (id!==undefined && !deskUuid.test(id)) || (cursor!==undefined && !deskUuid.test(cursor)))
     throw new DeskError("Invalid ticket or cursor.",400);
   await refreshAutomationSnapshot();
-  const filter = id ? "a.id=$3" : "COALESCE(a.application_stage,a.ae_stage)='ready_for_application' AND ($3::uuid IS NULL OR a.id>$3)";
+  const group = queue==="all" ? "" : queue==="returned" ? `AND ${museStuckSql("a")}` : `AND NOT ${museStuckSql("a")}`;
+  const filter = id ? "a.id=$3" : `${aeQueueScopeSql} ${group} AND ($3::uuid IS NULL OR a.id>$3)`;
   const statement=deskRowsSql(browserQueueSnapshotSql,"$1","$2",filter,!id);
   return query<Row>(`SELECT * FROM (${statement}) desk ORDER BY id`,
     [actor,JSON.stringify(deskPolicies()),id ?? cursor ?? null,...(id ? [] : [limit])]);
@@ -94,15 +101,18 @@ function describe(row: Row, decision:Decision=row.decision) {
   const [owner,next]=decisions[decision];
   return { application_id:row.id, app_number:row.app_number, employer:clean(row.company), title:clean(row.title),
     location:clean(row.location), requisition:requisition(row), stage:row.stage, owner, next, decision,
+    queue:row.returned?"returned":"ready",
+    lab_profile:row.registered_pcs>1?"ambiguous":row.registered_pcs===0?"unavailable":"registered",
     assigned:!!row.assigned_to_user_id, assigned_to_me:row.assigned_to_user_id===row.viewer,
     review_tab_current:!!row.review_live,
     run_id:row.run_id, run_status:row.run_status, reason:safeCode(row.handoff ?? row.run_reason),
     approved_pdf:!!row.export_id, portal:row.policy?.portal ?? null, revision:row.revision_key };
 }
 
-export async function deskInbox(actor:string, limit=10, cursor?:string) {
+export async function deskInbox(actor:string, limit=10, cursor?:string, queue="all") {
+  if (!["all","ready","returned"].includes(queue)) throw new DeskError("Invalid queue.",400);
   if(!Number.isSafeInteger(limit) || limit<1 || limit>25) throw new DeskError("Limit must be 1 to 25.",400);
-  const page=await rows(actor,undefined,cursor,limit+1);
+  const page=await rows(actor,undefined,cursor,limit+1,queue);
   const paused=await isAiApplyPaused();
   return { paused, tickets:page.slice(0,limit).map(r=>describe(r,paused && r.decision==="check_preparation"?"paused":r.decision)),
     next_cursor:page.length>limit?page[limit-1].id:null };
@@ -142,6 +152,13 @@ async function broker(row:Row) {
 
 async function evaluate(actor:string,row:Row) {
   let decision=row.decision, blocker:string|null=null;
+  if (decision==="ae_return") {
+    // Never include the free-text reason. Reuse the exact decision behind the
+    // AE Queue button, which also checks earlier work and possible submission.
+    const {handoverBlockers}=await import("./museHandoverService");
+    const check=await handoverBlockers([row.id]);
+    blocker=check.has(row.id)?check.get(row.id) ?? null:"staff_review";
+  }
   if (decision==="check_preparation") {
     if(await isAiApplyPaused()) decision="paused";
     else if (!row.policy || !exactPublicHttpsUrl(row.policy.jobUrl) || isJobBoardUrl(row.policy.jobUrl)) decision="research";
@@ -156,7 +173,10 @@ async function evaluate(actor:string,row:Row) {
     }
   }
   const account=await broker(row);
-  return {...describe(row,decision),blocker:safeCode(blocker),account,
+  const returnedNext=decision==="ae_return" ? blocker===null
+    ? "Open the AE Queue to review the returned ticket and use Send to lab worker once if still eligible."
+    : "Resolve the listed blocker in the AE Queue. Do not resend the ticket." : undefined;
+  return {...describe(row,decision),...(returnedNext?{next:returnedNext}:{}),blocker:safeCode(blocker),account,
     destination_host:row.policy ? new URL(row.policy.origin).hostname : null,
     change: row.decision!=="check_preparation"?null : row.run_reason==="employer_sign_in_required"?"confirmed_login_after_stop":
       row.run_reason==="approved_pdf_unavailable"?"new_approved_export":row.handoff?"verified_route_after_stop":"first_preparation",
@@ -170,7 +190,7 @@ export async function deskDetail(actor:string,id:string) {
 export async function deskStaffPreview(actor:string,id:string) {
   const row=await one(actor,id);
   return {...await evaluate(actor,row), candidate:clean(row.candidate_name), candidate_id:row.candidate_id,
-    pdf_export:row.export_id, worker:row.available_worker, staff_id:row.staff_id, destination:row.policy?.jobUrl ?? null};
+    pdf_export:row.export_id, worker:row.registered_pcs===1?row.available_worker:null, staff_id:row.staff_id, destination:row.policy?.jobUrl ?? null};
 }
 
 export async function deskConfirm(actor:string,id:string,revision:string) {

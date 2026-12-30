@@ -1,7 +1,7 @@
 import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPreflight";
 import { visualCandidates, visualCandidateSql } from "./visualCasePreview";
 import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, routingPortalPermission, permissionSourceSql, reviewedGenericPreparationEnabled } from "./portalPermission";
-import { labCapacity, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
+import { enabledLabCount, labCapacity, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
@@ -947,10 +947,11 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
     JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
     JOIN jobs j ON j.id=a.job_id
     ${route.join}
-    JOIN LATERAL (SELECT r.id FROM browser_worker_queue_routing_events r
+    JOIN LATERAL (SELECT r.id,r.idempotency_key LIKE 'muse-stuck:%' AS "dedicatedReturn" FROM browser_worker_queue_routing_events r
       WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
+      AND (e."dedicatedReturn" IS NOT TRUE OR ${enabledLabCount("a.candidate_id")}=1)
       ${scope ? "AND a.id=ANY($6::uuid[])" : ""}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}

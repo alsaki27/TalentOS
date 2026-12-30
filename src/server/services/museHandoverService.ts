@@ -11,7 +11,7 @@ import { pickupRoute } from "@/server/services/aiApplyRoutingService";
 import { isAiApplyPaused, isAutomationEffective, refreshAutomationSnapshot } from "@/server/services/automationControls";
 import { configuredBrowserRoutePolicies, preparationCapabilitySql } from "@/server/services/browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot } from "@/server/services/browserWorkerQueueService";
-import { labProfileEnabled } from "@/server/services/labControlSql";
+import { enabledLabCount, labProfileEnabled } from "@/server/services/labControlSql";
 import { APPLIED_OR_QUEUED_ELSEWHERE, linkedInEasyApply } from "@/server/services/museQueueService";
 import { listVeryLargeCompanies } from "@/server/services/veryLargeCompanyService";
 
@@ -98,6 +98,8 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
           WHERE a.id = $1 AND ${STAGE} IN ('grunter_apply', 'ready_for_application') AND ${OPEN}
             AND ${museStuckSql("a")} AND NOT ${museHandedOverSql("a")} AND NOT ${unconfirmedSubmissionSql("a")}
             AND NOT ${EARLIER_RUN} AND NOT (${aiApplyManualTakeoverSql("a")})
+            AND ${enabledLabCount("a.candidate_id")}=1
+            AND NOT EXISTS (SELECT FROM muse_claims mc WHERE mc.application_id=a.id)
        ), moved AS (
          UPDATE applications a SET application_stage = 'ready_for_application', ae_stage = 'ready_for_application',
            status = 'in_progress', application_stage_changed_at = now(), application_stage_changed_by_user_id = $2,

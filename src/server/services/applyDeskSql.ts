@@ -1,9 +1,9 @@
 import { currentReviewTabSql, aiApplyManualTakeoverSql, unconfirmedSubmissionSql } from "@/server/repositories/aiApplyQueueProjection";
-import { museStuckHeldSql } from "@/server/repositories/museStuckSql";
+import { museStuckHeldSql, museStuckSql } from "@/server/repositories/museStuckSql";
 import { aiApplyEnrollmentSql } from "./aiApplyEnrollment";
 import { browserPolicySiteJoin, configuredAtsPreparationPolicies, preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { applicationRouteUrlSql, jobApplicationRouteJoinSql, jobApplicationRoutesEnabled, verifiedExternalRoutesOnly } from "./jobApplicationRouteProjection";
-import { labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
+import { enabledLabCount, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { sameOpeningSql } from "./ticketGate";
 import { glassdoorEvidenceSql } from "./portalPermission";
 import type { browserQueueSnapshotSql } from "./browserWorkerQueueService";
@@ -42,7 +42,7 @@ export function deskRowsSql(snapshot: typeof browserQueueSnapshotSql, actor: str
     JOIN candidates c ON c.id=a.candidate_id AND c.status='active' AND c.pipeline_stage='applying'
     JOIN jobs j ON j.id=a.job_id
     WHERE ${filter} AND a.source_type IS DISTINCT FROM 'custom_interview'
-      AND ${ready} IN ('ready_for_application','applied')
+      AND ${ready} IN ('ready_for_application','grunter_apply','applied')
     ORDER BY a.id LIMIT ${page ? "$4" : "1"}
   ), scoped AS MATERIALIZED (
     SELECT a.id, a.candidate_id, a.job_id, a.assigned_to_user_id, a.app_number, a.review_status, a.ae_reviewed_at,
@@ -75,9 +75,12 @@ export function deskRowsSql(snapshot: typeof browserQueueSnapshotSql, actor: str
         WHERE r.candidate_id=a.candidate_id AND r.portal_origin=site.policy->>'origin'
           AND r.requested_at>=now()-interval '24 hours') AS recovery_limited,
       lab.id AS available_worker,
+      ${enabledLabCount("a.candidate_id")} AS registered_pcs,
+      ${museStuckSql("a")} AS returned,
+      ${museStuckHeldSql("a")} AS pending_return,
       (${aiApplyEnrollmentSql("a")}) IS TRUE AS enrolled,
       (${unconfirmedSubmissionSql("a")} OR ai_visual_uncertain(a.id)) AS uncertain,
-      (ai_apply_packet_held(a.id) OR ${aiApplyManualTakeoverSql("a")} OR ${museStuckHeldSql("a")} OR
+      (ai_apply_packet_held(a.id) OR ${aiApplyManualTakeoverSql("a")} OR
          EXISTS (SELECT 1 FROM muse_claims k WHERE k.application_id=a.id)) AS held,
       EXISTS (SELECT 1 FROM applications o JOIN jobs oj ON oj.id=o.job_id
         WHERE o.id<>a.id AND o.candidate_id=a.candidate_id
@@ -135,6 +138,9 @@ export function deskRowsSql(snapshot: typeof browserQueueSnapshotSql, actor: str
       WHEN run_status='queued' AND (pickup_expired OR NOT enrolled) THEN 'inspect_queue'
       WHEN run_status IN ('leased','queued') THEN 'working'
       WHEN assigned_to_user_id IS NOT NULL AND assigned_to_user_id<>viewer THEN 'assigned_elsewhere'
+      WHEN pending_return OR stage='grunter_apply' THEN 'ae_return'
+      WHEN handoff='staff_reset_waiting_worker' AND returned THEN
+        CASE WHEN registered_pcs>1 THEN 'ambiguous_pc' WHEN registered_pcs=0 THEN 'no_pc' ELSE 'waiting_lab' END
       WHEN duplicate THEN 'duplicate'
       WHEN job_open IS NOT TRUE OR NOT reviewer_active OR
         (review_status='approved' OR (review_status='not_required' AND ae_reviewed_at IS NOT NULL)) IS NOT TRUE THEN 'review_required'
@@ -154,6 +160,8 @@ export function deskRowsSql(snapshot: typeof browserQueueSnapshotSql, actor: str
       WHEN run_reason='employer_sign_in_required' AND (confirmed_at>completed_at) IS NOT TRUE
         THEN CASE WHEN recovery_state IN ('failed','expired') THEN 'verify' ELSE 'account' END
       WHEN run_reason='approved_pdf_unavailable' AND (export_id<>prior_export) IS NOT TRUE THEN 'resume'
+      WHEN registered_pcs>1 THEN 'ambiguous_pc'
+      WHEN registered_pcs=0 THEN 'no_pc'
       WHEN available_worker IS NULL THEN 'capacity'
       ELSE 'check_preparation' END AS decision
     FROM scoped

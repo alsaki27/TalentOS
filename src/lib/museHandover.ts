@@ -42,6 +42,7 @@ export const HANDOVER_BLOCKERS = {
   ats_off: "ATS form preparation is switched off.",
   employer_link_needed: "Employer link needed. The worker does not apply on job boards.",
   site_not_supported: "Site not supported. The lab worker cannot fill this form.",
+  multiple_worker_pcs: "More than one PC has this candidate enabled. Confirm the dedicated PC in Lab Controls.",
   no_worker_pc: "No lab PC has this candidate's profile.",
   site_not_on_pc: "Site not switched on for the candidate's lab PC.",
 } as const;
@@ -97,6 +98,7 @@ export function handoverBlocker(facts: HandoverFacts): HandoverBlocker | null {
   const supported = facts.portal === "public" ? facts.reviewedPublicForm : WORKER_FORM_PORTALS.includes(facts.portal ?? "");
   if (!supported) return "site_not_supported";
   if (!facts.candidatePcs) return "no_worker_pc";
+  if (facts.candidatePcs > 1) return "multiple_worker_pcs";
   if (!facts.sitePcs) return "site_not_on_pc";
   return null;
 }

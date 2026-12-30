@@ -70,8 +70,8 @@ function tool(name:string,description:string,properties:Record<string,unknown>=t
     securitySchemes,_meta:{securitySchemes}};
 }
 const tools=[
-  tool("get_apply_inbox","List assigned ready tickets, their current owner and next check. Follow next_cursor for more.",
-    {limit:{type:"integer",minimum:1,maximum:25},cursor:uuid},[]),
+  tool("get_apply_inbox","List authorized AE Queue tickets, including Ready and returned work. Filter by queue and follow next_cursor.",
+    {limit:{type:"integer",minimum:1,maximum:25},cursor:uuid,queue:{type:"string",enum:["all","ready","returned"]}},[]),
   tool("explain_apply_ticket","Diagnose the current blocker, ownership, application evidence and worker outcome."),
   tool("check_employer_link","Compare an independently researched public employer posting to this ticket. Does not visit or save it.",
     {...ticket,url:{type:"string",format:"uri",maxLength:2048}}),
@@ -88,7 +88,8 @@ async function call(actor:string,origin:string,params:Record<string,unknown>) {
   if(definition.name==="get_apply_inbox") {
     if((args.limit!==undefined && typeof args.limit!=="number") || (args.cursor!==undefined && typeof args.cursor!=="string"))
       throw new DeskError("Invalid page.",400);
-    return deskInbox(actor,args.limit as number|undefined,args.cursor as string|undefined);
+    if(args.queue!==undefined && typeof args.queue!=="string") throw new DeskError("Invalid queue.",400);
+    return deskInbox(actor,args.limit as number|undefined,args.cursor as string|undefined,args.queue);
   }
   const id=args.application_id;
   if(typeof id!=="string" || !deskUuid.test(id)) throw new DeskError("Invalid ticket.",400);
@@ -101,7 +102,8 @@ async function call(actor:string,origin:string,params:Record<string,unknown>) {
     next:detail.next,account:detail.account,change:detail.change};
   if(definition.name==="preview_preparation") return {...detail,
     review_url:detail.can_prepare ? origin+"/ai-apply-queue/desk?applicationId="+id+"&revision="+detail.revision : null};
-  const ticket_url=detail.run_id ? origin+"/ai-apply-queue?run="+detail.run_id :
+  const ticket_url=detail.decision==="ae_return" ? origin+"/ai-apply-queue/ae"+(detail.app_number?"?search="+encodeURIComponent("A#"+detail.app_number):"") :
+    detail.run_id ? origin+"/ai-apply-queue?run="+detail.run_id :
     origin+"/application-queue?applicationId="+detail.application_id;
   return {...detail,ticket_url};
 }
@@ -131,7 +133,7 @@ export async function handleDeskMcp(request:Request) {
     case "initialize": {
       const versions=["2025-11-25","2025-06-18","2025-03-26"];
       return result({protocolVersion:versions.find(v=>v===params.protocolVersion) ?? versions[0],
-        capabilities:{tools:{}},serverInfo:{name:"talentos-apply-desk",version:"0.3.0"}});
+        capabilities:{tools:{}},serverInfo:{name:"talentos-apply-desk",version:"0.3.1"}});
     }
     case "ping": return result({});
     case "tools/list": return result({tools});

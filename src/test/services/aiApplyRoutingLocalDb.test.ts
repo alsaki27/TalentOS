@@ -5634,6 +5634,72 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         return f;
       }
 
+      it("includes assigned Ready and returned tickets without taking an active Muse claim",async()=>{
+        const {deskDetail,deskInbox,deskConfirm}=await desk();
+        const a=await fixture(), b=await museTicket(), ae=randomUUID();
+        const client=db.client!;
+        await client.query("INSERT INTO profiles(user_id,role) VALUES($1,'application_engineer')",[ae]);
+        await client.query("UPDATE applications SET assigned_to_user_id=$1 WHERE id=ANY($2::uuid[])",[ae,[a.ticket,b.ticket]]);
+        expect((await deskInbox(ae)).tickets.map(t=>t.application_id)).toEqual([a.ticket]);
+        await expect(deskDetail(ae,b.ticket)).rejects.toMatchObject({status:404});
+        await expect(deskConfirm(ae,b.ticket,"a".repeat(64))).rejects.toMatchObject({status:404});
+        const old=process.env.AI_APPLY_MUSE_STUCK_HANDOVER;
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+        try {
+          await b.stuck("Submission may have succeeded. Private fixture text.");
+          expect((await deskInbox(ae)).tickets).toHaveLength(2);
+          expect((await deskInbox(ae,10,undefined,"ready")).tickets.map(t=>t.application_id)).toEqual([a.ticket]);
+          expect((await deskInbox(ae,10,undefined,"returned")).tickets.map(t=>t.application_id)).toEqual([b.ticket]);
+          await expect(deskInbox(ae,10,undefined,"other")).rejects.toMatchObject({status:400});
+          const hold=await deskDetail(ae,b.ticket);
+          expect(hold).toMatchObject({owner:"ae",decision:"ae_return",queue:"returned",blocker:"may_be_submitted",can_prepare:false});
+          expect(JSON.stringify(hold)).not.toContain("Private fixture text");
+          await expect(deskConfirm(ae,b.ticket,hold.revision)).rejects.toMatchObject({status:409});
+          expect(await b.runs()).toHaveLength(0);
+        } finally {vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER",old);}
+      });
+
+      it("pins each ticket to its own candidate PC and refuses stale, ambiguous or unavailable assignments",async()=>{
+        const {deskDetail,deskConfirm,deskStaffPreview}=await desk();
+        const a=await fixture(),b=await fixture(),client=db.client!;
+        const first=await deskStaffPreview(actor,a.ticket);
+        expect(first).toMatchObject({worker:a.pc,lab_profile:"registered",can_prepare:true});
+        expect(await deskStaffPreview(actor,b.ticket)).toMatchObject({worker:b.pc,can_prepare:true});
+        await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$2::uuid,$3::uuid] WHERE id=$1",[b.pc,b.owner,a.owner]);
+        expect(await deskDetail(actor,a.ticket)).toMatchObject({decision:"ambiguous_pc",can_prepare:false});
+        await expect(deskConfirm(actor,a.ticket,first.revision)).rejects.toMatchObject({status:409});
+        await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$2::uuid] WHERE id=$1",[b.pc,b.owner]);
+        await client.query("UPDATE browser_worker_queue_workers SET last_seen_at=now()-interval '10 minutes' WHERE id=$1",[a.pc]);
+        expect(await deskDetail(actor,a.ticket)).toMatchObject({decision:"capacity",can_prepare:false});
+        await expect(deskConfirm(actor,a.ticket,first.revision)).rejects.toMatchObject({status:409});
+        await client.query("UPDATE browser_worker_queue_workers SET last_seen_at=now() WHERE id=$1",[a.pc]);
+        for (const item of [a,b]) await deskConfirm(actor,item.ticket,(await deskDetail(actor,item.ticket)).revision);
+        for (const item of [b,a]) {
+          expect(await item.poll()).toMatchObject({manifest:{applicationId:item.ticket}});
+          const result=await client.query("SELECT worker_id,candidate_id FROM browser_worker_queue_jobs WHERE application_id=$1",[item.ticket]);
+          expect(result.rows).toEqual([{worker_id:item.pc,candidate_id:item.owner}]);
+        }
+      });
+
+      it("keeps automatic returns on their dedicated PC, including a duplicate registration before pickup",async()=>{
+        const {deskDetail}=await desk();
+        const a=await museTicket(), b=await museTicket(), client=db.client!;
+        const old=process.env.AI_APPLY_MUSE_STUCK_HANDOVER;
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+        try {
+          await a.stuck();
+          expect(await deskDetail(actor,a.ticket)).toMatchObject({queue:"returned",decision:"waiting_lab",owner:"lab",can_prepare:false});
+          await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$2::uuid,$3::uuid] WHERE id=$1",[b.pc,b.owner,a.owner]);
+          expect(await deskDetail(actor,a.ticket)).toMatchObject({decision:"ambiguous_pc",can_prepare:false});
+          expect(await a.poll()).toBeNull();
+          expect(await a.runs()).toHaveLength(0);
+          await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$2::uuid] WHERE id=$1",[b.pc,b.owner]);
+          expect(await b.poll()).toBeNull();
+          expect(await a.poll()).toMatchObject({manifest:{applicationId:a.ticket}});
+          expect(await a.runs()).toHaveLength(1);
+        } finally {vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER",old);}
+      });
+
       it("checks public URLs, restricts staff access and rejects stale ownership even under lock", async () => {
         const {deskDetail,deskConfirm,deskCheckLink,deskInbox} = await desk();
         const f = await fixture();

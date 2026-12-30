@@ -20,3 +20,11 @@ export function labPreparationProfileFree(worker: string, candidate: string) {
   return `NOT EXISTS (SELECT FROM browser_worker_queue_jobs occupied
     WHERE occupied.worker_id=${worker}.id AND occupied.status='leased' AND occupied.candidate_id=${candidate})`;
 }
+
+// A dedicated candidate must have one enabled registration, independent of
+// which PC is online or supports the target site. Never pick a PC by UUID.
+export function enabledLabCount(candidate: string) {
+  return `(SELECT count(*)::int FROM browser_worker_queue_workers registered
+    WHERE registered.revoked_at IS NULL AND ${candidate}=ANY(registered.advertised_candidate_ids)
+      AND ${labProfileEnabled("registered",candidate)})`;
+}
