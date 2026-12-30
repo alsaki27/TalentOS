@@ -117,6 +117,13 @@ describe("reviewed AI handoff", () => {
       ae_stage: "ready_for_application", muse_held_reason: expect.stringContaining("Easy Apply"),
     });
   });
+  it("brings both stage fields to Muse when they disagree and the AE picks Muse", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_application", application_stage: "ready_for_muse" });
+    const response = await patch({ ae_stage: "ready_for_muse" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ae_stage: "ready_for_muse" });
+    expect(mocks.update.mock.calls[0][1]).toMatchObject({ ae_stage: "ready_for_muse" });
+  });
   it("approves the saved résumé PDF before a reviewed ticket enters Ready", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "ready_for_review", application_stage: "ready_for_review" });
     mocks.queryOne.mockResolvedValueOnce(source).mockResolvedValueOnce({ id: "version" });

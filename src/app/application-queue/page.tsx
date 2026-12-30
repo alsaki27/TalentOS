@@ -971,7 +971,11 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             return;
           }
         }
-        if (approvalRevision || data.code === "resume_release_required") {
+        // A refusal to send to Muse also shows on the row, where the AE is looking.
+        if (stage === "ready_for_muse") {
+          setResumeStageErrors(prev => ({ ...prev, [id]: error }));
+          setFeedback({ kind: "error", text: error });
+        } else if (approvalRevision || data.code === "resume_release_required") {
           setResumeStageErrors(prev => ({ ...prev, [id]: error }));
         } else {
           setFeedback({ kind: "error", text: error });
@@ -1005,6 +1009,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       const pageCount = updated?.resume_release?.pageCount;
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
       // The review was saved, but Muse may not take this ticket: say why instead of looking unchanged.
+      if (updated?.muse_held_reason) {
+        setResumeStageErrors(prev => ({ ...prev, [id]: `Not sent to Muse: ${updated.muse_held_reason}` }));
+      }
       setFeedback(updated?.muse_held_reason ? { kind: "error", aiTicket: updated.ai_apply_handoff ? id : undefined,
         text: `Review saved. Not sent to Muse: ${updated.muse_held_reason} It is in Ready for AE Application.${pageNotice}` }
         : { kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release

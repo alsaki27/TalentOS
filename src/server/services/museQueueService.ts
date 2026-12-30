@@ -61,9 +61,10 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
   );
   if (!ticket) throw new MuseQueueError("Application not found", 404);
   if (!canMoveMuseStage(ticket.stage, to)) {
-    throw new MuseQueueError(to === MUSE_STAGE
-      ? "Move the ticket to Ready for AE Application first, then send it to Muse."
-      : "This ticket cannot move there from its current stage.");
+    throw new MuseQueueError(to !== MUSE_STAGE ? "This ticket cannot move there from its current stage."
+      : !ticket.open ? "This ticket is already applied or closed."
+      : ticket.stage === "in_ai_pipeline" ? "The résumé is still in the AI pipeline. Pick Muse once it reaches Ready for AE Review."
+      : "Move the ticket to Ready for AE Application first, then send it to Muse.");
   }
   if (!ticket.open) throw new MuseQueueError("This ticket is already applied or closed.");
   if (to === MUSE_STAGE && !ticket.working) {
