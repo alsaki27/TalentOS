@@ -22,6 +22,10 @@ import {
 import { LegacyPageFitBatch, type LegacyPageFitResult } from "./components/LegacyPageFitBatch";
 import { LinkedInWorkerSetup, type RegisteredBrowserWorker } from "./components/LinkedInWorkerActions";
 import { QueueBrowserActions } from "./components/QueueBrowserActions";
+import {
+  QueueStageControl, QUEUE_STAGE_LABELS as AE_STAGE_LABELS,
+  queueStagePresentation, queueStageSaveMessage, readQueueStageResponse,
+} from "./components/QueueStageControl";
 import { JobPostingLinks, RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
@@ -158,15 +162,6 @@ function openCopilotForApplication(item: QueueItem) {
 // and managers can move a ticket between any of these (see PATCH /api/applications/[id]),
 // which auto-advances in_ai_pipeline -> ready_for_review on its own once Final
 // Polish finishes; the rest is a manual toggle either role can drive.
-const AE_STAGE_LABELS: Record<string, string> = {
-  in_ai_pipeline: "🤖 In AI Pipeline",
-  ready_for_review: "🔍 Ready for AE Review",
-  ready_for_application: "📤 Ready for AE Application",
-  ready_for_muse: "🤖 Ready for Muse AI Apply",
-  grunter_apply: "🧰 AE Queue (Muse stuck)",
-  applied: "✅ AE Applied",
-};
-
 const STAGE_FILTER_LABELS: Record<string, string> = {
   ...AE_STAGE_LABELS,
   screening: "📞 Screening",
@@ -174,15 +169,6 @@ const STAGE_FILTER_LABELS: Record<string, string> = {
   offer: "🎉 Offer",
   rejected: "❌ Rejected",
   withdrawn: "🚫 Withdrawn",
-};
-
-const AE_STAGE_STYLES: Record<string, { background: string; border: string; color: string }> = {
-  in_ai_pipeline: { background: "rgba(139,92,246,0.16)", border: "rgba(139,92,246,0.55)", color: "#c4b5fd" },
-  ready_for_review: { background: "rgba(245,158,11,0.16)", border: "rgba(245,158,11,0.55)", color: "#fbbf24" },
-  ready_for_application: { background: "rgba(14,165,233,0.16)", border: "rgba(14,165,233,0.55)", color: "#7dd3fc" },
-  ready_for_muse: { background: "rgba(168,85,247,0.16)", border: "rgba(168,85,247,0.55)", color: "#d8b4fe" },
-  grunter_apply: { background: "rgba(249,115,22,0.16)", border: "rgba(249,115,22,0.55)", color: "#fdba74" },
-  applied: { background: "rgba(16,185,129,0.16)", border: "rgba(16,185,129,0.55)", color: "#6ee7b7" },
 };
 
 const RESUME_QC_STYLES: Record<"qualified" | "doubt" | "unqualified", { background: string; border: string; color: string; label: string }> = {
@@ -949,6 +935,12 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   }
 
   async function changeAeStage(id: string, stage: string, approvalRevision?: string) {
+    const currentItem = items.find(item => item.id === id);
+    const currentStage = currentItem && queueStagePresentation(currentItem);
+    if (currentStage?.conflict || currentStage?.unknown) {
+      setFeedback({ kind: "error", text: "Check the ticket history with a manager before changing the stage." });
+      return;
+    }
     setPendingStages(prev => ({ ...prev, [id]: stage }));
     setFeedback(null);
     try {
@@ -976,13 +968,19 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         } else {
           setFeedback({ kind: "error", text: error });
         }
-        if (data.code === "application_stage_changed" || data.code === "resume_release_changed" || data.code === "resume_pdf_updating") {
+        if (data.code === "application_stage_changed" || data.code === "application_stage_conflict" || data.code === "resume_release_changed" || data.code === "resume_pdf_updating") {
           void refreshQueueInPlace();
         }
         return;
       }
       const updated = await res.json().catch(() => null);
       notifyAiApplyQueue();
+      const returnedStage = readQueueStageResponse(updated);
+      if (!returnedStage) {
+        setFeedback({ kind: "error", text: "TalentOS accepted the update but returned no valid stage. The queue is refreshing. Check the recorded stage before another change." });
+        void refreshQueueInPlace();
+        return;
+      }
       setResumeStageErrors(prev => {
         if (!(id in prev)) return prev;
         const next = { ...prev };
@@ -991,8 +989,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       });
       setItems((prev) => prev.map((item) => item.id === id ? {
         ...item,
-        ae_stage: updated?.ae_stage ?? stage,
-        effective_application_stage: updated?.application_stage ?? updated?.ae_stage ?? stage,
+        ae_stage: returnedStage.ae_stage as QueueItem["ae_stage"],
+        effective_application_stage: returnedStage.effective_application_stage,
         resume_approval_required: false,
         status: updated?.status ?? item.status,
         applied_at: updated && Object.prototype.hasOwnProperty.call(updated, "applied_at") ? updated.applied_at : item.applied_at,
@@ -1004,9 +1002,10 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       } : item));
       const pageCount = updated?.resume_release?.pageCount;
       const pageNotice = pageCount > 1 ? ` The approved PDF has ${pageCount} pages.` : "";
-      setFeedback({ kind: "success", aiTicket: updated?.ai_apply_handoff ? id : undefined, text: approvalRevision && updated?.resume_release
+      const returnedConflict = queueStagePresentation(returnedStage).conflict;
+      setFeedback({ kind: returnedConflict ? "error" : "success", aiTicket: !returnedConflict && updated?.ai_apply_handoff ? id : undefined, text: !returnedConflict && approvalRevision && updated?.resume_release && returnedStage.effective_application_stage === "applied"
         ? `Saved résumé approved and application marked applied.${pageNotice}`
-        : `Moved to "${AE_STAGE_LABELS[updated?.ae_stage ?? stage] ?? stage}".${pageNotice}` });
+        : `${queueStageSaveMessage(returnedStage)}${pageNotice}` });
       void refreshQueueInPlace();
     } catch (err: any) { setFeedback({ kind: "error", text: err.message || "Network error." }); }
     finally {
@@ -1118,6 +1117,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   }
 
   async function bulkStatus(status: "in_progress" | "applied") {
+    if (status === "applied" && selectedItems.some(item => {
+      const presentation = queueStagePresentation(item);
+      return presentation.conflict || presentation.unknown;
+    })) {
+      setFeedback({ kind: "error", text: "A selected ticket needs its stage checked with a manager. Review its history before marking it applied." });
+      return;
+    }
     setFeedback(null);
     try {
       const res = await fetch("/api/bulk", {
@@ -1858,35 +1864,15 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                   </td>
 
                   <td>
-                    <select
-                      value={item.ae_stage}
-                      disabled={Boolean(pendingStages[item.id])}
-                      aria-busy={Boolean(pendingStages[item.id])}
-                      onChange={(e) => {
-                        approvalTrigger.current = e.currentTarget;
-                        void changeAeStage(item.id, e.target.value);
+                    <QueueStageControl
+                      item={item}
+                      pending={Boolean(pendingStages[item.id])}
+                      onChange={(stage, trigger) => {
+                        approvalTrigger.current = trigger;
+                        void changeAeStage(item.id, stage);
                       }}
                       title={item.ae_stage_updated_by_name ? `Last moved by ${item.ae_stage_updated_by_name}${item.ae_stage_updated_at ? " on " + new Date(item.ae_stage_updated_at).toLocaleString() : ""}` : undefined}
-                      style={{
-                        width: "100%", minWidth: 0, fontSize: 13, fontWeight: 700, padding: "8px 8px",
-                        background: AE_STAGE_STYLES[item.ae_stage]?.background,
-                        border: `1px solid ${AE_STAGE_STYLES[item.ae_stage]?.border}`,
-                        color: AE_STAGE_STYLES[item.ae_stage]?.color,
-                        borderRadius: 8,
-                      }}
-                    >
-                      {/* No per-option background/color here on purpose: the dropdown
-                          list is a native OS popup, not part of the page, and it
-                          doesn't composite the translucent AE_STAGE_STYLES tints the
-                          same way the closed control does — that left every option
-                          except the selected one rendering as unreadable near-black
-                          text on near-black. The global `select option` rule (solid
-                          surface background + solid ink text) is reliably readable. */}
-                      {Object.entries(AE_STAGE_LABELS).map(([value, label]) => (
-                        <option key={value} value={value} disabled={value === "applied" &&
-                          item.ai_apply?.status === "submitting"}>{label}</option>
-                      ))}
-                    </select>
+                    />
                     {pendingStages[item.id] && (
                       <div className="queue-stage-meta" role="status">
                         {pendingStages[item.id] === "ready_for_application" ||
@@ -1903,7 +1889,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                           : <div>Review the saved résumé in Studio. AE Applied will ask for confirmation.</div>}
                       </div>
                     )}
-                    {item.ae_stage === "ready_for_review" && item.ae_review_pending_since && (
+                    {(item.effective_application_stage ?? item.ae_stage) === "ready_for_review" && item.ae_review_pending_since && (
                       <div className="queue-stage-meta">Pending since {new Date(item.ae_review_pending_since).toLocaleString()}</div>
                     )}
                     {item.ae_stage_updated_at && (
@@ -1950,13 +1936,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
 
                   <td>
                     <div className="action-group" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers} allowReprint={workerManager}
+                      {!queueStagePresentation(item).conflict && !queueStagePresentation(item).unknown && <QueueBrowserActions item={item} aiEnabled={aiApplyEnabled} workers={registeredWorkers} allowReprint={workerManager}
                         onHandoffChange={message => { void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                         onReconciled={() => { void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }}
                         onQueued={() => {
                           void refreshQueueInPlace();
                           setFeedback({ kind: "success", text: "Request recorded. Check the AI Auto Apply Queue for the outcome." });
-                        }} />
+                        }} />}
                       {(item.jobs?.source_url || item.id) && (
                         <button
                           className="btn-compact btn-sm"
@@ -2028,7 +2014,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
               {editing.ai_apply && editing.candidates && <details className="card">
                 <summary>AI Auto Apply activity</summary>
                 <RunDetails activity={editing.ai_apply} applicationId={editing.id} jobId={editing.jobs?.id} job={editing.jobs} candidateId={editing.candidates.id}
-                  staffActionsAllowed={(editing.effective_application_stage ?? editing.ae_stage) === "ready_for_application" && !editing.applied_at && !editing.ae_applied_at}
+                  staffActionsAllowed={!queueStagePresentation(editing).conflict && (editing.effective_application_stage ?? editing.ae_stage) === "ready_for_application" && !editing.applied_at && !editing.ae_applied_at}
                   onNavigate={() => setEditing(null)}
                   onHandoffChange={message => { setEditing(null); void refreshQueueInPlace(); if (message) setFeedback({kind:"success", text:message}); }}
                   onReconciled={() => { setEditing(null); void refreshQueueInPlace(); setFeedback({ kind: "success", text: "AE Applied recorded from the verified receipt." }); }} />
