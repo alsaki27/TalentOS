@@ -56,7 +56,7 @@ BEGIN
   FROM applications a JOIN application_ai_workflows w ON w.id = a.ai_workflow_id
   WHERE a.id = NEW.application_id AND a.tailored_resume_version_id = NEW.id AND NEW.workflow_id = w.id
     AND w.status = 'completed' AND w.config_snapshot->>'pipelineVariant' = 'resume_evidence_v2'
-    AND COALESCE(a.application_stage, a.ae_stage) IN ('ready_for_application', 'ready_for_muse', 'grunter_apply', 'applied')
+    AND COALESCE(a.application_stage, a.ae_stage) IN ('ready_for_application', 'applied')
     AND a.review_status IS DISTINCT FROM 'changes_requested'
     AND (EXISTS (
       SELECT 1 FROM application_resume_exports x

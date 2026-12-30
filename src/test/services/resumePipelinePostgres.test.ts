@@ -343,14 +343,6 @@ describe.skipIf(!process.env.RESUME_PIPELINE_PGLITE_PATH)("resume recovery SQL i
     expect((await getCurrent()).release_receipt.exportId).not.toBe(secondExportId);
     expect((await db.query("SELECT submitted_resume_export_id,ae_stage FROM applications WHERE id=$1", [app])).rows[0])
       .toEqual({ submitted_resume_export_id: secondExportId, ae_stage: "applied" });
-    for (const stage of ["ready_for_muse", "grunter_apply"]) {
-      await db.query("UPDATE applications SET ae_stage=$2,applied_at=NULL WHERE id=$1", [app, stage]);
-      await save(`edited-in-${stage}`);
-      expect((await getCurrent()).pdf_refresh_state).toBe("pending");
-      await runApprovedResumePdfJobs();
-      expect(await getCurrent()).toMatchObject({ status: "approved", pdf_refresh_state: "complete" });
-    }
-    await db.query("UPDATE applications SET ae_stage='applied',applied_at=NOW() WHERE id=$1", [app]);
     await save("studio-5");
     await db.query(`UPDATE application_resume_versions SET content='{"theme":"other-workflow"}',
       updated_source='other_workflow',updated_at=NOW() WHERE id=$1`, [version]);
