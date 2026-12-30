@@ -2,6 +2,7 @@ import { questionPreflight, type QuestionPreflight } from "./aiApplyQuestionPref
 import { visualCandidates, visualCandidateSql } from "./visualCasePreview";
 import { caseReleaseEnabled, glassdoorEvidenceSql, portalAccessEnabled, requirePortalAccess, portalPermission, routingPortalPermission, permissionSourceSql, reviewedGenericPreparationEnabled } from "./portalPermission";
 import { enabledLabCount, labCapacity, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
+import { recheckDuplicateSql, rosterCandidateSql, rosterLabSql } from "./aeReturnPolicy";
 import { aiLeaseCapacitySql } from "./browserWorkerQueueService";
 import { TEMPORARY_RESUME_PDF_PROVIDER } from "../storage/approvedResumePdfStorage";
 import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
@@ -354,8 +355,10 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
       AND ${activityCreatedAt}=${created}::timestamptz
       ${bulkFilter} ${answerGuard}`;
   let selectedReset = "";
+  let resetRunBinding = "NULL";
   if (reset) {
     const run = "$" + params.push(reset.runId), created = "$" + params.push(reset.createdAt);
+    resetRunBinding = run;
     selectedReset = resetSelection(run, created);
   }
   const recordTicketEvents = !!request && await isTicketEventRecordingAvailable();
@@ -432,6 +435,7 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
         w.revoked_at IS NULL AND a.candidate_id = ANY(w.advertised_candidate_ids) AND ${labProfileEnabled("w","a.candidate_id")}
       JOIN jobs j ON j.id=a.job_id ${routeJoin} ${siteJoin}
       WHERE a.id = $1 AND ${ticketEnrollment} AND ($4::uuid IS NULL OR w.id = $4)
+        AND ${rosterLabSql("w","a.candidate_id")}
         ${workerAvailability}
         ${mixedGenericProfile ? `AND (site.policy->>'portal'<>'generic' OR
           (to_jsonb(w)->'lab_controls'->>'reviewedGenericPreparationSupport'='1' AND w.portal_playbook_support IS TRUE))` : ""}
@@ -460,7 +464,21 @@ async function buildRoutingDecision(applicationId: string, request: {actor: stri
       SELECT a.id, CASE${deskGuard}${atsScope ? `
         WHEN (${atsScope}) IS NOT TRUE THEN 'staff_handoff_changed'` : ""}
         WHEN NOT (${ticketEnrollment}) THEN 'pilot_not_enrolled'
+        WHEN ${rosterCandidateSql("a.candidate_id")} AND ${recheckDuplicateSql("a.candidate_id","a.id","a.job_id")} THEN 'staff_handoff_changed'
         ${reset ? `WHEN NOT EXISTS (SELECT FROM profiles p WHERE p.user_id=$2 AND p.is_active) THEN 'reviewer_unavailable'
+          ${reset.dispatching ? `WHEN ${rosterCandidateSql("a.candidate_id")} AND EXISTS (SELECT FROM browser_worker_queue_routing_events dedicated
+            JOIN browser_worker_queue_handoffs current_handoff ON current_handoff.application_id=dedicated.application_id
+              AND current_handoff.requested_by=dedicated.requested_by AND current_handoff.created_at=dedicated.created_at
+              AND current_handoff.reason=dedicated.reason
+            WHERE dedicated.id=${resetRunBinding}::uuid AND dedicated.application_id=a.id AND dedicated.idempotency_key LIKE 'muse-stuck:%'
+              AND dedicated.reason='staff_reset_waiting_worker') AND (
+                ${enabledLabCount("a.candidate_id")}<>1 OR ${aiApplyManualTakeoverSql("a")}
+                OR ${recheckDuplicateSql("a.candidate_id","a.id","a.job_id")}
+                OR EXISTS (SELECT FROM browser_worker_queue_routing_events held WHERE held.application_id=a.id AND held.reason='approved_pdf_restored_hold')
+                OR EXISTS (SELECT FROM browser_worker_queue_jobs prior WHERE prior.application_id=a.id AND prior.queue_lane='ai_apply'
+                  AND NOT (prior.status='failed' AND prior.attempt=0 AND prior.started_at IS NULL
+                    AND coalesce(prior.result->>'reason','')='worker_pickup_timed_out')))
+            THEN 'staff_handoff_changed'` : ''}
           WHEN EXISTS (SELECT FROM browser_worker_submission_attempts t WHERE t.application_id=a.id) THEN 'submission_already_reserved'
           WHEN COALESCE(a.application_stage,a.ae_stage,'') <> 'ready_for_application' OR a.applied_at IS NOT NULL
             OR a.ae_applied_at IS NOT NULL OR a.status NOT IN ('ready_for_application','assigned','in_progress','stacked')
@@ -947,11 +965,14 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
     JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
     JOIN jobs j ON j.id=a.job_id
     ${route.join}
-    JOIN LATERAL (SELECT r.id,r.idempotency_key LIKE 'muse-stuck:%' AS "dedicatedReturn" FROM browser_worker_queue_routing_events r
+    JOIN LATERAL (SELECT r.id,r.idempotency_key LIKE 'muse-stuck:%' AS "dedicatedReturn",
+      r.idempotency_key LIKE 'muse-stuck:recheck:%' AS "rechecked" FROM browser_worker_queue_routing_events r
       WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
-      AND (e."dedicatedReturn" IS NOT TRUE OR ${enabledLabCount("a.candidate_id")}=1)
+      AND ${rosterLabSql("w","a.candidate_id")}
+      AND (e."dedicatedReturn" IS NOT TRUE OR (${enabledLabCount("a.candidate_id")}=1 AND site.policy->>'kind'='ats_preparation'))
+      ${atsOnly ? "" : 'AND e."rechecked" IS NOT TRUE'}
       ${scope ? "AND a.id=ANY($6::uuid[])" : ""}
       AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
       ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($5::text[])` : ""}

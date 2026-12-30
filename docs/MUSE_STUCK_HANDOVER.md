@@ -5,7 +5,7 @@ A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it fr
 ## How a ticket is handed over
 
 - A person presses **Send to lab worker** on the row, or **Send eligible to lab worker** for the filtered list. Both work without any switch.
-- Automatic handover is on since 29 December 2026 (`AI_APPLY_MUSE_STUCK_HANDOVER = "true"` in `wrangler.toml`). Set it to `"false"` and deploy to turn it off. It acts when Muse gets stuck from then on, and only when Muse gives a reason. Older stuck tickets use the buttons.
+- Automatic handover is on since 29 December 2026 (`AI_APPLY_MUSE_STUCK_HANDOVER = "true"` in `wrangler.toml`). Set it to `"false"` and deploy to turn it off. It acts when Muse gets stuck, and only when Muse gives a reason.
 - The ticket moves to Ready for AE Application and waits for the first free lab PC that may take it.
 - "Muse stuck" is read from `application_stage_history`, so a handed-over ticket still shows as Muse stuck.
 - A Muse-stuck ticket that someone only moves back to Ready is **not** picked up by the worker on its own. Use the button.
@@ -13,6 +13,16 @@ A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it fr
 A ticket stays with the AE, with the reason on the row, when it may already be sent or started, is a possible duplicate, had an earlier worker run, was taken over by a person, is Easy Apply, is a very large company, has no employer link, is on an unsupported site, or has no eligible lab PC. See `src/lib/museHandover.ts`.
 
 No database migration is needed.
+
+## Bounded AE return recheck
+
+An authenticated, idle ATS preparation poll may recheck existing returned AE Queue tickets for candidate numbers in `AI_APPLY_RETURN_RECHECK_CANDIDATES`. The release configuration lists 10057, 10083, 10085, 10090 and 10093. `AI_APPLY_RETURN_RECHECK_LAB_LABEL` names the server-managed PC registration (`Skarion Lab - 1 VM HOST`). The label must match exactly, with no other active registration sharing its normalized label. The candidate must have exactly one enabled registration, including offline or site-incompatible PCs in that count. A self-reported profile does not establish the permitted lab. Missing configuration or missing packet/visual hold functions closes this new lane.
+
+The sweep checks at most 32 returned tickets once per 60 seconds per PC. Existing `lab_controls` metadata stores its timestamp and rotating cursor, so a permanently blocked page cannot starve later tickets. It starts only after ordinary queued work and reviewed discovery, skips busy profiles and ticket-scoped/answer-only polls, and leaves previously handed-over stops alone. A restored PDF, supported route or another eligibility change may make a never-attempted return eligible on the next interval. It never resets an earlier worker run. The locked move compares the application revision, candidate, job and exact latest return reason and timestamp again.
+
+Ordinary Ready tickets for the same roster can recover the pre-claim `unsupported_platform` or `application_route_platform_not_qualified` handoff only after their exact canonical employer route is verified, supported and newer than the handoff. Job-board URLs and old, unresolved or unqualified route observations remain blocked. Existing attempts, submission records, manual takeover, restored-PDF holds, packet/visual uncertainty and other human handoffs remain authoritative. CAPTCHA, email/phone verification, SMS/OTP and authenticator/MFA returns stay with a person in both immediate and swept automatic handover for this roster. Final review and submission belong to an AE.
+
+The same configured lab and sole-registration checks apply at discovery, locked routing, waiting dispatch and actual lease pickup. Updating a candidate's lab assignment requires updating/removing the roster scope and its configured label before the new PC can take this work. Other labs retain their existing ordinary routing and handover workflow. Clear the roster to disable the new recheck lane; the existing automatic handover switch also stops return rechecks. These are local source/config changes only; no live tickets, feature activation or deployment occurred in this change.
 
 ## Portal coverage on 29 December 2026
 

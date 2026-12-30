@@ -3,6 +3,7 @@ import { preparationCapabilitySql } from "./browserWorkerEmployerPolicy";
 import { BROWSER_QUEUE_JOB_URL_SQL } from "@/lib/browserWorkerQueuePosting";
 import { isEasyApplyTagsEnabled } from "@/lib/easyApply";
 import { queryOne } from "@/server/db/neon";
+import { recheckDuplicateSql, recheckHoldSql, recheckLabSql, recheckRoster, rosterCandidateSql, rosterLabSql } from "./aeReturnPolicy";
 import { museStuckHeldSql } from "@/server/repositories/museStuckSql";
 import { easyApplyProjectionSql } from "@/server/repositories/jobEasyApplyRepository";
 import { postingNotHeldSql } from "./aiApplyAgents/postingLiveness";
@@ -32,9 +33,16 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
   const route = pickupRoute("$3");
   // A ticket with a verified route is judged by its destination, never as a LinkedIn posting.
   const routeless = route.external ? " AND application_route.id IS NULL" : "";
+  // Only a newer verified employer route can release an untouched routing stop.
+  const restoredRoute = route.external ? `(h.reason IN ('unsupported_platform','application_route_platform_not_qualified')
+    AND ${rosterCandidateSql("a.candidate_id")} AND ${recheckLabSql("w","a.candidate_id")}
+    AND application_route.destination_status='verified' AND application_route.updated_at>h.created_at
+    AND site.policy->>'kind'='ats_preparation')` : "FALSE";
+  const recoverableHandoff = `(h.reason IN ${recoverable} OR ${restoredRoute})`;
+  const holds = recheckRoster().length ? `(NOT (${rosterCandidateSql("a.candidate_id")}) OR ${await recheckHoldSql("a")})` : "TRUE";
   const discovered = await queryOne<{ application_id: string | null; reported_ids: string[] }>(`
     WITH worker AS MATERIALIZED (
-      SELECT w.id,w.registered_by,to_jsonb(w)->'lab_controls' AS lab_controls,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
+      SELECT w.id,w.label,w.revoked_at,w.registered_by,to_jsonb(w)->'lab_controls' AS lab_controls,w.advertised_candidate_ids,w.browser_submission_origins,w.ats_preparation_origins FROM browser_worker_queue_workers w
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL
         AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
         AND NOT ${pcCompletingAiSubmissionSql}
@@ -52,6 +60,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       FOR NO KEY UPDATE OF w SKIP LOCKED
     ), reviewed AS MATERIALIZED (
       SELECT a.id,a.ae_reviewed_at,reviewer.user_id,coalesce(reviewer.user_id,w.registered_by) AS diagnostic_actor,h.reason AS previous_reason,
+        h.created_at AS previous_created_at,
         j.company,c.status AS candidate_status,c.pipeline_stage,j.is_active AS posting_active,
         coalesce(nullif(btrim(j.apply_url),''),nullif(btrim(j.source_url),'')) AS posting_url,
         ${BROWSER_QUEUE_JOB_URL_SQL} IS NOT NULL${routeless} AS linkedin,site.policy,
@@ -78,13 +87,18 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
             (site.policy->>'kind' IS DISTINCT FROM 'ats_preparation' AND site.policy->>'origin'=ANY(pc.browser_submission_origins)))
       ) pcs
       WHERE ${enrollment} AND coalesce(a.application_stage,a.ae_stage)='ready_for_application'
+        AND ${rosterLabSql("w","a.candidate_id")}
         ${atsOnly ? `AND site.policy->>'kind'='ats_preparation' AND ${preparationCapabilitySql("site.policy")}=ANY($4::text[])` : ""}
         AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events m WHERE m.application_id=a.id AND m.reason='manual_takeover')
         AND NOT ${museStuckHeldSql("a")}
         AND a.status IN ('ready_for_application','assigned','in_progress','stacked') AND a.applied_at IS NULL AND a.ae_applied_at IS NULL
         AND coalesce(a.source_type,'')<>'custom_interview'
         AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))
-        AND (h.application_id IS NULL OR h.reason='review_handoff_pending' OR h.reason IN ${recoverable})
+        AND (h.application_id IS NULL OR h.reason='review_handoff_pending' OR ${recoverableHandoff})
+        AND ${holds}
+        AND (NOT (${rosterCandidateSql("a.candidate_id")}) OR NOT ${recheckDuplicateSql("a.candidate_id","a.id","a.job_id")})
+        AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events held WHERE held.application_id=a.id
+          AND held.reason='approved_pdf_restored_hold')
         AND NOT EXISTS (SELECT 1 FROM browser_worker_submission_attempts s WHERE s.application_id=a.id)
         AND NOT EXISTS (SELECT 1 FROM browser_worker_queue_jobs q WHERE q.application_id=a.id AND
           (q.status IN ('queued','leased','parked','submission_unknown') OR (q.queue_lane='ai_apply' AND
@@ -124,7 +138,7 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       SELECT application_id,requested_by,'backlog:'||application_id::text||':'||extract(epoch FROM created_at)::text,reason FROM reported
       ON CONFLICT DO NOTHING
     ), picked AS MATERIALIZED (
-      SELECT id,user_id,previous_reason='review_handoff_pending' AS pending FROM assessed
+      SELECT id,user_id,previous_reason,previous_created_at,previous_reason='review_handoff_pending' AS pending FROM assessed
       WHERE blocker IS NULL AND this_pc IS TRUE
       ORDER BY ${prioritizeLinkedInEasyApply ? "confirmed_linkedin_easy_apply DESC," : ""}
         (previous_reason IS NOT DISTINCT FROM 'review_handoff_pending') DESC,ae_reviewed_at NULLS LAST,id LIMIT 1
@@ -134,7 +148,9 @@ export async function discoverReviewedTicket(request: Request, input: unknown): 
       INSERT INTO browser_worker_queue_handoffs AS h(application_id,requested_by)
       SELECT id,user_id FROM locked WHERE pending IS DISTINCT FROM true
       ON CONFLICT(application_id) DO UPDATE SET reason='review_handoff_pending',requested_by=EXCLUDED.requested_by,created_at=clock_timestamp()
-        WHERE h.reason IN ${recoverable}
+        WHERE h.reason IN ${recoverable} OR (h.reason IN ('unsupported_platform','application_route_platform_not_qualified')
+          AND h.created_at=(SELECT previous_created_at FROM locked WHERE id=h.application_id)
+          AND h.reason=(SELECT previous_reason FROM assessed WHERE id=h.application_id))
       RETURNING application_id
     ) SELECT (SELECT application_id FROM created UNION ALL SELECT id FROM locked WHERE pending IS TRUE LIMIT 1) AS application_id,
       ARRAY(SELECT application_id FROM reported) AS reported_ids`,

@@ -992,6 +992,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
       setItems((prev) => prev.map((item) => item.id === id ? {
         ...item,
         ae_stage: updated?.ae_stage ?? stage,
+        effective_application_stage: updated?.application_stage ?? updated?.ae_stage ?? stage,
         resume_approval_required: false,
         status: updated?.status ?? item.status,
         applied_at: updated && Object.prototype.hasOwnProperty.call(updated, "applied_at") ? updated.applied_at : item.applied_at,

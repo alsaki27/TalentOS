@@ -89,6 +89,13 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
     AND p.queue_lane = 'ai_apply' AND p.status = 'parked')`;
   const blocked = queue ? `AND NOT (${museMoveBlockedSql("a")}${toMuse ? ` OR ${parked}` : ""})` : "";
   const connection = sql();
+  const actorMuse = museNumberFromName(actor.name);
+  // Recheck ownership after the ticket lock: a claim may have arrived since
+  // assertMuseCanAct read the ticket. Claiming uses this same application lock.
+  const ownerCheck = `AND ($3 <> '${MUSE_STAGE}' OR (
+    NOT EXISTS (SELECT 1 FROM muse_claims k WHERE k.application_id=a.id
+      AND ($7::int IS NULL OR k.muse_number <> $7))
+    AND ($7::int IS NULL OR EXISTS (SELECT 1 FROM muse_claims k WHERE k.application_id=a.id AND k.muse_number=$7))))`;
   const results = await connection.transaction<{ id: string }[]>([
     connection.query("SELECT id FROM applications WHERE id = $1 FOR UPDATE", [applicationId]),
     // A PC claiming this ticket right now either finishes first, and blocks the move, or waits.
@@ -99,32 +106,30 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
          UPDATE applications a SET application_stage = $2, ae_stage = $2, status = 'in_progress',
            application_stage_changed_at = now(), application_stage_changed_by_user_id = $4, application_stage_changed_by_name = $5,
            ae_stage_updated_at = now(), ae_stage_updated_by_user_id = $4, ae_stage_updated_by_name = $5, updated_at = now()
-         WHERE a.id = $1 AND ${STAGE} = $3 AND ${OPEN} ${blocked}
+         WHERE a.id = $1 AND ${STAGE} = $3 AND ${OPEN} ${blocked} ${ownerCheck}
          RETURNING a.id
        ), unclaimed AS (
          DELETE FROM muse_claims WHERE application_id IN (SELECT id FROM moved)
        ), history AS (
          INSERT INTO application_stage_history (application_id, from_stage, to_stage, changed_by_user_id, changed_by_name, reason, source)
          SELECT id, $3, $2, $4, $5, $6, 'queue' FROM moved
-       )
+       )${queue ? `, cancelled_handoffs AS (
+         DELETE FROM browser_worker_queue_handoffs WHERE application_id IN (SELECT id FROM moved)
+           AND reason IN ('review_handoff_pending'${toMuse ? ", 'staff_reset_waiting_worker'" : ""})
+       )${toMuse ? `, cancelled_jobs AS (
+         UPDATE browser_worker_queue_jobs SET status='failed', completed_at=now(),
+           result='{"status":"failed","reason":"worker_pickup_timed_out"}'::jsonb,
+           result_hash=encode(sha256(convert_to('worker_pickup_timed_out', 'UTF8')), 'hex')
+         WHERE application_id IN (SELECT id FROM moved) AND queue_lane='ai_apply' AND status='queued'
+       )` : ""}` : ""}
        SELECT id FROM moved`,
-      [applicationId, to, ticket.stage, actor.userId, actor.name, note],
+      [applicationId, to, ticket.stage, actor.userId, actor.name, note, actorMuse],
     ),
   ]);
   const moved = results[results.length - 1][0];
   if (!moved) {
+    await assertMuseCanAct(applicationId, actor.name);
     throw new MuseQueueError("AI Apply is working on this ticket, or its submission is not confirmed. Check it in AI Apply Queue, then try again.");
-  }
-  if (queue) {
-    // Anything still waiting for a worker is cancelled, so Muse and a worker never hold the same ticket.
-    await query(`DELETE FROM browser_worker_queue_handoffs WHERE application_id = $1
-      AND reason IN ('review_handoff_pending'${toMuse ? ", 'staff_reset_waiting_worker'" : ""})`, [applicationId]);
-    if (toMuse) {
-      await query(`UPDATE browser_worker_queue_jobs SET status = 'failed', completed_at = now(),
-          result = '{"status":"failed","reason":"worker_pickup_timed_out"}'::jsonb,
-          result_hash = encode(sha256(convert_to('worker_pickup_timed_out', 'UTF8')), 'hex')
-        WHERE application_id = $1 AND queue_lane = 'ai_apply' AND status = 'queued'`, [applicationId]);
-    }
   }
   if (to === GRUNTER_STAGE && reason?.trim()) await autoHandOver(applicationId, actor);
   return { id: moved.id, stage: to };
@@ -132,14 +137,18 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
 
 /** Gives one free ticket to one Muse worker. The primary key makes two claims on a ticket impossible. */
 export async function claimMuseTicket(applicationId: string, muse: number, actor: MuseActor) {
-  const claimed = await queryOne<{ id: string }>(
+  const connection = sql();
+  const results = await connection.transaction<{ id: string }[]>([
+    connection.query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [applicationId]),
+    connection.query(
     `INSERT INTO muse_claims (application_id, muse_number, claimed_by)
      SELECT a.id, $2, $3 FROM applications a JOIN candidates c ON c.id = a.candidate_id
       WHERE a.id = $1 AND ${STAGE} = '${MUSE_STAGE}' AND ${OPEN} AND ${WORKING}
      ON CONFLICT (application_id) DO NOTHING
      RETURNING application_id AS id`,
-    [applicationId, muse, actor.userId],
-  );
+    [applicationId, muse, actor.userId]),
+  ]);
+  const claimed = results[results.length - 1][0];
   if (claimed) return;
   const holder = await queryOne<{ muse_number: number }>("SELECT muse_number FROM muse_claims WHERE application_id = $1", [applicationId]);
   if (holder?.muse_number === muse) return;

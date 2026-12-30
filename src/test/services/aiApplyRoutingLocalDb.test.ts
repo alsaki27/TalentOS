@@ -6027,6 +6027,289 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       });
     });
 
+    describe("dedicated AE return sweep", () => {
+      const poll = async (f: MuseFixture, busy = false, advance = true) => {
+        if(advance) await db.client!.query(`UPDATE browser_worker_queue_workers SET
+          lab_controls=coalesce(lab_controls,'{}')-'aeReturnRecheckAt' WHERE id=$1`,[f.pc]);
+        const response = await claimQueueRoute(new Request("http://127.0.0.1/api/browser-worker/v3/claims", {
+          method:"POST", headers:{Authorization:"Bearer "+f.worker.key,"Content-Type":"application/json"},
+          body:JSON.stringify({profiles:[{candidateId:f.owner,profileRef:f.owner,profileVersion:"muse-profile",busy}],
+            atsPreparationOnly:true, applicationRouteSupport:1,browserSubmissionOrigins:[],atsPreparationOrigins:[origin]}),
+        }));
+        if (response.status === 204) return null;
+        const body = await response.json();
+        expect({status:response.status,error:body.error}).toEqual({status:200,error:undefined});
+        return body;
+      };
+      async function backlog(why = "The public employer form was unavailable; nothing was submitted") {
+        const f = await museTicket();
+        await db.client!.query("UPDATE candidates SET candidate_number=10057 WHERE id=$1",[f.owner]);
+        await db.client!.query("UPDATE browser_worker_queue_workers SET label=$2 WHERE id=$1",[f.pc,process.env.AI_APPLY_RETURN_RECHECK_LAB_LABEL]);
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","false");
+        await f.stuck(why);
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+        return f;
+      }
+      const scopedTest = async (run:()=>Promise<void>) => {
+        const old = process.env.AI_APPLY_MUSE_STUCK_HANDOVER;
+        const ids = process.env.AI_APPLY_RETURN_RECHECK_CANDIDATES;
+        const label = process.env.AI_APPLY_RETURN_RECHECK_LAB_LABEL;
+        vi.stubEnv("AI_APPLY_RETURN_RECHECK_CANDIDATES","10057,10090");
+        vi.stubEnv("AI_APPLY_RETURN_RECHECK_LAB_LABEL","Return sweep "+randomUUID());
+        try {await run();} finally {
+          vi.stubEnv("AI_APPLY_RETURN_RECHECK_CANDIDATES",ids);
+          vi.stubEnv("AI_APPLY_RETURN_RECHECK_LAB_LABEL",label);
+          vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER",old);
+        }
+      };
+      it("picks up a previously blocked return once, only with a restored approved PDF",()=>scopedTest(async()=>{
+        const f=await backlog();
+        const client=db.client!;
+        await client.query("UPDATE application_resume_versions SET status='draft' WHERE id=$1",[f.version]);
+        expect(await poll(f)).toBeNull();
+        expect(await f.stage()).toBe("grunter_apply");
+        await client.query("UPDATE application_resume_versions SET status='approved' WHERE id=$1",[f.version]);
+        expect(await poll(f)).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.url});
+        expect(await poll(f)).toBeNull();
+        expect(await f.runs()).toHaveLength(1);
+        expect((await client.query("SELECT source FROM application_stage_history WHERE application_id=$1 AND source='muse_handover'",[f.ticket])).rowCount).toBe(1);
+      }));
+      it("rejects an ambiguous stop, active Muse claim, wrong rollout, busy profile, duplicate registration and disabled switch",()=>scopedTest(async()=>{
+        const unsafe=await backlog("Possibly submitted already");
+        expect(await poll(unsafe)).toBeNull();
+        const f=await backlog(), client=db.client!;
+        vi.stubEnv("AI_APPLY_RETURN_RECHECK_CANDIDATES","10085");
+        expect(await poll(f)).toBeNull();
+        vi.stubEnv("AI_APPLY_RETURN_RECHECK_CANDIDATES","10057");
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","false");
+        expect(await poll(f)).toBeNull();
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+        expect(await poll(f,true)).toBeNull();
+        await f.claimAsMuse();
+        expect(await poll(f)).toBeNull();
+        await (await museQueue()).releaseMuseTicket(f.ticket);
+        await client.query("UPDATE browser_worker_queue_workers SET advertised_candidate_ids=ARRAY[$2::uuid] WHERE id=$1",[unsafe.pc,f.owner]);
+        expect(await poll(f)).toBeNull();
+        expect(await f.stage()).toBe("grunter_apply");
+        expect(await f.waiting()).toEqual([]);
+        expect(await unsafe.waiting()).toEqual([]);
+      }));
+
+      async function readyRoute(why:string) {
+        const f=await museTicket({url:"https://www.indeed.com/viewjob?jk="+ String(++serial).padStart(16,'0')});
+        const client=db.client!;
+        await (await museQueue()).releaseMuseTicket(f.ticket);
+        await client.query("UPDATE candidates SET candidate_number=10057 WHERE id=$1",[f.owner]);
+        await client.query("UPDATE browser_worker_queue_workers SET label=$2,last_seen_at=now(),application_route_support=true WHERE id=$1",
+          [f.pc,process.env.AI_APPLY_RETURN_RECHECK_LAB_LABEL]);
+        await client.query("UPDATE applications SET application_stage='ready_for_application',ae_stage='ready_for_application' WHERE id=$1",[f.ticket]);
+        await client.query("INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at) VALUES($1,$2,$3,now()-interval '1 hour')",[f.ticket,actor,why]);
+        const route=randomUUID(),destination=origin+"/acme/jobs/"+ ++serial;
+        await client.query(`INSERT INTO job_application_routes(id,job_id,posting_key,source_url,route_kind,destination_url,
+          destination_status,observation_method,evidence_source,observed_at,route_version)
+          VALUES($1,$2,job_application_posting_key($3),$3,'external',$4,'verified','ae_override','fixture',now(),1)`,
+          [route,f.posting,f.url,destination]);
+        return {...f,route,destination};
+      }
+      it.each(['unsupported_platform','application_route_platform_not_qualified'])(
+        "reopens an untouched Ready %s stop only after a newer qualified employer route",why=>scopedTest(async()=>{
+          const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+          vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+          try {
+            const f=await readyRoute(why),client=db.client!;
+            await client.query("UPDATE job_application_routes SET destination_status='review' WHERE id=$1",[f.route]);
+            expect(await poll(f)).toBeNull();
+            expect(await f.waiting()).toEqual([{reason:why}]);
+            await client.query("UPDATE job_application_routes SET destination_status='verified',updated_at=now()-interval '2 hours' WHERE id=$1",[f.route]);
+            expect(await poll(f)).toBeNull();
+            await client.query("UPDATE job_application_routes SET updated_at=clock_timestamp() WHERE id=$1",[f.route]);
+            expect(await poll(f)).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.destination});
+            expect(await poll(f)).toBeNull();
+            expect(await f.runs()).toHaveLength(1);
+          } finally {vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",old);}
+        }));
+      it("retains a human takeover and a previous worker attempt despite a newly qualified Ready route",()=>scopedTest(async()=>{
+        const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
+        vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED","verified-external");
+        try {
+          const f=await readyRoute('unsupported_platform'),client=db.client!;
+          await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+            VALUES($1,$2,'fixture:hold','approved_pdf_restored_hold')`,[f.ticket,actor]);
+          expect(await poll(f)).toBeNull();
+          expect(await f.waiting()).toEqual([{reason:'unsupported_platform'}]);
+          await client.query("DELETE FROM browser_worker_queue_routing_events WHERE application_id=$1",[f.ticket]);
+          const claim=await poll(f); expect(claim).not.toBeNull();
+          await stop(f,claim!,"unsupported_platform");
+          await client.query(`INSERT INTO browser_worker_queue_handoffs(application_id,requested_by,reason,created_at)
+            VALUES($1,$2,'unsupported_platform',now()-interval '1 hour')`,[f.ticket,actor]);
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toHaveLength(1);
+        } finally {vi.stubEnv("JOB_APPLICATION_ROUTES_ENABLED",old);}
+      }));
+      it("throttles a blocked sweep and rechecks changed evidence on the next interval",()=>scopedTest(async()=>{
+        const f=await backlog(),client=db.client!;
+        await client.query("UPDATE application_resume_versions SET status='draft' WHERE id=$1",[f.version]);
+        expect(await poll(f)).toBeNull();
+        const stamp=async()=>(await client.query("SELECT lab_controls->>'aeReturnRecheckAt' AS stamp FROM browser_worker_queue_workers WHERE id=$1",[f.pc])).rows[0].stamp;
+        const before=await stamp(); expect(before).toBeTruthy();
+        await client.query("UPDATE application_resume_versions SET status='approved' WHERE id=$1",[f.version]);
+        expect(await poll(f,false,false)).toBeNull(); expect(await stamp()).toBe(before);
+        expect(await poll(f)).not.toBeNull();
+      }));
+      it.each(['CAPTCHA blocked the form','Email verification required','Phone SMS code required','Authenticator MFA required'])(
+        'retains the human-only return in both immediate and swept automation: %s',why=>scopedTest(async()=>{
+          const f=await backlog(why+'; nothing was submitted');
+          await (await handover()).autoHandOver(f.ticket,staff);
+          expect(await f.stage()).toBe('grunter_apply');
+          expect(await poll(f)).toBeNull();
+          expect(await f.runs()).toEqual([]);
+          expect(await f.waiting()).toEqual([]);
+        }));
+      it("checks the exact return revision and holds again under the locked stage move",()=>scopedTest(async()=>{
+        const f=await backlog(),client=db.client!;
+        const {rows:[seen]}=await client.query(`SELECT a.candidate_id AS candidate,a.job_id AS job,a.xmin::text AS revision,
+          (SELECT max(changed_at)::text FROM application_stage_history WHERE application_id=a.id) AS returned
+          FROM applications a WHERE a.id=$1`,[f.ticket]);
+        await client.query("UPDATE applications SET updated_at=now() WHERE id=$1",[f.ticket]);
+        expect(await (await handover()).sendToLabWorker(f.ticket,staff,seen)).toMatchObject({sent:false});
+        expect(await f.stage()).toBe('grunter_apply');
+        expect(await f.waiting()).toEqual([]);
+        await client.query(`INSERT INTO browser_worker_queue_routing_events(application_id,requested_by,idempotency_key,reason)
+          VALUES($1,$2,'fixture:hold','approved_pdf_restored_hold')`,[f.ticket,actor]);
+        expect(await poll(f)).toBeNull();
+        expect(await f.stage()).toBe('grunter_apply');
+      }));
+      it("refuses a wrong sole lab, ambiguous label and stale duplicate registration, including after waiting",()=>scopedTest(async()=>{
+        const f=await backlog(),client=db.client!;
+        await client.query("UPDATE browser_worker_queue_workers SET label='Other lab' WHERE id=$1",[f.pc]);
+        expect(await poll(f)).toBeNull();
+        const label=process.env.AI_APPLY_RETURN_RECHECK_LAB_LABEL;
+        await client.query("UPDATE browser_worker_queue_workers SET label=$2 WHERE id=$1",[f.pc,label]);
+        const other=randomUUID();
+        await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids)
+          VALUES($1,$2,$3,$4,'{}')`,[other,label!.toUpperCase(),createHash('sha256').update(other).digest('hex'),actor]);
+        expect(await poll(f)).toBeNull();
+        await client.query("UPDATE browser_worker_queue_workers SET label='Other lab',advertised_candidate_ids=ARRAY[$2::uuid],last_seen_at=now()-interval '1 day' WHERE id=$1",[other,f.owner]);
+        expect(await poll(f)).toBeNull();
+        await client.query("UPDATE browser_worker_queue_workers SET revoked_at=now() WHERE id=$1",[other]);
+        expect(await (await handover()).sendToLabWorker(f.ticket,staff)).toMatchObject({sent:true});
+        await client.query("UPDATE browser_worker_queue_workers SET revoked_at=null WHERE id=$1",[other]);
+        expect(await poll(f)).toBeNull();
+        expect(await f.runs()).toEqual([]);
+        expect(await f.waiting()).toEqual([{reason:'staff_reset_waiting_worker'}]);
+      }));
+      it("lets only one concurrent authenticated poll create and lease the returned ticket",()=>scopedTest(async()=>{
+        const f=await backlog(),clients=[new Client({connectionString:url}),new Client({connectionString:url})];
+        try {
+          for(const client of clients){await client.connect();await client.query('SET search_path='+schema+',public');}
+          const results=await Promise.all(clients.map(client=>connectionContext.run(client,()=>poll(f,false,false))));
+          expect(results.filter(Boolean)).toHaveLength(1);
+          expect(await f.runs()).toHaveLength(1);
+          expect((await db.client!.query("SELECT application_id FROM application_stage_history WHERE application_id=$1 AND source='muse_handover'",[f.ticket])).rowCount).toBe(1);
+        } finally {await Promise.all(clients.map(client=>client.end()));}
+      }));
+      it("keeps a later explicit staff reset eligible after the original automatic return",()=>scopedTest(async()=>{
+        const f=await backlog(),first=await poll(f); expect(first).not.toBeNull();
+        await stop(f,first!,"unsupported_open_control");
+        const {details}=await read(f.ticket);
+        expect(await resetAiApplyActivity(f.ticket,actor,{runId:details.requestId??details.routingEventId??null,createdAt:details.createdAt}))
+          .toMatchObject({status:'queued'});
+        expect(await poll(f)).toMatchObject({manifest:{applicationId:f.ticket}});
+        expect(await f.runs()).toHaveLength(2);
+      }));
+    });
+
+    describe("Application Queue Muse stage PATCH", () => {
+      const patch = async (ticket: string, stage: string) => (await import("@/app/api/applications/[id]/route")).PATCH(
+        new NextRequest(`http://127.0.0.1/api/applications/${ticket}`, { method: "PATCH",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ae_stage: stage }) }),
+        { params: { id: ticket } });
+      const login = () => vi.spyOn(auth, "getCurrentUserContext").mockResolvedValue({
+        user: { id: actor }, profile: { user_id: actor, role: "manager", display_name: "Fixture staff", is_active: true },
+      } as never);
+
+      it("moves a reviewed App Queue ticket to Ready for Muse, cancels pending pickup and admits exactly one owner", async () => {
+        const f = await freshReview(), session = login();
+        try {
+          const response = await patch(f.ticket, "ready_for_muse");
+          expect(response.status).toBe(200);
+          expect(await response.json()).toMatchObject({ id: f.ticket, application_stage: "ready_for_muse", ae_stage: "ready_for_muse" });
+          expect(await f.waiting()).toEqual([]);
+          expect(await f.poll()).toBeNull();
+          expect(await f.runs()).toEqual([]);
+          const queue = await museQueue();
+          await queue.claimMuseTicket(f.ticket, 1, muse);
+          await queue.claimMuseTicket(f.ticket, 1, muse);
+          await expect(queue.claimMuseTicket(f.ticket, 2, { ...staff, name: "MUSE2" })).rejects.toThrow(/already claimed/);
+          expect((await db.client!.query("SELECT muse_number FROM muse_claims WHERE application_id=$1", [f.ticket])).rows)
+            .toEqual([{ muse_number: 1 }]);
+          expect((await patch(f.ticket, "ready_for_application")).status).toBe(409);
+          expect(await f.stage()).toBe("ready_for_muse");
+          await queue.releaseMuseTicket(f.ticket);
+          expect((await patch(f.ticket, "ready_for_application")).status).toBe(200);
+          expect(await f.runs()).toEqual([]);
+        } finally { session.mockRestore(); }
+      });
+
+      it("preserves authentication, candidate, approved PDF and active-worker holds on the actual PATCH", async () => {
+        const f = await freshReview();
+        const session = vi.spyOn(auth, "getCurrentUserContext").mockResolvedValue(null);
+        try {
+          expect((await patch(f.ticket, "ready_for_muse")).status).toBe(401);
+          session.mockResolvedValue({ user: { id: actor }, profile: { user_id: actor, role: "manager", display_name: "Fixture staff" } } as never);
+          await db.client!.query("UPDATE candidates SET pipeline_stage='paused' WHERE id=$1", [f.owner]);
+          expect((await patch(f.ticket, "ready_for_muse")).status).toBe(409);
+          await db.client!.query("UPDATE candidates SET pipeline_stage='applying' WHERE id=$1", [f.owner]);
+          await db.client!.query("UPDATE application_resume_versions SET status='draft' WHERE id=$1", [f.version]);
+          expect((await patch(f.ticket, "ready_for_muse")).status).toBe(409);
+          await db.client!.query("UPDATE application_resume_versions SET status='approved' WHERE id=$1", [f.version]);
+          const claim = await f.poll();
+          expect(claim).not.toBeNull();
+          const response = await patch(f.ticket, "ready_for_muse");
+          expect(response.status).toBe(409);
+          expect(await response.json()).toMatchObject({ error: expect.stringContaining("AI Apply is working") });
+          expect(await f.stage()).toBe("ready_for_application");
+          expect(await f.runs()).toHaveLength(1);
+          await stop(f, claim!, "captcha_required");
+        } finally { session.mockRestore(); }
+      });
+
+      it("serializes a Muse claim behind a stage move so it cannot claim a ticket that has left the queue", async () => {
+        const f = await museTicket();
+        const queue = await museQueue();
+        await queue.releaseMuseTicket(f.ticket);
+        const clients = [new Client({ connectionString: url }), new Client({ connectionString: url }), new Client({ connectionString: url })];
+        let moving: Promise<unknown> | undefined, claiming: Promise<unknown> | undefined;
+        try {
+          for (let i = 0; i < clients.length; i++) {
+            await clients[i].connect();
+            await clients[i].query(`SET search_path=${schema}`);
+            await clients[i].query("SELECT set_config('application_name',$1,false)", [`muse-stage-${schema}-${i}`]);
+          }
+          await clients[0].query("BEGIN");
+          await clients[0].query("SELECT id FROM applications WHERE id=$1 FOR UPDATE", [f.ticket]);
+          moving = connectionContext.run(clients[1], () => queue.moveMuseStage(f.ticket, "ready_for_application", staff));
+          // Observe the blocked statement instead of depending on wall-clock sleeps.
+          let waiting = false;
+          for (let i = 0; i < 200 && !waiting; i++) {
+            waiting = (await db.client!.query("SELECT wait_event_type='Lock' AS waiting FROM pg_stat_activity WHERE application_name=$1",
+              [`muse-stage-${schema}-1`])).rows[0]?.waiting === true;
+          }
+          expect(waiting).toBe(true);
+          claiming = connectionContext.run(clients[2], () => queue.claimMuseTicket(f.ticket, 1, muse));
+          const outcomes = Promise.allSettled([moving, claiming]);
+          await clients[0].query("COMMIT");
+          expect((await outcomes).map(result => result.status)).toEqual(["fulfilled", "rejected"]);
+          expect(await f.stage()).toBe("ready_for_application");
+          expect((await db.client!.query("SELECT * FROM muse_claims WHERE application_id=$1", [f.ticket])).rows).toEqual([]);
+        } finally {
+          await clients[0].query("ROLLBACK").catch(() => undefined);
+          await Promise.allSettled([moving, claiming]);
+          await Promise.all(clients.map(client => client.end()));
+        }
+      });
+    });
+
     it("keeps the ticket in the AE queue while automatic handover is off", async () => {
       vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", undefined);
       const f = await museTicket();

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recheckReturnedTicket } from "@/server/services/aeReturnRecheck";
 import { readPrepareJson } from "@/server/services/browserWorkerPrepareService";
 import { answerResumeOnly, claimBrowserQueueJob, isAtsPreparationOnly, PREPARATION_SCOPE_HEADER, type ClaimPhase } from "@/server/services/browserWorkerQueueService";
 import { queueResponse } from "../_http";
@@ -33,6 +34,7 @@ export function POST(request: Request) {
       if (await recoverForPollingPc(request, input)) return true;
       phase = "discovery";
       if (await discoverReviewedTicket(request, input)) return true;
+      if (await recheckReturnedTicket(request, input)) return true;
       phase = "handoff";
       return !isAtsPreparationOnly(input) && await recoverPendingAiHandoff();
     };

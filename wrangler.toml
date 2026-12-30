@@ -59,6 +59,8 @@ AI_APPLY_ATS_PREPARATION_ENABLED = "true"
 # Hand a ticket Muse got stuck on to the lab worker by itself. Set to "false" to turn it off.
 # The "Send to lab worker" buttons on the AE Queue work either way.
 AI_APPLY_MUSE_STUCK_HANDOVER = "true"
+AI_APPLY_RETURN_RECHECK_CANDIDATES = "10057,10083,10085,10090,10093"
+AI_APPLY_RETURN_RECHECK_LAB_LABEL = "Skarion Lab - 1 VM HOST"
 AI_APPLY_PUBLIC_HTTPS_PREPARATION = "true"
 # Record opted-in worker capability and qualify exact reviewed portal routes.
 AI_APPLY_PORTAL_PLAYBOOKS_ENABLED = "true"

@@ -25,7 +25,8 @@ import { readTenantCredential, saveTenantCredential, recordTenantCredentialOutco
 import { publicPreparationEnabled, configuredAtsPreparationPolicies, configuredBrowserRoutePolicies, configuredEmployerPolicies, currentBrowserPolicy, currentBrowserPolicySql, employerBrowserOrigin, linkedInBrowserEnabled,
   LINKEDIN_ORIGIN, pinnedJobUrlSql, type BrowserSubmissionPolicy } from "./browserWorkerEmployerPolicy";
 import { downloadResumeFile } from "@/lib/resumeStorage";
-import { labCapacity, labProfileEnabled } from "./labControlSql";
+import { enabledLabCount, labCapacity, labProfileEnabled } from "./labControlSql";
+import { recheckDuplicateSql, rosterCandidateSql, rosterLabSql } from "./aeReturnPolicy";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { decryptSecret, encryptSecret, isEncryptionAvailable } from "@/server/security/secretCrypto";
 import { findExportById } from "@/server/repositories/applicationResumeExportsRepository";
@@ -837,6 +838,13 @@ export async function claimBrowserQueueJob(request: Request, input: unknown, rec
        ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs answered ON ${answerCandidate} AND ${answerResumeJoin}` : ""}
        ${aiQueue ? `LEFT JOIN browser_worker_queue_jobs reviewed ON ${answerCandidate} AND ${reviewRecoveryJoin}` : ""}
        WHERE p.busy IS NOT TRUE AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR ${labProfileEnabled("w","q.candidate_id")})
+          AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR EXISTS (SELECT FROM browser_worker_queue_workers assigned
+            WHERE assigned.id=q.worker_id AND assigned.credential_hash=$1 AND ${rosterLabSql("assigned","q.candidate_id")}))
+          AND (q.queue_lane IS DISTINCT FROM 'ai_apply' OR NOT (
+            ${rosterCandidateSql("q.candidate_id")} OR EXISTS (SELECT FROM browser_worker_queue_routing_events returned
+              WHERE returned.application_id=q.application_id AND returned.idempotency_key LIKE 'muse-stuck:%'
+                AND q.idempotency_key='reset-pickup:'||returned.id::text))
+            OR (${enabledLabCount("q.candidate_id")}=1 AND NOT ${recheckDuplicateSql("q.candidate_id","q.application_id","q.job_id")}))
           ${ticketFilter}
           ${answersOnly ? (aiQueue ? "AND (answered.id IS NOT NULL OR reviewed.id IS NOT NULL)" : "AND FALSE") : ""}
           AND ((q.queue_lane='ai_apply'
