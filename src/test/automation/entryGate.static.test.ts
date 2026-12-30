@@ -91,7 +91,12 @@ describe("entry gate: statements that select work for a worker", () => {
     expect(inserts).toHaveLength(1);
     expect(route).toMatch(/FROM source s CROSS JOIN candidate_workers w JOIN decision d ON d\.reason IS NULL/);
     expect(route).toMatch(/await buildRoutingDecision\(/);
-    expect(route).toMatch(/const statement = .\$\{decision\(\)\}, enqueued AS/);
+    // The non-recovery decision still enforces READY. The desk guard adds a
+    // second refusal for stale evidence or a different worker under the lock.
+    expect(route).toContain("const statement = `${decision(false, deskGuard)}, enqueued AS");
+    expect(route).toContain("WHERE current_desk.decision='check_preparation' AND current_desk.available_worker=$4");
+    expect(route).toContain("AND current_desk.revision_key=$${params.push(options.deskRevision)}");
+    expect(route).toContain("THEN 'staff_handoff_changed'");
     const builder = slice(routing, "async function buildRoutingDecision", "// Strip posting paths");
     const source = slice(builder, "), source AS MATERIALIZED (", "), decision AS MATERIALIZED (");
     expect(queue).toMatch(/export const browserQueueSnapshotSql = \{ sourceJoins: SOURCE_JOINS, ready: READY,/);
