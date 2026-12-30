@@ -42,7 +42,8 @@ The application queue is a work queue, not merely a historical spreadsheet.
 |---|---|---|
 | `in_ai_pipeline` | AI is still generating or validating the application packet | Wait, inspect errors, or retry only when appropriate |
 | `ready_for_review` | AI packet exists and needs human quality review | Read the job, score, findings, and tailored resume |
-| `ready_for_application` | Human review passed; AE may apply | Confirm final packet and submit on the employer site |
+| `ready_for_application` (shown as **AE Queue**) | Human review passed; AE may apply | Confirm final packet and submit on the employer site |
+| `grunter_apply` (shown as **AE Queue**) | Same AE work, often returned by Muse or set aside for Easy Apply | Check the tag and reason, then apply or hand off |
 | `applied` | Submission was actually completed or verified | Record applied time, evidence, and next follow-up |
 | `screening` | Employer screening activity is known | Add interview/screening details and due dates |
 | `interview` | Interview is scheduled or confirmed | Capture date, time zone, interviewer, and preparation notes |
@@ -60,7 +61,7 @@ Stage changes should show who changed them, when, why, and whether the source wa
 
 1. Open `/mcp` and the Application Queue.
 2. Run: “Show me the freshest high-confidence applications assigned to me, grouped by candidate and base resume. Exclude duplicates, stale jobs, rejected/withdrawn jobs, and roles with unresolved truth risks.”
-3. Filter the queue by your owner, `ready_for_review`, `ready_for_application`, and the time windows for the last 12 hours, 24 hours, three days, and seven days.
+3. Filter the queue by your owner, `ready_for_review`, AE Queue, and the time windows for the last 12 hours, 24 hours, three days, and seven days.
 4. Select at least one high-ROI application per active candidate you are responsible for when a defensible match exists.
 5. Escalate missing resumes, ambiguous candidate identity, duplicate jobs, broken tailoring, and questionable AI claims before applying.
 
@@ -287,9 +288,9 @@ Answer in this order:
 4. Which requirements are directly evidenced?
 5. Which claims in the tailored resume are unsupported, missing, or overstated?
 6. What must the AE edit or verify?
-7. Should the stage remain ready_for_review, move to ready_for_application, be placed on hold, or be rejected?
+7. Should the stage remain ready_for_review, move to the AE Queue (`ready_for_application`), be placed on hold, or be rejected?
 
-Do not recommend ready_for_application when a hard requirement is unsupported, the resume is incomplete, or the job is stale without a reason.
+Do not recommend moving it to the AE Queue when a hard requirement is unsupported, the resume is incomplete, or the job is stale without a reason.
 ```
 
 ## 11. Master prompt for applied-job follow-up
@@ -426,7 +427,7 @@ For candidate [name], compare the top three jobs against every approved base res
 
 Review application [id] for unsupported claims, missing experience, wrong employer names, wrong dates, or lost education. Return exact corrections.
 
-Give me today's Bangladesh-workday summary for my AE activity: reviewed, moved to ready_for_application, marked applied, interviews, offers, and corrections.
+Give me today's Bangladesh-workday summary for my AE activity: reviewed, moved to the AE Queue, marked applied, interviews, offers, and corrections.
 
 Find applications with tailored resumes but no SharePoint export. Return application IDs and tell me which ones require a Falood Studio re-export.
 ```
