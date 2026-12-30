@@ -62,7 +62,7 @@ export function TicketJourneyView({ journey, error, loading }: {
     {journey.missing.length > 0 && <p role="status" className={styles.notice}>
       Not installed, so these sources are absent: {journey.missing.join(", ")}</p>}
     {journey.reachedReadyAt === null && <p role="status" className={styles.meta}>
-      The stage history does not show when this ticket reached Ready for AE Application.</p>}
+      The stage history does not show when this ticket reached the AE Queue.</p>}
     {earlier.length > 0 && <details>
       <summary>Earlier stage history ({earlier.length})</summary>
       <ol className={styles.timeline}>{earlier.map((entry, index) => <Item key={`${entry.at}-${index}`} entry={entry} />)}</ol>

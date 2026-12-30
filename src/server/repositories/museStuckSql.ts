@@ -22,6 +22,12 @@ export const museHandedOverSql = (alias = "a") => `EXISTS (SELECT 1 FROM applica
   WHERE sent.application_id = ${alias}.id AND sent.source = 'muse_handover'
     AND sent.changed_at >= COALESCE(${museStuckAtSql(alias)}, '-infinity'::timestamptz))`;
 
+/** Sent to a lab worker that has not started it yet. Needs the AI Apply queue tables. */
+export const labWorkerWaitingSql = (alias = "a") => `(EXISTS (SELECT 1 FROM browser_worker_queue_handoffs waiting
+    WHERE waiting.application_id = ${alias}.id AND waiting.reason = 'staff_reset_waiting_worker')
+  OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs queued
+    WHERE queued.application_id = ${alias}.id AND queued.queue_lane = 'ai_apply' AND queued.status = 'queued'))`;
+
 /** A worker takes a Muse-stuck ticket by itself only after the hand-over's checks. */
 export const museStuckHeldSql = (alias = "a") => `(${museStuckSql(alias)} AND NOT ${museHandedOverSql(alias)})`;
 

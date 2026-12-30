@@ -444,7 +444,7 @@ describe("application queue query", () => {
     const [countsSql] = vi.mocked(queryOne).mock.calls[0];
     for (const sql of [rowsSql, countsSql]) {
       expect(sql).toContain("COALESCE(a.application_stage, a.ae_stage) = 'ready_for_review'");
-      expect(sql).toContain("($8 = '' OR COALESCE(a.application_stage, a.ae_stage) = $8)");
+      expect(sql).toContain("($8 = '' OR COALESCE(a.application_stage, a.ae_stage) = $8 OR ($8 = 'ae_queue'");
       expect(sql).not.toContain("AND a.ae_stage = 'ready_for_review'");
     }
   });

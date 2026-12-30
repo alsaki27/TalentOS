@@ -6,7 +6,7 @@ import {
   canMoveMuseStage, GRUNTER_STAGE, MUSE_STAGE, museNumberFromName,
   type MuseQueueData, type MuseQueueEvent, type FromMuse, type MuseTicket, type AeRowDetails,
 } from "@/lib/museQueue";
-import { museHandedOverSql, museStuckReasonSql, museStuckSql } from "@/server/repositories/museStuckSql";
+import { labWorkerWaitingSql, museHandedOverSql, museStuckReasonSql, museStuckSql } from "@/server/repositories/museStuckSql";
 import { autoHandOver, handoverBlockers } from "@/server/services/museHandoverService";
 import { query, queryOne, sql } from "@/server/db/neon";
 import { APPROVED_RESUME_PDF_JOIN } from "@/server/repositories/applicationsRepository";
@@ -66,7 +66,7 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
     throw new MuseQueueError(to !== MUSE_STAGE ? "This ticket cannot move there from its current stage."
       : !ticket.open ? "This ticket is already applied or closed."
       : ticket.stage === "in_ai_pipeline" ? "The résumé is still in the AI pipeline. Pick Muse once it reaches Ready for AE Review."
-      : "Move the ticket to Ready for AE Application first, then send it to Muse.");
+      : "Move the ticket to the AE Queue first, then send it to Muse.");
   }
   if (!ticket.open) throw new MuseQueueError("This ticket is already applied or closed.");
   if (to === MUSE_STAGE && !ticket.working) {
@@ -252,6 +252,7 @@ export async function aeRowDetails(applicationIds: string[]): Promise<Map<string
     `SELECT a.id, j.company, ${museStuckSql("a")} AS "museStuck", ${museStuckReasonSql("a")} AS "stuckReason",
         ${museHandedOverSql("a")} AS "handedOver", ${linkedInEasyApply()} AS "easyApply",
         ${APPLIED_OR_QUEUED_ELSEWHERE} AS duplicate, ${AI_APPLY_QUEUED} AS "aiApplyQueued",
+        ${queue ? labWorkerWaitingSql("a") : "FALSE"} AS "waitingForWorker",
         ${queue ? `(${manualApplyBlockedFor("a", true)})` : "FALSE"} AS "applyHeld",
         ${queue ? `(${museMoveBlockedSql("a")} OR EXISTS (SELECT 1 FROM browser_worker_queue_jobs p
           WHERE p.application_id = a.id AND p.queue_lane = 'ai_apply' AND p.status = 'parked'))` : "FALSE"} AS "museHeld",

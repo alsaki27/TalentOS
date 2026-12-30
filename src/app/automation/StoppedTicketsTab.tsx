@@ -65,7 +65,7 @@ export function StoppedTicketsView({ summary, tickets, complete, error, schema, 
   const absent = schema?.migrations.filter(m => m.status === "missing" || m.status === "partial") ?? [];
   return <div>
     <div className={styles.cards}>
-      <Card title="Ready for AE Application, not applied">
+      <Card title="AE Queue, not applied">
         <div className={styles.stats}><Stat label="Tickets" value={summary?.readyUnapplied} /></div></Card>
       <Card title="Reached Review by AI Apply">
         <div className={styles.stats}><Stat label="Last 7 days" value={summary?.review?.last7} />

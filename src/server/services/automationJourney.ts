@@ -143,7 +143,7 @@ export async function buildTicketJourney(applicationId: string): Promise<TicketJ
         reason: cleanText(row.reason), source: codeOnly(row.source) };
       if (row.to_stage === "applied") appliedEvidenceSource = codeOnly(row.source);
       if (index === readyIndex) {
-        add({ at: row.changed_at, kind: "reached_ready", title: "Reached Ready for AE Application", detail });
+        add({ at: row.changed_at, kind: "reached_ready", title: "Reached the AE Queue", detail });
       } else if (readyIndex >= 0 && index < readyIndex) {
         add({ at: row.changed_at, kind: "earlier_stage",
           title: `${readable(row.from_stage ?? "new")} to ${readable(row.to_stage)}`, detail });

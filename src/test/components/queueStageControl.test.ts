@@ -2,7 +2,7 @@ import { createElement, type ChangeEvent, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
-  QueueStageControl, queueStagePresentation, readQueueStageResponse, queueStageSaveMessage,
+  QueueStageControl, queueStageOptions, queueStagePresentation, readQueueStageResponse, queueStageSaveMessage,
   type QueueStageTicket,
 } from "@/app/application-queue/components/QueueStageControl";
 
@@ -31,7 +31,7 @@ describe("Application Queue canonical stage control", () => {
     const html = render(item);
     expect(html).toContain('value="ready_for_muse" selected=""');
     expect(html).toContain("Stage conflict");
-    expect(html).toContain("Ready for AE Application");
+    expect(html).toContain("AE Queue");
     expect(html).toContain("Check the history with a manager before changing the stage.");
     expect(html).toContain(`/applications/${ticket.id}`);
     expect(html).not.toContain("Retry");
@@ -97,7 +97,7 @@ describe("Application Queue returned stage handling", () => {
     expect(response).toEqual({ ae_stage: "ready_for_muse", effective_application_stage: "ready_for_muse" });
     expect(render({ ...response! })).toContain('value="ready_for_muse" selected=""');
     expect(queueStageSaveMessage(response!)).toContain("Ready for Muse AI Apply");
-    expect(queueStageSaveMessage(response!)).not.toContain("Ready for AE Application");
+    expect(queueStageSaveMessage(response!)).not.toContain("AE Queue");
   });
 
   it("retains returned conflicts for a staff warning instead of presenting a successful move", () => {
@@ -120,5 +120,22 @@ describe("Application Queue returned stage handling", () => {
       .toEqual({ ae_stage: "ready_for_muse", effective_application_stage: "ready_for_muse" });
     const later = readQueueStageResponse({ ae_stage: "applied", application_stage: "interview" });
     expect(queueStageSaveMessage(later!)).toContain("Interview");
+  });
+});
+
+describe("Application Queue one AE Queue name", () => {
+  const named = (stage: string, label: string) => queueStageOptions(stage).filter(([, text]) => text.includes(label)).map(([value]) => value);
+
+  it("offers AE Queue once, as the stored value that is right for where the ticket is", () => {
+    expect(named("ready_for_review", "AE Queue")).toEqual(["ready_for_application"]);
+    expect(named("ready_for_muse", "AE Queue")).toEqual(["grunter_apply"]);
+    expect(named("grunter_apply", "AE Queue")).toEqual(["grunter_apply"]);
+    expect(named("grunter_apply", "Back to AI Apply")).toEqual(["ready_for_application"]);
+  });
+
+  it("shows both stored values under the one name", () => {
+    for (const stage of ["ready_for_application", "grunter_apply"]) {
+      expect(queueStagePresentation({ ae_stage: stage, effective_application_stage: stage }).label).toContain("AE Queue");
+    }
   });
 });

@@ -29,6 +29,7 @@ import {
 import { JobPostingLinks, RunBadge, RunDetails, RunTime } from "../ai-apply-queue/AiApplyActivity";
 import { JobPlatformBadge } from "@/components/JobPlatformBadge";
 import { JOB_PLATFORM_REGISTRY } from "@/lib/jobPlatformClassifier";
+import { AE_QUEUE_FILTER, AE_QUEUE_LABEL, aeQueueTags, isAeQueueStage } from "@/lib/museQueue";
 import { aiApplyActivityReason, aiApplyRunHref, type AiApplyActivity } from "@/lib/aiApplyQueueDisplay";
 
 interface PageFitMetrics {
@@ -66,6 +67,8 @@ interface QueueItem {
   proof_uploaded_at: string | null;
   source_type: string | null;
   ae_stage: "in_ai_pipeline" | "ready_for_review" | "ready_for_application" | "ready_for_muse" | "grunter_apply" | "applied";
+  ae_muse_stuck?: boolean;
+  ae_waiting_worker?: boolean;
   effective_application_stage?: string | null;
   ae_review_pending_since?: string | null;
   ae_stage_updated_at: string | null;
@@ -163,7 +166,11 @@ function openCopilotForApplication(item: QueueItem) {
 // which auto-advances in_ai_pipeline -> ready_for_review on its own once Final
 // Polish finishes; the rest is a manual toggle either role can drive.
 const STAGE_FILTER_LABELS: Record<string, string> = {
-  ...AE_STAGE_LABELS,
+  in_ai_pipeline: AE_STAGE_LABELS.in_ai_pipeline,
+  ready_for_review: AE_STAGE_LABELS.ready_for_review,
+  [AE_QUEUE_FILTER]: AE_STAGE_LABELS.ready_for_application,
+  ready_for_muse: AE_STAGE_LABELS.ready_for_muse,
+  applied: AE_STAGE_LABELS.applied,
   screening: "📞 Screening",
   interview: "💬 Interview",
   offer: "🎉 Offer",
@@ -1406,7 +1413,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
     { key: "mine", label: "Mine", count: stats.mine },
     { key: "ae_review", label: "AE Review pending", count: stats.pendingAeReview },
     { key: "with_muse", label: "With Muse", count: stats.withMuse },
-    { key: "with_ae", label: "With AEs", count: stats.withAes },
+    { key: "with_ae", label: AE_QUEUE_LABEL, count: stats.withAes },
     { key: "workflow", label: "AI Pipeline", count: stats.aiPipeline },
     { key: "failed", label: "Failed", count: stats.failed },
   ];
@@ -1888,6 +1895,13 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                       }}
                       title={item.ae_stage_updated_by_name ? `Last moved by ${item.ae_stage_updated_by_name}${item.ae_stage_updated_at ? " on " + new Date(item.ae_stage_updated_at).toLocaleString() : ""}` : undefined}
                     />
+                    {isAeQueueStage(item.effective_application_stage ?? item.ae_stage) && !item.applied_at && (
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                        {/* Easy Apply already has its own badge beside the job. */}
+                        {aeQueueTags({ museStuck: item.ae_muse_stuck, waitingForWorker: item.ae_waiting_worker })
+                          .map(tag => <span key={tag} className="badge badge-info">{tag}</span>)}
+                      </div>
+                    )}
                     {pendingStages[item.id] && (
                       <div className="queue-stage-meta" role="status">
                         {pendingStages[item.id] === "ready_for_application" ||

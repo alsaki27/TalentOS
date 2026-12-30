@@ -5,7 +5,29 @@ export const GRUNTER_STAGE = "grunter_apply";
 export const MUSE_NUMBERS = [1, 2, 3] as const;
 
 export const MUSE_STAGE_LABEL = "Ready for Muse AI Apply";
-export const GRUNTER_STAGE_LABEL = "AE Queue (Muse stuck)";
+/** Both stages are one queue of work for an AE, so people and chat tools see one name for them. */
+export const AE_QUEUE_LABEL = "AE Queue";
+/** The one name as a filter value. It is never stored. */
+export const AE_QUEUE_FILTER = "ae_queue";
+export const AE_QUEUE_STAGES: readonly string[] = ["ready_for_application", GRUNTER_STAGE];
+
+export function isAeQueueStage(stage: unknown): boolean {
+  return typeof stage === "string" && AE_QUEUE_STAGES.includes(stage);
+}
+
+/** A stored stage as a chat tool returns it: the two AE Queue values read as one. */
+export function aeQueueStageName<T>(stage: T): T | string {
+  return isAeQueueStage(stage) ? AE_QUEUE_LABEL : stage;
+}
+
+/** Why a ticket is on the AE Queue. */
+export function aeQueueTags(ticket: { museStuck?: boolean | null; waitingForWorker?: boolean | null; easyApply?: boolean | null }): string[] {
+  return [
+    ticket.museStuck && "Muse stuck",
+    ticket.waitingForWorker && "Waiting for lab worker",
+    ticket.easyApply && "Easy Apply",
+  ].filter((tag): tag is string => Boolean(tag));
+}
 
 export function isMuseStage(stage: unknown): stage is typeof MUSE_STAGE | typeof GRUNTER_STAGE {
   return stage === MUSE_STAGE || stage === GRUNTER_STAGE;
@@ -113,7 +135,7 @@ export function museTicketState(ticket: Pick<MuseTicket, "questions">): MuseTick
 export function museInstructions(origin: string): string {
   return `You lead three workers: Muse 1, Muse 2 and Muse 3. Run them every 30 minutes and give each these rules.
 
-Work only from ${origin}/ai-apply-queue/muse. Never take tickets from Ready for AE Application.
+Work only from ${origin}/ai-apply-queue/muse. Never take tickets from the AE Queue.
 Each worker signs in with its own TalentOS login: MUSE1, Muse 2 or Muse 3. Never work through the Orchestrator login or anyone else's.
 
 1. Claim one "Free" ticket per worker ("Claim for"), just before working it.
@@ -216,6 +238,8 @@ export interface AeRowDetails {
   veryLargeCompany: boolean;
   duplicate: boolean;
   aiApplyQueued: boolean;
+  /** Sent to a lab worker that has not started it yet. */
+  waitingForWorker?: boolean;
   /** A worker has the ticket or a submission is unconfirmed, so it cannot be marked applied. */
   applyHeld: boolean;
   /** The same for sending it back to Muse. */
