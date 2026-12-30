@@ -74,9 +74,14 @@ describe("handing a Muse-stuck ticket to the lab worker", () => {
   it("lets an eligible ticket go and names the first thing that keeps one back", () => {
     expect(handoverBlocker(facts)).toBeNull();
     expect(handoverBlocker({ ...facts, portal: "public", reviewedPublicForm: true, url: "https://acme.bamboohr.com/careers/1" })).toBeNull();
+    expect(handoverBlocker({ ...facts, portal: "generic", url: "https://careers.example.org/tenant/jobs/1" })).toBeNull();
     expect(handoverBlocker({ ...facts, portal: "public", url: "https://careers.example.org/1" })).toBe("site_not_supported");
     expect(handoverBlocker({ ...facts, portal: null, url: null })).toBe("site_not_supported");
     expect(handoverBlocker({ ...facts, url: "https://www.linkedin.com/jobs/view/1/" })).toBe("employer_link_needed");
+    expect(handoverBlocker({ ...facts, easyApply: true, portal: "linkedin", url: "https://www.linkedin.com/jobs/view/1/" })).toBeNull();
+    expect(handoverBlocker({ ...facts, portal: "linkedin", url: "https://www.linkedin.com/jobs/search/?keywords=engineer" })).toBe("employer_link_needed");
+    expect(handoverBlocker({ ...facts, portal: "linkedin", url: "https://linkedin.example/jobs/view/1/" })).toBe("site_not_supported");
+    expect(handoverBlocker({ ...facts, reason: "Posting expired / no longer available. Job page shows no opening. No submission." })).toBe("job_closed");
     expect(handoverBlocker({ ...facts, unconfirmed: true, duplicate: true })).toBe("unconfirmed_submission");
     for (const key of Object.keys(HANDOVER_BLOCKERS)) expect(HANDOVER_BLOCKERS[key as keyof typeof HANDOVER_BLOCKERS]).toBeTruthy();
   });
@@ -91,4 +96,12 @@ describe("handing a Muse-stuck ticket to the lab worker", () => {
     "CAPTCHA blocked the form", "CAPTCHA, nothing was submitted", "Stopped before submit: needs a phone code",
     "Job closed", "Sign in password needed", "The upload button is broken", "Did not apply, the site is down",
   ])("treats %j as not sent", reason => expect(mayBeSubmitted(reason)).toBe(false));
+
+  it.each([
+    "Role requires US citizenship and there is no citizenship evidence. Do not claim.",
+    "Do not apply until an AE reviews the authorization evidence.",
+    "Held for human review until the employer confirms eligibility.",
+  ])("preserves explicit human holds in Muse's stop reason: %s", reason => {
+    expect(handoverBlocker({ ...facts, reason })).toBe("human_hold");
+  });
 });

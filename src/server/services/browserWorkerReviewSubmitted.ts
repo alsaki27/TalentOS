@@ -18,6 +18,8 @@ const BOARDS = [
     confirmation: new RegExp(`^/${POSTING}/jobs/(\\d+)/confirmation/?$`, "i") },
   { hosts: ["job-boards.eu.greenhouse.io"], posting: new RegExp(`^/${POSTING}/jobs/(\\d+)/?$`, "i"),
     confirmation: new RegExp(`^/${POSTING}/jobs/(\\d+)/confirmation/?$`, "i") },
+  // LinkedIn shows the submission notice on the exact job posting page after the AE submits.
+  { hosts: ["www.linkedin.com"], posting: /^\/(jobs)\/view\/(\d+)\/?$/, confirmation: /^\/(jobs)\/view\/(\d+)\/?$/ },
   ...["jobs.lever.co", "jobs.eu.lever.co"].map(host => ({ hosts: [host],
     posting: new RegExp(`^/${POSTING}/${UUID}(?:/apply)?/?$`, "i"), confirmation: new RegExp(`^/${POSTING}/${UUID}/thanks/?$`, "i") })),
   // Ashby replaces the form in place, so its address does not change.

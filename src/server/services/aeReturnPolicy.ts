@@ -3,7 +3,8 @@ import { queryOne } from "@/server/db/neon";
 import { sameOpeningSql } from "./ticketGate";
 import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 
-export const AUTOMATIC_RETURN_HUMAN_HOLD = "captcha|authenticator|\\m(mfa|sms|otp)\\M|verif(y|ication)|one[- ]time|phone.{0,20}code";
+export const AUTOMATIC_RETURN_HUMAN_HOLD = "captcha|authenticator|\\m(mfa|sms|otp)\\M|verif(y|ication)|one[- ]time|phone.{0,20}code|\\mdo[[:space:]]+not[[:space:]]+(claim|apply|submit|retry|route|send|continue)\\M|\\mdon.?t[[:space:]]+(claim|apply|submit|retry|route|send|continue)\\M|\\m(?:requires?|needs?)[[:space:]]+(?:a[[:space:]]+)?(?:human|AE)[[:space:]]+review\\M|\\m(?:human|AE)[[:space:]-]hold\\M|\\m(?:held|hold)[[:space:]]+for[[:space:]]+(?:a[[:space:]]+)?(?:human|AE)\\M";
+export const AUTOMATIC_RETURN_CLOSED_JOB = "no[[:space:]]+longer[[:space:]]+available|no[[:space:]]+opening|(?:job|posting|opening|position|role).{0,80}(expired|closed|filled)|(expired|closed|filled).{0,80}(job|posting|opening|position|role)";
 
 /** Automation must not reconcile conflicting stages or ignore a later staff decision. */
 export function automaticReturnStateSql(alias: string): string {

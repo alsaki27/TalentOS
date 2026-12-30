@@ -1,6 +1,6 @@
 # Muse-stuck tickets and the lab worker
 
-A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it from there, once, and fill the form up to Review. It never clicks the final Submit.
+A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it from there, once, and fill a supported form up to Review. The AE clicks the final Submit.
 
 ## How a ticket is handed over
 
@@ -10,7 +10,7 @@ A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it fr
 - "Muse stuck" is read from `application_stage_history`, so a handed-over ticket still shows as Muse stuck.
 - A Muse-stuck ticket that someone only moves back to Ready is **not** picked up by the worker on its own. Use the button.
 
-A ticket stays with the AE, with the reason on the row, when it may already be sent or started, is a possible duplicate, had an earlier worker run, was taken over by a person, is Easy Apply, is a very large company, has no employer link, is on an unsupported site, or has no eligible lab PC. See `src/lib/museHandover.ts`.
+A ticket stays with the AE, with the reason on the row, when it may already be sent or started, is a possible duplicate, had an earlier worker run, was taken over by a person, has an explicit human or eligibility hold, the job is closed or expired, is a very large company, has no supported preparation route, or has no eligible lab PC. See `src/lib/museHandover.ts`.
 
 No database migration is needed.
 
@@ -20,7 +20,7 @@ An authenticated, idle ATS preparation poll may recheck existing returned AE Que
 
 The sweep checks at most 32 returned tickets once per 60 seconds per PC. Existing `lab_controls` metadata stores its timestamp and rotating cursor, so a permanently blocked page cannot starve later tickets. It starts only after ordinary queued work and reviewed discovery, skips busy profiles and ticket-scoped/answer-only polls, and leaves previously handed-over stops alone. A restored PDF, supported route or another eligibility change may make a never-attempted return eligible on the next interval. It never resets an earlier worker run. The locked move compares the application revision, candidate, job and exact latest return reason and timestamp again.
 
-Automatic handover also requires both `application_stage` and `ae_stage` to be `grunter_apply`, with one unambiguous latest history entry recording the return from Muse. A later staff decision, conflicting stages, missing return or tied history keeps the ticket with staff; automation never repairs that evidence. The check runs again under the application lock. Staff handover and later lifecycle/custom interview workflows retain their existing behavior.
+Automatic handover also requires both `application_stage` and `ae_stage` to be `grunter_apply`, with one unambiguous latest history entry recording the return from Muse. A later staff decision, conflicting stages, missing return or tied history keeps the ticket with staff; automation never repairs that evidence. Explicit notes such as "do not claim" and "hold for AE review" remain with staff. The check runs again under the application lock. Staff handover and later lifecycle/custom interview workflows retain their existing behavior.
 
 For this roster, current verified routes to the same exact employer destination or recognized posting identity count as duplicates across different job records, even when feed titles or company names differ. Discovery, routing, handover and lease pickup check those aliases before preparing another application. Unverified routes and unrelated destinations cannot establish an alias.
 
@@ -29,6 +29,14 @@ The return sweep filters those duplicates before its 32-ticket limit. Its cursor
 Ordinary Ready tickets for the same roster can recover the pre-claim `unsupported_platform` or `application_route_platform_not_qualified` handoff only after their exact canonical employer route is verified, supported and newer than the handoff. Job-board URLs and old, unresolved or unqualified route observations remain blocked. Existing attempts, submission records, manual takeover, restored-PDF holds, packet/visual uncertainty and other human handoffs remain authoritative. CAPTCHA, email/phone verification, SMS/OTP and authenticator/MFA returns stay with a person in both immediate and swept automatic handover for this roster. Final review and submission belong to an AE.
 
 The same configured lab and sole-registration checks apply at discovery, locked routing, waiting dispatch and actual lease pickup. Updating a candidate's lab assignment requires updating/removing the roster scope and its configured label before the new PC can take this work. Other labs retain their existing ordinary routing and handover workflow. Clear the roster to disable the new recheck lane; the existing automatic handover switch also stops return rechecks. These are local source/config changes only; no live tickets, feature activation or deployment occurred in this change.
+
+## Preparation-only route coverage (30 December 2026, local code)
+
+The handover check now recognizes the exact LinkedIn posting address `/jobs/view/<id>` when the registered route is `ats_preparation` with portal `linkedin`. A verified Easy Apply classification can use that preparation-only route. The worker prepares to Review; it cannot click Submit. The generic preparation route also counts as supported when that exact origin is registered and the worker advertises it. A public form still needs exact reviewed-posting approval.
+
+Indeed, HiringCafe and other job-board-only URLs remain blocked when no supported direct form route is configured. Freefall can retry eligible supported forms after a technical stop. It does not create a route for an unsupported job board. Duplicate checks, previous worker attempts, uncertain submissions, candidate eligibility and explicit human holds continue to block automatic pickup. The immediate/swept route sends eligible work to the worker, then the AE handles final review and submission.
+
+For a tracked review, the worker can report a success notice only from the same exact LinkedIn posting after the Easy Apply form is gone. TalentOS validates that the notice belongs to the prepared request before updating the application to Applied. If the browser closes or no exact notice is observed, the AE uses **Mark applied** after confirming submission. The worker never clicks the final button. These code changes require production tests and release before they affect the running Lab 1 worker.
 
 ## Portal coverage on 29 December 2026
 

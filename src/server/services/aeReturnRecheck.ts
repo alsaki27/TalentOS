@@ -7,7 +7,7 @@ import { configuredBrowserRoutePolicies, preparationCapabilitySql } from "./brow
 import { isAtsPreparationOnly, PREPARATION_SCOPE_HEADER, registeredAtsPreparationOrigins, workerHash } from "./browserWorkerQueueService";
 import { enabledLabCount, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { handoverBlockers, museHandoverIsAutomatic, sendToLabWorker } from "./museHandoverService";
-import { AUTOMATIC_RETURN_HUMAN_HOLD, automaticReturnStateSql, recheckDuplicateSql, recheckLabSql, recheckRoster } from "./aeReturnPolicy";
+import { AUTOMATIC_RETURN_CLOSED_JOB, AUTOMATIC_RETURN_HUMAN_HOLD, automaticReturnStateSql, recheckDuplicateSql, recheckLabSql, recheckRoster } from "./aeReturnPolicy";
 import { isAiApplyPaused, isAutomationEffective, refreshAutomationSnapshot } from "./automationControls";
 export { recheckRoster } from "./aeReturnPolicy";
 
@@ -54,6 +54,7 @@ export async function recheckReturnedTicket(request: Request, input: unknown): P
       AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND a.status NOT IN ('applied','withdrawn','rejected','closed')
       AND NULLIF(btrim(pass.reason),'') IS NOT NULL AND NOT ${museHandedOverSql("a")}
       AND pass.reason !~* '${AUTOMATIC_RETURN_HUMAN_HOLD}'
+      AND pass.reason !~* '${AUTOMATIC_RETURN_CLOSED_JOB}'
       AND ${aiApplyEnrollmentSql("a")} AND ${labProfileEnabled("w","a.candidate_id")} AND ${enabledLabCount("a.candidate_id")}=1
       AND ${recheckLabSql("w","a.candidate_id")}
       AND ${labPreparationSlot("w")} AND ${labPreparationProfileFree("w","a.candidate_id")}

@@ -5562,13 +5562,16 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
     });
 
     /** A reviewed ticket with no worker run, held by Muse, with its own candidate and lab PC. */
-    async function museTicket(options: { url?: string } = {}) {
+    async function museTicket(options: { url?: string; siteOrigin?: string; easyApply?: boolean } = {}) {
       const client = db.client!;
       const owner = randomUUID(), posting = randomUUID(), ticket = randomUUID(), version = randomUUID(), lane = randomUUID();
       const pc = randomUUID(), workerKey = "tbwq_" + createHash("sha256").update(randomUUID()).digest("hex");
-      const url = options.url ?? `${origin}/acme/jobs/${++serial}`;
+      const siteOrigin = options.siteOrigin ?? origin;
+      const url = options.url ?? `${siteOrigin}/acme/jobs/${++serial}`;
       await client.query("INSERT INTO candidates VALUES($1,'active','applying','Muse candidate')", [owner]);
       await client.query("INSERT INTO jobs(id,company,title,apply_url,source_url,is_active) VALUES($1,'Muse employer','Engineer',$2,null,true)", [posting, url]);
+      if (options.easyApply) await client.query(`INSERT INTO job_easy_apply_checks(job_id,posting_key,mode,checked_by_user_id)
+        VALUES($1,'linkedin:5550002','native',$2)`, [posting, actor]);
       await client.query(`INSERT INTO applications(id,candidate_id,job_id,application_stage,ae_stage,status,review_status,
           tailored_resume_version_id,ae_reviewed_at,ae_reviewed_by_user_id)
         VALUES($1,$2,$3,'ready_for_muse','ready_for_muse','in_progress','approved',$4,now(),$5)`, [ticket, owner, posting, version, actor]);
@@ -5583,14 +5586,14 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         release_receipt=jsonb_build_object('exportId',$3::text,'pdfHash',$4::text) WHERE id=$1`, [version, workflow, exportId, "c".repeat(64)]);
       await client.query(`INSERT INTO browser_worker_queue_workers(id,label,credential_hash,registered_by,advertised_candidate_ids,ats_preparation_origins)
         VALUES($1,'Muse fallback PC',$2,$3,ARRAY[$4::uuid],ARRAY[$5::text])`,
-      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, origin]);
+      [pc, createHash("sha256").update(workerKey).digest("hex"), actor, owner, siteOrigin]);
       const stuck = async (why = reason) => (await museQueue()).moveMuseStage(ticket, "grunter_apply", muse, why);
       const claimAsMuse = () => client.query("INSERT INTO muse_claims(application_id,muse_number) VALUES($1,1)", [ticket]);
       await claimAsMuse();
       const stage = async () => (await client.query("SELECT application_stage AS stage FROM applications WHERE id=$1", [ticket])).rows[0].stage;
       const runs = async () => (await client.query("SELECT id,status,attempt FROM browser_worker_queue_jobs WHERE application_id=$1 ORDER BY created_at", [ticket])).rows;
       const waiting = async () => (await client.query("SELECT reason FROM browser_worker_queue_handoffs WHERE application_id=$1", [ticket])).rows;
-      const poll = () => pollResetPool(workerKey, owner, origin, "muse-profile", true);
+      const poll = () => pollResetPool(workerKey, owner, siteOrigin, "muse-profile", true);
       const worker = { key: workerKey, pc };
       return { owner, posting, ticket, version, pc, url, worker, stuck, stage, runs, waiting, poll, claimAsMuse };
     }
@@ -6074,6 +6077,17 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
         expect(await f.runs()).toHaveLength(1);
         expect((await client.query("SELECT source FROM application_stage_history WHERE application_id=$1 AND source='muse_handover'",[f.ticket])).rowCount).toBe(1);
       }));
+      it.each([
+        "Role requires US citizenship and there is no citizenship evidence. Do not claim.",
+        "Hold for AE review until eligibility evidence changes.",
+        "Penske posting expired / no longer available; job page shows no opening. No submission.",
+      ])("does not automatically claim a return with a human hold or closed job: %s",why=>scopedTest(async()=>{
+        const f=await backlog(why);
+        expect(await poll(f)).toBeNull();
+        expect(await f.stage()).toBe("grunter_apply");
+        expect(await f.runs()).toEqual([]);
+        expect(await f.waiting()).toEqual([]);
+      }));
       it.each(['verified_destination_duplicate','changed_revision'])(
         'does not starve a second return on the same PC after %s',kind=>scopedTest(async()=>{
           const old=process.env.JOB_APPLICATION_ROUTES_ENABLED;
@@ -6477,6 +6491,43 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await blockerOf(f.ticket)).toBeNull();
       expect(await f.poll()).toBeNull();
       expect(await f.runs()).toEqual([]);
+    });
+
+    it("automatically hands a native LinkedIn posting to the preparation-only worker and stops at AE review", async () => {
+      const previousSites=process.env.AI_APPLY_ATS_PREPARATION_SITES;
+      vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",JSON.stringify([{portal:"linkedin",origin:"https://www.linkedin.com"}]));
+      vi.stubEnv("EASY_APPLY_TAGS_ENABLED","true");
+      vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER","true");
+      try {
+        const f=await museTicket({url:"https://www.linkedin.com/jobs/view/5550002/",siteOrigin:"https://www.linkedin.com",easyApply:true});
+        expect(await blockerOf(f.ticket)).toBeNull();
+        await f.stuck("Unsupported portal question; nothing was submitted");
+        expect(await f.stage()).toBe("ready_for_application");
+        expect(await f.waiting()).toEqual([{reason:"staff_reset_waiting_worker"}]);
+        const claim=await f.poll();
+        expect(claim).toMatchObject({manifest:{applicationId:f.ticket},jobUrl:f.url,browserPolicy:{kind:"ats_preparation",portal:"linkedin"}});
+        await recordBrowserQueueResult(new Request("http://127.0.0.1/result",{headers:{
+          Authorization:"Bearer "+f.worker.key,"x-browser-worker-lease":claim!.leaseToken}}),claim!.requestId,
+        {status:"prepared",reason:"final_review_ready",manualReview:true,
+          reviewSnapshot:[{label:"Synthetic field",displayedValue:"Synthetic answer"}]});
+        await currentReviewPresence(claim!.requestId);
+        expect(await readHandoff(f.ticket)).toMatchObject({handoff:{stage:"review_ready"}});
+        expect(await f.runs()).toMatchObject([{id:claim!.requestId,status:"prepared",attempt:1}]);
+        const submitted=await (await import("@/server/services/browserWorkerReviewSubmitted")).reportReviewSubmitted(
+          new Request("http://127.0.0.1/review-submitted",{headers:{Authorization:"Bearer "+f.worker.key}}),claim!.requestId,
+          {applicationId:claim!.manifest.applicationId,candidateId:claim!.manifest.candidateId,jobId:claim!.manifest.jobId,
+            profileVersion:claim!.manifest.profileVersion,resumeVersionId:claim!.manifest.artifact.resumeVersionId,
+            exportId:claim!.manifest.artifact.exportId,contentSha256:claim!.manifest.artifact.sha256,confirmationUrl:f.url});
+        expect(submitted).toMatchObject({status:"applied",duplicate:false});
+        expect((await db.client!.query("SELECT application_stage,ae_stage,status,applied_at IS NOT NULL AS applied FROM applications WHERE id=$1",[f.ticket])).rows[0])
+          .toMatchObject({application_stage:"applied",ae_stage:"applied",status:"applied",applied:true});
+        expect((await db.client!.query("SELECT count(*)::int AS n FROM browser_worker_submission_attempts WHERE application_id=$1",[f.ticket])).rows[0].n)
+          .toBe(0);
+      } finally {
+        vi.stubEnv("AI_APPLY_ATS_PREPARATION_SITES",previousSites);
+        vi.stubEnv("EASY_APPLY_TAGS_ENABLED",undefined);
+        vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER",undefined);
+      }
     });
 
     it.each(["false", "verified-external"])("hands a stuck ticket to a lab PC once and shows both stops, rollout=%s", async rollout => {
