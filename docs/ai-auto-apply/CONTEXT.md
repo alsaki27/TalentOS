@@ -1,5 +1,30 @@
 > **Current production state:** [docs/CURRENT_STATE.md](../CURRENT_STATE.md). Below are dated change notes and the 14 December reference. Their statements about switches, deployment, pushing and verification describe that date.
 
+## Run the handoff tests on Windows
+
+Use PowerShell 7, Node 22 and PostgreSQL 17 binaries, including `initdb.exe` and
+`pg_ctl.exe`. Use fresh TalentOS and talent-os-ai checkouts without local environment
+files or live worker data. Run `npm ci` in both, then `npm run build` in talent-os-ai.
+From the TalentOS root, adjust the two local paths and run
+
+```powershell
+pwsh -NoProfile -File .\scripts\Test-Handoff-Postgres.ps1 -WorkerRoot ..\talent-os-ai -Bin 'C:\Program Files\PostgreSQL\17\bin'
+```
+
+The runner creates a temporary cluster on a random loopback port, checks the
+connected server, user and database, then runs `aiApplyRoutingLocalDb`,
+`mcpApply.localDb` and `museQueue.localDb` sequentially. It sets the two database
+URLs and the test worker root for this process, restores them on exit, stops
+PostgreSQL and removes its temporary directory. If shutdown fails, check the
+reported temporary directory and cluster before cleaning up. Never point the
+underlying test suites at a shared database.
+
+On 30 December 2026, all 293 checks passed against the merged #328 code with
+the worker built from `8fc8ab9`. This covers synthetic queue transitions and
+handoff. A ticket appearing in the AE queue does not prove a lab claimed it.
+Confirm the ticket's run history and worker identity before reporting a live
+claim. Final review and submission stay with the AE.
+
 ## AE return recheck (30 December 2026, local only)
 
 The local consistency follow-up rejects contradictory AE queue stage fields in the application PATCH before any write. It reproduces and closes a path where an unchanged `ae_stage` let a different `application_stage` bypass the Muse transition and history checks. Custom interview status mappings and later lifecycle stages keep their legacy mirror rules. Automatic return handover requires matching stage columns and one current latest return history record, including under lock; it leaves existing conflicts for staff inspection. Roster duplicate checks now compare current verified employer destination identities across distinct job records before preparation. No live data repair, migration or activation is included.
