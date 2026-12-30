@@ -1,5 +1,6 @@
 "use client";
 
+import { ResumeApprovalNotice } from "@/components/resume/ResumeApprovalNotice";
 import { fetchWithSignature } from "@/lib/signedFetch";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -1535,6 +1536,8 @@ export default function ApplicationResumeStudioPage() {
           </button>
         </div>
       </div>
+
+      {applicationId && <ResumeApprovalNotice applicationId={applicationId} saveStatus={saveStatus} />}
 
       {/* Mobile tab switcher */}
       <div className="mobile-tabs" style={{ marginBottom: 16 }}>
