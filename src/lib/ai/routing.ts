@@ -170,7 +170,7 @@ async function checkScheduledKeyModelHealth(automationId: string, keyId: string,
     reason:code === "auth_error" ? "key_auth_cooldown" : "key_model_cooldown" };
 }
 
-function isKeyHealthBlocked(
+export function isKeyHealthBlocked(
   keyRow: { provider?: string | null; status: AiKeyStatus; last_failure_at?: string | null; cooldown_until?: string | null },
   scheduledRecovery = false,
 ): boolean {
@@ -181,7 +181,7 @@ function isKeyHealthBlocked(
   return isKeyCoolingDown(keyRow);
 }
 
-async function checkKeyLimits(keyRow: any): Promise<{ allowed: boolean; reason?: string }> {
+export async function checkKeyLimits(keyRow: any): Promise<{ allowed: boolean; reason?: string }> {
   if (keyRow.daily_request_limit) {
     const todayCalls = await queryOne<{ count: number }>(
       `SELECT COUNT(*)::int as count FROM ai_usage_events

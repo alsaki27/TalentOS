@@ -142,6 +142,7 @@ const CRM_INTEGRATION_PATHS = new Set([
   "/api/integrations/crm/candidates",
   "/api/integrations/crm/candidate-outreach",
   "/api/integrations/crm/recruiter-workspace",
+  "/api/integrations/crm/ai/chat/completions",
 ]);
 
 function isCrmIntegrationAuthorized(req: NextRequest, pathname: string) {
