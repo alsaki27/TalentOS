@@ -15,6 +15,11 @@ export function isAeQueueStage(stage: unknown): boolean {
   return typeof stage === "string" && AE_QUEUE_STAGES.includes(stage);
 }
 
+/** A stored stage as a chat tool returns it: the two AE Queue values read as one. */
+export function aeQueueStageName<T>(stage: T): T | string {
+  return isAeQueueStage(stage) ? AE_QUEUE_LABEL : stage;
+}
+
 /** Why a ticket is on the AE Queue. */
 export function aeQueueTags(ticket: { museStuck?: boolean | null; waitingForWorker?: boolean | null; easyApply?: boolean | null }): string[] {
   return [

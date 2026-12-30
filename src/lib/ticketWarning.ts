@@ -1,5 +1,7 @@
 // Shared by the server gate and the screens: why adding a ticket needs a signature, and how it reads.
 
+import { AE_QUEUE_LABEL, isAeQueueStage } from "./museQueue";
+
 export type DuplicateTicket = {
   candidateId: string;
   candidateName: string | null;
@@ -14,7 +16,7 @@ export const TICKET_WARNING_CODE = "ticket_warning";
 
 export function describeDuplicate(d: DuplicateTicket): string {
   const number = d.appNumber ? `#${d.appNumber}` : "a ticket";
-  return `${d.candidateName ?? "This candidate"} already has ${number}: ${d.title ?? "untitled"} at ${d.company ?? "unknown company"}${d.stage ? ` (${d.stage.replace(/_/g, " ")})` : ""}`;
+  return `${d.candidateName ?? "This candidate"} already has ${number}: ${d.title ?? "untitled"} at ${d.company ?? "unknown company"}${d.stage ? ` (${isAeQueueStage(d.stage) ? AE_QUEUE_LABEL : d.stage.replace(/_/g, " ")})` : ""}`;
 }
 
 export function describeLargeCompany(company: string): string {
