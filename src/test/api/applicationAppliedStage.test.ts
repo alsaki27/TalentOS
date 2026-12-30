@@ -270,6 +270,27 @@ describe("AE Applied stage", () => {
       { stage, reviewStatus: "not_required" });
   });
 
+  it("asks to confirm an edited résumé before moving out of the AE Queue, then moves without marking applied", async () => {
+    mocks.find.mockResolvedValue({ ...ready, ae_stage: "grunter_apply", application_stage: "grunter_apply" });
+    const open = { stage: "grunter_apply", export_id: null, open: true, easy_apply: false, working: true };
+    const stageRead = { stage: "grunter_apply", claimed_by_muse: null };
+    mocks.queryOne.mockResolvedValueOnce(stageRead).mockResolvedValueOnce(open);
+    mocks.transaction.mockRejectedValueOnce(releaseGate());
+    const blocked = await (async () => {
+      mocks.queryOne.mockResolvedValueOnce({ revision });
+      return patch({ ae_stage: "ready_for_application" });
+    })();
+    expect(await blocked.json()).toMatchObject({ code: "resume_release_required", resume_approval_revision: revision });
+
+    mocks.queryOne.mockResolvedValueOnce(source).mockResolvedValueOnce({ id: "version" })
+      .mockResolvedValueOnce(stageRead).mockResolvedValueOnce({ ...open, export_id: "current-export" });
+    mocks.transaction.mockResolvedValueOnce([[], [], [{ id: "ticket" }]]);
+    const moved = await patch({ ae_stage: "ready_for_application", approve_resume: true, resume_approval_revision: revision });
+    expect(moved.status).toBe(200);
+    expect(mocks.archive).toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("returns the existing Applied result if a confirmed request is retried after success", async () => {
     mocks.find.mockResolvedValue({ ...ready, ae_stage: "applied", application_stage: "applied", status: "applied", applied_at: source.updated_at });
     const response = await confirmApplied();

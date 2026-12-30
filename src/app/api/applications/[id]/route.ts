@@ -211,17 +211,38 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (Object.keys(updates).some(key => key !== "ae_stage" && key !== "application_stage")) {
       return NextResponse.json({ error: "Change the Muse stage separately from other updates." }, { status: 400 });
     }
+    const actor = {
+      userId: currentUser.profile.user_id,
+      name: currentUser.profile.display_name || currentUser.profile.email || "Staff",
+    };
     try {
-      await moveMuseStage(params.id, requestedStage, {
-        userId: currentUser.profile.user_id,
-        name: currentUser.profile.display_name || currentUser.profile.email || "Staff",
-      }, typeof body.event_note === "string" ? body.event_note : undefined);
+      // The AE confirmed the saved résumé: approve its PDF first, then move. Nothing is marked applied.
+      if (body.approve_resume === true) {
+        if (museNumberFromName(actor.name)) {
+          return NextResponse.json({ error: "A staff member has to approve the edited résumé." }, { status: 403 });
+        }
+        if (typeof body.resume_approval_revision !== "string") {
+          return NextResponse.json({ error: "Confirm the current saved résumé before moving the ticket." }, { status: 400 });
+        }
+        await approveEvidenceResumeForApplication(params.id, actor.userId, effectiveStage, body.resume_approval_revision);
+      }
+      await moveMuseStage(params.id, requestedStage, actor,
+        typeof body.event_note === "string" ? body.event_note : undefined);
       return NextResponse.json(await findApplicationById(params.id));
     } catch (error) {
-      if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
-      if (isResumeReleaseGateError(error)) {
-        return NextResponse.json({ error: RESUME_RELEASE_REQUIRED_MESSAGE }, { status: 409 });
+      if (error instanceof ResumeReleaseChangedError) {
+        return NextResponse.json({ error: error.message, code: "resume_release_changed" }, { status: 409 });
       }
+      if (error instanceof ResumeReleaseError) return NextResponse.json({ error: error.message }, { status: 409 });
+      const gate = isResumeReleaseGateError(error);
+      if (gate || (error instanceof MuseQueueError && error.needsResumeApproval)) {
+        const revision = (await findResumeApprovalDetails(params.id).catch(() => null))?.revision;
+        return NextResponse.json({
+          error: gate ? RESUME_RELEASE_REQUIRED_MESSAGE : (error as Error).message,
+          ...(revision ? { code: "resume_release_required", resume_approval_revision: revision } : {}),
+        }, { status: 409 });
+      }
+      if (error instanceof MuseQueueError) return NextResponse.json({ error: error.message }, { status: error.status });
       throw error;
     }
   }

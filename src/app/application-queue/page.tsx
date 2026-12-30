@@ -422,7 +422,7 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string; aiTicket?: string } | null>(null);
   const [pendingStages, setPendingStages] = useState<Record<string, string>>({});
   const [resumeStageErrors, setResumeStageErrors] = useState<Record<string, string>>({});
-  const [approvalConfirmation, setApprovalConfirmation] = useState<{ item: QueueItem; revision: string } | null>(null);
+  const [approvalConfirmation, setApprovalConfirmation] = useState<{ item: QueueItem; revision: string; stage: string } | null>(null);
   const approvalTrigger = useRef<HTMLSelectElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOwnerId, setBulkOwnerId] = useState("");
@@ -965,9 +965,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
         if (data.code === "resume_release_required") {
           const item = items.find(row => row.id === id);
           const revision = typeof data.resume_approval_revision === "string" && data.resume_approval_revision;
-          if (!approvalRevision && stage === "applied" && item && revision) {
+          if (!approvalRevision && item && revision) {
             setItems(prev => prev.map(row => row.id === id ? { ...row, resume_approval_required: true } : row));
-            setApprovalConfirmation({ item, revision });
+            setApprovalConfirmation({ item, revision, stage });
             return;
           }
         }
@@ -2121,7 +2121,8 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             approvalTrigger.current?.focus();
           }}
         >
-          <AlertDialogTitle>Confirm résumé and application</AlertDialogTitle>
+          <AlertDialogTitle>{approvalConfirmation && approvalConfirmation.stage !== "applied"
+            ? "Confirm saved résumé" : "Confirm résumé and application"}</AlertDialogTitle>
           {approvalConfirmation && (
             <p className="text-sm font-medium">
               {[approvalConfirmation.item.app_number && `A#${approvalConfirmation.item.app_number}`,
@@ -2129,14 +2130,15 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
             </p>
           )}
           <AlertDialogDescription>
-            Confirm that you reviewed the current saved résumé in Studio and submitted this application. TalentOS will validate
-            and archive that PDF, then record AE Applied.
+            {approvalConfirmation && approvalConfirmation.stage !== "applied"
+              ? `Confirm that you reviewed the current saved résumé in Studio. TalentOS will validate and archive that PDF, then move the ticket to ${(AE_STAGE_LABELS[approvalConfirmation.stage] ?? "").replace(/^[^ ]+ /, "")}. It is not marked applied.`
+              : "Confirm that you reviewed the current saved résumé in Studio and submitted this application. TalentOS will validate and archive that PDF, then record AE Applied."}
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => {
-              if (approvalConfirmation) void changeAeStage(approvalConfirmation.item.id, "applied", approvalConfirmation.revision);
-            }}>Approve PDF and mark applied</AlertDialogAction>
+              if (approvalConfirmation) void changeAeStage(approvalConfirmation.item.id, approvalConfirmation.stage, approvalConfirmation.revision);
+            }}>{approvalConfirmation && approvalConfirmation.stage !== "applied" ? "Approve PDF and move" : "Approve PDF and mark applied"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
