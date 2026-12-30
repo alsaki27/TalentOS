@@ -1,17 +1,42 @@
 import { enabledLabCount, labProfileEnabled } from "./labControlSql";
 import { queryOne } from "@/server/db/neon";
 import { sameOpeningSql } from "./ticketGate";
+import { jobApplicationRoutesEnabled } from "./jobApplicationRouteProjection";
 
 export const AUTOMATIC_RETURN_HUMAN_HOLD = "captcha|authenticator|\\m(mfa|sms|otp)\\M|verif(y|ication)|one[- ]time|phone.{0,20}code";
+
+/** Automation must not reconcile conflicting stages or ignore a later staff decision. */
+export function automaticReturnStateSql(alias: string): string {
+  return `(${alias}.application_stage='grunter_apply' AND ${alias}.ae_stage='grunter_apply'
+    AND EXISTS (SELECT FROM application_stage_history current_return
+      WHERE current_return.application_id=${alias}.id AND current_return.from_stage='ready_for_muse'
+        AND current_return.to_stage='grunter_apply' AND NULLIF(btrim(current_return.reason),'') IS NOT NULL
+        AND current_return.changed_at=(SELECT max(latest.changed_at) FROM application_stage_history latest
+          WHERE latest.application_id=${alias}.id)
+        AND 1=(SELECT count(*) FROM application_stage_history tied WHERE tied.application_id=${alias}.id
+          AND tied.changed_at=current_return.changed_at)))`;
+}
 
 export function recheckDuplicateSql(candidate: string, application: string, job: string, posting = "j"): string {
   // Older preparation schemas may not have description_text yet.
   const same = sameOpeningSql("other_posting",posting)
     .replaceAll("other_posting.description_text","(to_jsonb(other_posting)->>'description_text')")
     .replaceAll(`${posting}.description_text`,`(to_jsonb(${posting})->>'description_text')`);
+  const sameDestination = jobApplicationRoutesEnabled() ? ` OR EXISTS (
+    SELECT FROM job_application_routes current_route JOIN job_application_routes peer_route
+      ON peer_route.job_id=other_ticket.job_id AND peer_route.destination_status='verified'
+      AND peer_route.route_kind IN ('external','direct_site')
+    WHERE current_route.job_id=${job} AND current_route.destination_status='verified'
+      AND current_route.route_kind IN ('external','direct_site')
+      AND current_route.source_url=coalesce(nullif(btrim(${posting}.source_url),''),nullif(btrim(${posting}.apply_url),''))
+      AND current_route.posting_key=job_application_posting_key(current_route.source_url)
+      AND peer_route.source_url=coalesce(nullif(btrim(other_posting.source_url),''),nullif(btrim(other_posting.apply_url),''))
+      AND peer_route.posting_key=job_application_posting_key(peer_route.source_url)
+      AND (peer_route.destination_url=current_route.destination_url
+        OR job_application_posting_key(peer_route.destination_url,true)=job_application_posting_key(current_route.destination_url,true)))` : "";
   return `EXISTS (SELECT FROM applications other_ticket JOIN jobs other_posting ON other_posting.id=other_ticket.job_id
     WHERE other_ticket.id<>${application} AND other_ticket.candidate_id=${candidate}
-      AND (other_ticket.job_id=${job} OR ${same})
+      AND (other_ticket.job_id=${job} OR ${same}${sameDestination})
       AND (other_ticket.applied_at IS NOT NULL OR other_ticket.ae_applied_at IS NOT NULL
         OR coalesce(other_ticket.application_stage,other_ticket.ae_stage) IN ('applied','ready_for_muse','grunter_apply')
         OR EXISTS (SELECT FROM browser_worker_queue_jobs other_run WHERE other_run.application_id=other_ticket.id

@@ -142,6 +142,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if ("application_stage" in updates && !APPLICATION_STAGES.includes(updates.application_stage as typeof APPLICATION_STAGES[number])) {
     return NextResponse.json({ error: "Invalid application stage." }, { status: 400 });
   }
+  if (!isCustomInterviewStatusUpdate && "ae_stage" in updates && "application_stage" in updates &&
+      AE_STAGES.includes(updates.application_stage as typeof AE_STAGES[number]) && updates.ae_stage !== updates.application_stage) {
+    return NextResponse.json({ error: "ae_stage and application_stage must name the same queue stage.", code: "application_stage_conflict" }, { status: 400 });
+  }
 
   // application_stage is the canonical lifecycle field. ae_stage remains a
   // compatibility mirror until the queue and old clients are fully migrated.

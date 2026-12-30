@@ -12,7 +12,7 @@ import { isAiApplyPaused, isAutomationEffective, refreshAutomationSnapshot } fro
 import { configuredBrowserRoutePolicies, preparationCapabilitySql } from "@/server/services/browserWorkerEmployerPolicy";
 import { browserQueueSnapshotSql as snapshot } from "@/server/services/browserWorkerQueueService";
 import { enabledLabCount, labProfileEnabled } from "@/server/services/labControlSql";
-import { AUTOMATIC_RETURN_HUMAN_HOLD, recheckHoldSql, recheckRoster, rosterCandidateSql, rosterLabSql } from "./aeReturnPolicy";
+import { AUTOMATIC_RETURN_HUMAN_HOLD, automaticReturnStateSql, recheckDuplicateSql, recheckHoldSql, recheckRoster, rosterCandidateSql, rosterLabSql } from "./aeReturnPolicy";
 import { APPLIED_OR_QUEUED_ELSEWHERE, linkedInEasyApply } from "@/server/services/museQueueService";
 import { listVeryLargeCompanies } from "@/server/services/veryLargeCompanyService";
 
@@ -102,6 +102,7 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
          SELECT a.id, ${STAGE} AS stage FROM applications a
           JOIN candidates c ON c.id=a.candidate_id JOIN jobs j ON j.id=a.job_id ${route.join}
           WHERE a.id = $1 AND ${STAGE} IN ('grunter_apply', 'ready_for_application') AND ${OPEN}
+            ${recheck || automatic ? `AND ${automaticReturnStateSql("a")}` : ""}
             AND ${museStuckSql("a")} AND NOT ${museHandedOverSql("a")} AND NOT ${unconfirmedSubmissionSql("a")}
             AND NOT ${EARLIER_RUN} AND NOT (${aiApplyManualTakeoverSql("a")})
             AND ${enabledLabCount("a.candidate_id")}=1
@@ -113,6 +114,7 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
             AND c.status='active' AND c.pipeline_stage='applying' AND j.is_active IS TRUE
             AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))
             AND ${aiApplyEnrollmentSql("a")} AND NOT ${APPLIED_OR_QUEUED_ELSEWHERE} AND NOT ${linkedInEasyApply()}
+            AND (NOT (${rosterCandidateSql("a.candidate_id")}) OR NOT ${recheckDuplicateSql("a.candidate_id","a.id","a.job_id")})
             AND ${holds}
             AND NOT EXISTS (SELECT FROM browser_worker_queue_routing_events held WHERE held.application_id=a.id
               AND held.reason='approved_pdf_restored_hold')
@@ -125,8 +127,7 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
               AND ${rosterCandidateSql("a.candidate_id")}
               AND EXISTS (SELECT FROM application_stage_history pass WHERE pass.application_id=a.id AND pass.changed_at=$7::timestamptz
                 AND pass.from_stage='ready_for_muse' AND pass.to_stage='grunter_apply' AND pass.reason=$10)
-              AND (SELECT max(h.changed_at) FROM application_stage_history h WHERE h.application_id=a.id
-                AND (h.from_stage='ready_for_muse' OR h.to_stage='ready_for_muse'))=$7::timestamptz
+              AND (SELECT max(h.changed_at) FROM application_stage_history h WHERE h.application_id=a.id)=$7::timestamptz
               AND NOT EXISTS (SELECT FROM browser_worker_submission_attempts s WHERE s.application_id=a.id)
               AND NOT EXISTS (SELECT FROM browser_worker_queue_handoffs h WHERE h.application_id=a.id
                 AND (h.reason='staff_reset_waiting_worker' OR h.reason LIKE 'external\\_apply\\_%' OR h.reason=ANY($8::text[])))

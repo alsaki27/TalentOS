@@ -7,7 +7,7 @@ import { configuredBrowserRoutePolicies, preparationCapabilitySql } from "./brow
 import { isAtsPreparationOnly, PREPARATION_SCOPE_HEADER, registeredAtsPreparationOrigins, workerHash } from "./browserWorkerQueueService";
 import { enabledLabCount, labPreparationProfileFree, labPreparationSlot, labProfileEnabled } from "./labControlSql";
 import { handoverBlockers, museHandoverIsAutomatic, sendToLabWorker } from "./museHandoverService";
-import { AUTOMATIC_RETURN_HUMAN_HOLD, recheckLabSql, recheckRoster } from "./aeReturnPolicy";
+import { AUTOMATIC_RETURN_HUMAN_HOLD, automaticReturnStateSql, recheckLabSql, recheckRoster } from "./aeReturnPolicy";
 import { isAiApplyPaused, isAutomationEffective, refreshAutomationSnapshot } from "./automationControls";
 export { recheckRoster } from "./aeReturnPolicy";
 
@@ -45,11 +45,11 @@ export async function recheckReturnedTicket(request: Request, input: unknown): P
     JOIN profiles reviewer ON reviewer.is_active AND reviewer.user_id=COALESCE(a.ae_reviewed_by_user_id,a.reviewed_by_user_id)
     JOIN jobs j ON j.id=a.job_id AND j.is_active
     JOIN LATERAL (SELECT h.changed_at,h.to_stage,h.from_stage,h.reason FROM application_stage_history h
-      WHERE h.application_id=a.id AND (h.from_stage='ready_for_muse' OR h.to_stage='ready_for_muse')
+      WHERE h.application_id=a.id
       ORDER BY h.changed_at DESC LIMIT 1) pass ON pass.from_stage='ready_for_muse' AND pass.to_stage='grunter_apply'
     ${route.join}
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND (w.next_claim_at IS NULL OR w.next_claim_at<=now())
-      AND COALESCE(a.application_stage,a.ae_stage)='grunter_apply'
+      AND ${automaticReturnStateSql("a")}
       AND a.applied_at IS NULL AND a.ae_applied_at IS NULL AND a.status NOT IN ('applied','withdrawn','rejected','closed')
       AND NULLIF(btrim(pass.reason),'') IS NOT NULL AND NOT ${museHandedOverSql("a")}
       AND pass.reason !~* '${AUTOMATIC_RETURN_HUMAN_HOLD}'
