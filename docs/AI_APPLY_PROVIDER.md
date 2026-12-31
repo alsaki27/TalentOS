@@ -2,6 +2,10 @@
 
 ## Reset a stopped activity
 
+On the **Application Engineer (AE) Queue**, use **Send to lab PC…** for an eligible Muse-stuck ticket or **Retry on lab PC…** for a stopped worker run. The page lists registered PCs compatible with that candidate and job route. Pick the PC and confirm. TalentOS checks the selected PC again before moving a Muse-stuck ticket; a changed or wrong binding leaves it in the AE Queue. A retry uses the current run ID and timestamp, so a changed activity or possible submission cannot be silently retried. The chosen PC must still be eligible when it polls. The worker opens its registered candidate Brave profile, prepares to Review, and leaves final Submit to the AE.
+
+For an older **Route unresolved** ticket, copy its Job UUID from App Queue and enter it in **Automation → Application route resolution → Find route by job ID**. This searches the exact case even when it has fallen outside the recent-case list. Claim the case, propose a verified destination, then approve that stored observation using the existing route review controls. Route approval alone does not release a draft résumé or make an unsupported portal eligible.
+
 Staff can click **Reset** beside **AI run details** in the AI Auto Apply Queue to request a fresh check of a stopped ticket. TalentOS verifies the displayed activity and the current reviewed, unapplied ticket, then records a new reset activity with zero attempts. It immediately shows **Waiting for worker**. The first eligible authenticated PC that polls claims the ticket. TalentOS then pins its current approved PDF and job link in a new worker request. The worker reads the current approved candidate answers through its usual terminal command.
 
 Earlier attempts remain in history with a **Reset by staff** event recording the request. A successful reset hands a previously manual ticket back to the worker. A changed activity, an active worker request, an Applied ticket or any recorded submission attempt blocks reset. If the current résumé, browser registration or application route is unavailable, TalentOS reports that blocker.

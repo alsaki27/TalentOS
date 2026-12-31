@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { notifyAiApplyQueue, watchAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
 import { aeStuckOptions, parseAiApplyQueueFilters } from "@/lib/aiApplyQueueFilters";
 import { HANDOVER_BLOCKERS } from "@/lib/museHandover";
+import { aiApplyResetUnavailable } from "@/lib/aiApplyQueueDisplay";
 import {
   aeQueueReason, fromMuseTotals, GRUNTER_STAGE, MUSE_STAGE, queueSummary, stuckCategory, type MuseQueueData,
 } from "@/lib/museQueue";
@@ -69,6 +70,8 @@ function AeTickets() {
   // Stays on the row until the next action. A refresh must not hide why a save was refused.
   const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [labChoice, setLabChoice] = useState<{ ticketId: string; mode: "send" | "retry";
+    workers: { id: string; label: string }[]; workerId: string } | null>(null);
   const working = useRef(false);
 
   const load = useCallback(async () => {
@@ -114,6 +117,42 @@ function AeTickets() {
     await jsonRequest("/api/muse-queue", "POST", body);
     return done;
   }, ticketId);
+
+  async function chooseLabPc(ticket: QueueTicket, mode: "send" | "retry") {
+    if (busy) return;
+    setRefused(null);
+    try {
+      const response = await fetch(`/api/ai-apply-queue?applicationId=${encodeURIComponent(ticket.id)}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not list this candidate's lab PCs.");
+      const workers = data.workers as { id: string; label: string }[];
+      if (!workers.length) throw new Error("No eligible lab PC is registered for this candidate and job route.");
+      setLabChoice({ ticketId: ticket.id, mode, workers, workerId: workers.length === 1 ? workers[0].id : "" });
+    } catch (cause) {
+      setRefused({ id: ticket.id, text: cause instanceof Error ? cause.message : "Could not list lab PCs." });
+    }
+  }
+
+  function sendToChosenPc(ticket: QueueTicket) {
+    const choice = labChoice;
+    if (!choice || choice.ticketId !== ticket.id || !choice.workerId) return;
+    void run(async () => {
+      if (choice.mode === "send") {
+        await jsonRequest("/api/muse-queue", "POST", { action: "send_to_worker", applicationId: ticket.id, workerId: choice.workerId });
+      } else {
+        const activity = ticket.ai_apply;
+        if (!activity || aiApplyResetUnavailable({ ...ticket, ai_apply: activity })) {
+          throw new Error("This worker run changed. Refresh the ticket before retrying.");
+        }
+        const result = await jsonRequest(`/api/ai-apply-queue/${encodeURIComponent(ticket.id)}/reset`, "POST", {
+          runId: activity.requestId || activity.routingEventId || null, createdAt: activity.createdAt, workerId: choice.workerId,
+        });
+        if (result.reason) throw new Error(result.error || result.reason);
+      }
+      setLabChoice(null);
+      return `${choice.mode === "send" ? "Sent" : "Retry requested"} on ${choice.workers.find(worker => worker.id === choice.workerId)?.label || "selected lab PC"}.`;
+    }, ticket.id);
+  }
 
   function uploadProof(ticket: QueueTicket) {
     const input = document.createElement("input");
@@ -250,11 +289,23 @@ function AeTickets() {
       return <>
         {refused?.id === ticket.id && <p className="alert alert-error" role="alert" style={{ width: "100%" }}>Not saved. {refused.text}</p>}
         {!applied && ae?.museStuck && <>
-          {ae.labBlocker === null && <button type="button" className={styles.control} disabled={busy} onClick={() => void post(
-            { action: "send_to_worker", applicationId: ticket.id }, "Sent to the lab worker.", ticket.id)}>Send to lab worker</button>}
+          {ae.labBlocker === null && <button type="button" className={styles.control} disabled={busy} onClick={() => void chooseLabPc(ticket, "send")}>Send to lab PC…</button>}
           {!ae.easyApply && <button type="button" className={styles.control} disabled={busy || ae.museHeld}
             title={ae.museHeld ? "A worker has this ticket" : undefined} onClick={() => void post(
               { action: "move", applicationId: ticket.id, to: MUSE_STAGE }, "Sent back to Muse.", ticket.id)}>Retry with Muse</button>}
+        </>}
+        {!applied && ticket.ai_apply && aiApplyResetUnavailable({ ...ticket, ai_apply: ticket.ai_apply }) === null &&
+          <button type="button" className={styles.control} disabled={busy} onClick={() => void chooseLabPc(ticket, "retry")}>Retry on lab PC…</button>}
+        {labChoice?.ticketId === ticket.id && <>
+          <label className={styles.line}>Lab PC
+            <select value={labChoice.workerId} onChange={event => setLabChoice({ ...labChoice, workerId: event.target.value })}>
+              {labChoice.workers.length > 1 && <option value="">Choose PC</option>}
+              {labChoice.workers.map(worker => <option key={worker.id} value={worker.id}>{worker.label}</option>)}
+            </select>
+          </label>
+          <button type="button" className={styles.control} disabled={busy || !labChoice.workerId} onClick={() => sendToChosenPc(ticket)}>
+            {labChoice.mode === "send" ? "Send to selected PC" : "Retry on selected PC"}</button>
+          <button type="button" className={styles.control} disabled={busy} onClick={() => setLabChoice(null)}>Cancel</button>
         </>}
         <button type="button" className={styles.control} disabled={busy} onClick={() => uploadProof(ticket)}>
           {ticket.proof_url ? "Replace proof" : "Upload proof"}</button>

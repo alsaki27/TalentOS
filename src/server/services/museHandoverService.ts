@@ -86,12 +86,17 @@ const refused = (reason: HandoverBlocker): HandoverResult => ({ sent: false, rea
  * lab PC that may take it, the same way a staff Reset waits. It is one try for one Muse stop.
  */
 export async function sendToLabWorker(applicationId: string, actor: HandoverActor,
-  recheck?: {candidate:string; job:string; returned:string; revision:string; stopReason:string}, automatic = false): Promise<HandoverResult> {
+  recheck?: {candidate:string; job:string; returned:string; revision:string; stopReason:string}, automatic = false,
+  targetWorkerId?: string): Promise<HandoverResult> {
   const blockers = await handoverBlockers([applicationId]);
   const blocker = blockers.has(applicationId) ? blockers.get(applicationId)! : "not_open";
   if (blocker) return refused(blocker);
   const connection = sql();
   const route = pickupRoute("$" + (recheck ? "9" : "4"));
+  // A manual PC choice must be enforced in the same locked write that records the handoff.
+  // The current dedicated roster permits one eligible PC per candidate; do not silently
+  // send to another PC if the binding changes between the preview and this click.
+  const targetParameter = recheck ? 11 : 5;
   const holds = recheckRoster().length || recheck
     ? `(NOT (${rosterCandidateSql("a.candidate_id")}) OR ${await recheckHoldSql("a")})` : "TRUE";
   const results = await connection.transaction<{ id: string }[]>([
@@ -111,7 +116,8 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
                 AND coalesce(${museStuckReasonSql("a")},'') !~* '${AUTOMATIC_RETURN_CLOSED_JOB}'))` : ''}
             AND EXISTS (SELECT FROM browser_worker_queue_workers w WHERE ${rosterLabSql("w","a.candidate_id")}
               AND w.revoked_at IS NULL AND a.candidate_id=ANY(w.advertised_candidate_ids)
-              AND ${labProfileEnabled("w","a.candidate_id")})
+              AND ${labProfileEnabled("w","a.candidate_id")}
+              AND ($${targetParameter}::uuid IS NULL OR w.id=$${targetParameter}::uuid))
             AND c.status='active' AND c.pipeline_stage='applying' AND j.is_active IS TRUE
             AND (a.review_status='approved' OR (a.review_status='not_required' AND a.ae_reviewed_at IS NOT NULL))
             AND ${aiApplyEnrollmentSql("a")} AND NOT ${APPLIED_OR_QUEUED_ELSEWHERE}
@@ -151,12 +157,14 @@ export async function sendToLabWorker(applicationId: string, actor: HandoverActo
          RETURNING application_id, requested_by, reason, created_at
        ), logged AS (
          INSERT INTO browser_worker_queue_routing_events (application_id, requested_by, idempotency_key, reason, created_at)
-         SELECT application_id, requested_by, 'muse-stuck:${recheck ? "recheck:" : ""}' || extract(epoch FROM created_at)::text, reason, created_at FROM waiting
+         SELECT application_id, requested_by, 'muse-stuck:${recheck ? "recheck:" : ""}' || extract(epoch FROM created_at)::text
+           || CASE WHEN $${targetParameter}::uuid IS NULL THEN '' ELSE ':pc:' || $${targetParameter}::text END,
+           reason, created_at FROM waiting
          ON CONFLICT (application_id, requested_by, idempotency_key) DO NOTHING
        )
        SELECT id FROM moved`,
       [applicationId, actor.userId, actor.name, ...(recheck ? [recheck.candidate, recheck.job, recheck.revision,
-        recheck.returned, AI_APPLY_MANUAL_REASONS] : []),JSON.stringify(configuredBrowserRoutePolicies()),...(recheck ? [recheck.stopReason] : [])],
+        recheck.returned, AI_APPLY_MANUAL_REASONS] : []),JSON.stringify(configuredBrowserRoutePolicies()),...(recheck ? [recheck.stopReason] : []), targetWorkerId ?? null],
     ),
   ]);
   if (!results[results.length - 1][0]) return refused("not_open");

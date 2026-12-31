@@ -41,11 +41,15 @@ export function ApplicationRouteReviewPanel({ canApprove, canResolve }: { canApp
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [jobSearch, setJobSearch] = useState("");
+  const [activeJobId, setActiveJobId] = useState("");
 
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const response = await fetch("/api/admin/application-routes?status=open&limit=50", { cache: "no-store" });
+      const params = new URLSearchParams({ status: "open", limit: "50" });
+      if (activeJobId) params.set("jobId", activeJobId);
+      const response = await fetch(`/api/admin/application-routes?${params}`, { cache: "no-store" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Could not load application route cases.");
       setEnabled(result.enabled === true);
@@ -53,7 +57,7 @@ export function ApplicationRouteReviewPanel({ canApprove, canResolve }: { canApp
       setCases(Array.isArray(result.cases) ? result.cases : []);
       setPlatformTasks(Array.isArray(result.onboarding) ? result.onboarding : []);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load application route cases."); }
-  }, []);
+  }, [activeJobId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -136,6 +140,22 @@ export function ApplicationRouteReviewPanel({ canApprove, canResolve }: { canApp
   return <section className={styles.section} aria-label="Application route resolution">
     <div className={styles.heading}><h2>Application route resolution</h2><span>{enabled === true ? `${cases.length} active` : "Off"}</span></div>
     <p className={styles.help}>Route candidates are tied to an exact saved posting observation. External hints stay unresolved until trusted verification or an authorized review. This panel never submits an application.</p>
+    <form className={styles.actions} onSubmit={event => {
+      event.preventDefault();
+      const value = jobSearch.trim();
+      if (value && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+        setError("Paste a job UUID from App Queue.");
+        return;
+      }
+      setError("");
+      setActiveJobId(value);
+    }}>
+      <label className={styles.help}>Find route by job ID
+        <input aria-label="Route job ID" value={jobSearch} onChange={event => setJobSearch(event.target.value)} placeholder="Job UUID from App Queue" />
+      </label>
+      <button type="submit">Find job route</button>
+      {activeJobId && <button type="button" className={styles.secondary} onClick={() => { setJobSearch(""); setActiveJobId(""); }}>Show recent routes</button>}
+    </form>
     {error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
     {enabled === null && <p role="status">Loading route cases…</p>}
     {enabled === false && <p>Route observation is disabled on this server.</p>}

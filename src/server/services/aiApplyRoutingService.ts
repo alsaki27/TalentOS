@@ -965,12 +965,13 @@ export async function dispatchPendingAiReset(request: Request, input: unknown): 
     JOIN browser_worker_queue_handoffs h ON h.application_id=a.id AND h.reason='staff_reset_waiting_worker'
     JOIN jobs j ON j.id=a.job_id
     ${route.join}
-    JOIN LATERAL (SELECT r.id,r.idempotency_key LIKE 'muse-stuck:%' AS "dedicatedReturn",
+    JOIN LATERAL (SELECT r.id,r.idempotency_key,r.idempotency_key LIKE 'muse-stuck:%' AS "dedicatedReturn",
       r.idempotency_key LIKE 'muse-stuck:recheck:%' AS "rechecked" FROM browser_worker_queue_routing_events r
       WHERE r.application_id=h.application_id AND r.requested_by=h.requested_by
         AND r.reason=h.reason AND r.created_at=h.created_at ORDER BY r.id DESC LIMIT 1) e ON true
     WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND ${aiApplyEnrollmentSql("a")}
       AND ${rosterLabSql("w","a.candidate_id")}
+      AND (strpos(e.idempotency_key, ':pc:')=0 OR split_part(e.idempotency_key, ':pc:', 2)=w.id::text)
       AND (e."dedicatedReturn" IS NOT TRUE OR (${enabledLabCount("a.candidate_id")}=1 AND site.policy->>'kind'='ats_preparation'))
       ${atsOnly ? "" : 'AND e."rechecked" IS NOT TRUE'}
       ${scope ? "AND a.id=ANY($6::uuid[])" : ""}
