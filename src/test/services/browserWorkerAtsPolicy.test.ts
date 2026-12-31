@@ -87,12 +87,22 @@ describe("preparation-only ATS policy", () => {
         expect(currentBrowserPolicy({...policy,jobUrl:jobUrl+"0"},jobUrl+"0")).toBeNull();
       }
     }
-    const tenants = sites.filter(s => s.portal==="workday");
+    const tenants = sites.filter(s => s.portal==="workday" && !s.postingPaths);
     expect(tenants).toHaveLength(36);
     for (const {origin,portal} of tenants) {
       const jobUrl=origin+"/site/job/City/Designer_R1";
       const policy={kind:"ats_preparation",origin,portal,jobUrl};
       expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+    }
+    const scoped = sites.filter(s => s.portal==="workday" && s.postingPaths);
+    expect(scoped).toHaveLength(1);
+    for (const {origin,portal,postingPaths} of scoped) {
+      expect(postingPaths).toHaveLength(1);
+      const jobUrl=origin+postingPaths![0];
+      const policy={kind:"ats_preparation",origin,portal,jobUrl};
+      expect(currentBrowserPolicy(policy,jobUrl)).toEqual(policy);
+      const other=origin+"/site/job/City/Designer_R1";
+      expect(currentBrowserPolicy({...policy,jobUrl:other},other)).toBeNull();
     }
     for (const path of ["/Recruiting/Jobs/Details/4751823/Acme/Engineer","/Recruiting/Jobs/Apply/4751823"]) {
       const jobUrl=paylocity+path;
