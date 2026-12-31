@@ -84,6 +84,8 @@ function isCallIngestPath(pathname: string, method: string) {
     return pathname === "/api/call-intelligence/v1/ingest" || new RegExp(`${run}/finalize$`, "i").test(pathname);
   }
   if (method === "PUT") return new RegExp(`${run}/(?:audio|hypotheses/\\d{1,4})$`, "i").test(pathname);
+  // Recordings for the PC to fetch: the list, and one meeting folder.
+  if (method === "GET" && /^\/api\/call-intelligence\/v1\/recordings(?:\/[A-Za-z0-9]{1,128})?$/.test(pathname)) return true;
   return method === "GET" && new RegExp(`${run}$`, "i").test(pathname);
 }
 
