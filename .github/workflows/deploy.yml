@@ -372,6 +372,9 @@ jobs:
             --arg gmail_pubsub_topic "$GMAIL_PUBSUB_TOPIC" \
             --arg candidate_ssn_encryption_key "$CANDIDATE_SSN_ENCRYPTION_KEY" \
             --arg candidate_contracts_bucket "$R2_CANDIDATE_CONTRACTS_BUCKET_NAME" \
+            --arg call_ingest_token "$CALL_INGEST_TOKEN" \
+            --arg call_audio_bucket "$R2_CALL_AUDIO_BUCKET_NAME" \
+            --arg call_email_enabled "$CALL_EMAIL_ENABLED" \
             '{
               DATABASE_URL: $database_url,
               JWT_SECRET: $jwt_secret,
@@ -389,6 +392,9 @@ jobs:
             + (if $gmail_pubsub_topic != "" then {GMAIL_PUBSUB_TOPIC: $gmail_pubsub_topic} else {} end)
             + (if $candidate_ssn_encryption_key != "" then {CANDIDATE_SSN_ENCRYPTION_KEY: $candidate_ssn_encryption_key} else {} end)
             + (if $candidate_contracts_bucket != "" then {R2_CANDIDATE_CONTRACTS_BUCKET_NAME: $candidate_contracts_bucket} else {} end)
+            + (if $call_ingest_token != "" then {CALL_INGEST_TOKEN: $call_ingest_token} else {} end)
+            + (if $call_audio_bucket != "" then {R2_CALL_AUDIO_BUCKET_NAME: $call_audio_bucket} else {} end)
+            + (if $call_email_enabled != "" then {CALL_EMAIL_ENABLED: $call_email_enabled} else {} end)
             ' > "$SECRETS_FILE"
           DEPLOYED_COMMIT="$(git rev-parse HEAD)"
           npx wrangler deploy --secrets-file "$SECRETS_FILE" --message "TalentOS ${DEPLOYED_COMMIT}" --tag "$DEPLOYED_COMMIT"
@@ -411,6 +417,9 @@ jobs:
           GMAIL_PUBSUB_TOPIC: ${{ secrets.GMAIL_PUBSUB_TOPIC }}
           CANDIDATE_SSN_ENCRYPTION_KEY: ${{ secrets.CANDIDATE_SSN_ENCRYPTION_KEY }}
           R2_CANDIDATE_CONTRACTS_BUCKET_NAME: ${{ vars.R2_CANDIDATE_CONTRACTS_BUCKET_NAME }}
+          CALL_INGEST_TOKEN: ${{ secrets.CALL_INGEST_TOKEN }}
+          R2_CALL_AUDIO_BUCKET_NAME: ${{ vars.R2_CALL_AUDIO_BUCKET_NAME }}
+          CALL_EMAIL_ENABLED: ${{ vars.CALL_EMAIL_ENABLED }}
 
       - name: Verify active Worker version and Hyperdrive binding
         if: steps.release.outputs.current == 'true'

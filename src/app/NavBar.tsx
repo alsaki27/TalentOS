@@ -188,6 +188,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
     { href: "/settings/billing",      label: "Billing",               show: isAdmin || role === "manager" },
     { href: "/companies",             label: "Companies",             show: canCo },
     { href: "/interviews",            label: "Interviews",            show: true },
+    { href: "/calls",                 label: "Calls",                 show: true },
   ].filter(l => l.show);
 
   const moreActive = more.some(l => pathname?.startsWith(l.href));

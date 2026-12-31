@@ -76,6 +76,17 @@ function isExtensionApiPath(pathname: string) {
   return pathname.startsWith("/api/extension/v1/");
 }
 
+// The transcription PC uploads calls with a bearer token and no staff cookie. Only
+// these exact method/path pairs pass; each handler checks CALL_INGEST_TOKEN.
+function isCallIngestPath(pathname: string, method: string) {
+  const run = "^/api/call-intelligence/v1/runs/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+  if (method === "POST") {
+    return pathname === "/api/call-intelligence/v1/ingest" || new RegExp(`${run}/finalize$`, "i").test(pathname);
+  }
+  if (method === "PUT") return new RegExp(`${run}/(?:audio|hypotheses/\\d{1,4})$`, "i").test(pathname);
+  return method === "GET" && new RegExp(`${run}$`, "i").test(pathname);
+}
+
 // The legacy MCP connector checks mcp_live_* directly. Apply Desk uses its
 // own OAuth bearer check and a public protected-resource metadata endpoint.
 function isMcpApiPath(pathname: string) {
@@ -311,6 +322,7 @@ export async function middleware(req: NextRequest) {
   // via withExtensionCors(). Intercepting here drops CORS headers on Cloudflare Workers.
   if (isExtensionApiPath(pathname)) return NextResponse.next();
   if (isMcpApiPath(pathname)) return NextResponse.next();
+  if (isCallIngestPath(pathname, req.method)) return NextResponse.next();
   if (isBrowserWorkerMachinePath(pathname, req.method)) return NextResponse.next();
   // Permit only dispatch to the handler. It authenticates the registered
   // worker and unexpired lease and rechecks the pinned grant for this operation.

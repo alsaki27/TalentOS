@@ -307,6 +307,34 @@ export async function deletePrivateCandidateContract(path: string): Promise<void
   }
 }
 
+// Call recordings: a private bucket of their own, never given a public URL.
+function getCallAudioBucket(): string {
+  const bucket = process.env.R2_CALL_AUDIO_BUCKET_NAME?.trim() || "";
+  if (!bucket || bucket === R2_BUCKET_NAME) {
+    throw new Error("Private call audio storage is not configured.");
+  }
+  if (!isConfigured()) {
+    throw new Error("R2 credentials are not configured for private call audio storage.");
+  }
+  return bucket;
+}
+
+export async function putPrivateCallAudio(path: string, body: ArrayBuffer, contentType: string): Promise<void> {
+  const bucket = getCallAudioBucket();
+  const headers = await signRequest("PUT", bucket, path, "", { "Content-Type": contentType }, body);
+  const response = await fetch(getR2Url(bucket, path), { method: "PUT", headers, body });
+  if (!response.ok) {
+    throw new Error(`Private call audio upload failed (${response.status}).`);
+  }
+}
+
+/** The raw R2 response, so that the body can be streamed. */
+export async function getPrivateCallAudio(path: string, range: string | null): Promise<Response> {
+  const bucket = getCallAudioBucket();
+  const headers = await signRequest("GET", bucket, path, "", range ? { range } : {});
+  return fetch(getR2Url(bucket, path), { method: "GET", headers });
+}
+
 export async function downloadFile(path: string): Promise<Blob> {
   if (!isConfigured()) {
     throw new Error(
