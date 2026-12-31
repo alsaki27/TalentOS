@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTeamRoleStorage, publicUserProfile, requireCurrentUser } from "@/lib/auth";
 import { isAssignableTeamRole } from "@/lib/auth-edge";
 import { queryOne, sql } from "@/server/db/neon";
-import { revokeTokens, staffAccountsEnabled } from "@/server/auth/staffAccounts";
+import { normalizeEmail, revokeTokens, staffAccountsEnabled } from "@/server/auth/staffAccounts";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const { response } = await requireCurrentUser(["admin"]);
@@ -33,9 +33,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     sqlParams.push(body.role);
     where += ` AND role = $${sqlParams.length} AND role_variant IS NULL`;
   }
+  const accounts = "email" in body && staffAccountsEnabled();
+  const before = accounts
+    ? await queryOne<{ email: string | null }>("SELECT email FROM profiles WHERE user_id::text = $1", [params.id])
+    : null;
   const data = await queryOne<any>(`UPDATE profiles SET ${setClauses.join(", ")} WHERE ${where} RETURNING user_id, email, display_name, role, role_variant, is_active`, sqlParams);
-  // A new address has not been shown to receive mail yet.
-  if (data && "email" in body && staffAccountsEnabled()) {
+  // A new address has not been shown to receive mail yet. Saving the same one again changes nothing.
+  if (data && accounts && normalizeEmail(before?.email) !== normalizeEmail(data.email)) {
     await queryOne("UPDATE profiles SET email_confirmed_at = NULL WHERE user_id = $1 RETURNING user_id", [params.id]);
     await revokeTokens("reset", params.id);
   }

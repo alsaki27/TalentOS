@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPassword } from "@/server/auth/crypto";
 import {
-  MINUTE, issueToken, normalizeEmail, randomCode, randomToken, recentTokenCount, requireAccount, revokeTokens,
+  MINUTE, issueToken, notifyAccountChange, normalizeEmail, randomCode, randomToken, recentTokenCount, requireAccount, revokeTokens,
   sendStaffEmail, sha256Hex, validEmail,
 } from "@/server/auth/staffAccounts";
 import { queryOne } from "@/server/db/neon";
 import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
+import { backgroundDispatch } from "@/server/lib/waitUntil";
 
 /**
  * POST {} sends a code to the current address to confirm it.
@@ -86,5 +87,9 @@ export async function PUT(req: NextRequest) {
     actor_user_id: userId, actor_email: row.email, action: "auth.email_confirmed",
     entity_type: "profile", entity_id: userId, metadata: { previous_email: context!.profile.email },
   });
+  const previous = normalizeEmail(context!.profile.email);
+  if (previous && previous !== normalizeEmail(row.email)) {
+    backgroundDispatch(notifyAccountChange(previous, `The email address on your TalentOS account was changed to ${row.email}.`));
+  }
   return NextResponse.json({ ok: true });
 }

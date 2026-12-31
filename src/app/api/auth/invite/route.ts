@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword } from "@/server/auth/crypto";
-import { featureOff, sha256Hex } from "@/server/auth/staffAccounts";
+import { featureOff, passwordProblem, sha256Hex } from "@/server/auth/staffAccounts";
 import { queryOne } from "@/server/db/neon";
 import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
 
@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
   }
 
   const password = String(body.password);
-  if (password.length < 8) return NextResponse.json({ error: "Use a password of at least 8 characters." }, { status: 400 });
+  const problem = passwordProblem(password);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   // One statement: the invite is spent only when the account is actually created.
   const created = await queryOne<{ user_id: string; email: string }>(
     `WITH invite AS (

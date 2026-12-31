@@ -7,6 +7,7 @@ import { sendEmail } from "@/lib/emailService";
 import { isGraphMailConfigured } from "@/lib/msGraphMail";
 import { createAuthResponse } from "@/server/auth/session";
 import { execute, queryOne } from "@/server/db/neon";
+import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
 import { envFlag, getCanonicalBaseUrl } from "@/server/runtimeConfig";
 
 export const CHALLENGE_COOKIE = "skarion_staff_challenge";
@@ -112,9 +113,42 @@ export async function endSessions(userId: string) {
   await execute("UPDATE profiles SET session_version = session_version + 1 WHERE user_id = $1", [userId]);
   await revokeTokens("trusted_device", userId);
   await revokeTokens("sign_in", userId);
+  // A new password or a deliberate sign-out starts the wrong-code count afresh.
+  await execute("UPDATE staff_account_tokens SET attempts = 0 WHERE purpose = 'sign_in' AND user_id = $1", [userId]);
 }
 
+/** Records a change to someone's own sign-in details. Never stops the change itself. */
+export async function auditAccount(profile: { user_id: string; email: string | null }, action: string, metadata?: Record<string, unknown>) {
+  try {
+    await recordAuditEvent({
+      actor_user_id: profile.user_id, actor_email: profile.email, action,
+      entity_type: "profile", entity_id: profile.user_id, metadata,
+    });
+  } catch (error) {
+    console.error(`[staff-accounts] could not record ${action}`, error);
+  }
+}
+
+/** Tells the owner of an account about a change they may not have made. Best effort. */
+export async function notifyAccountChange(to: string, what: string) {
+  try {
+    await sendStaffEmail(to, "Your TalentOS sign-in details changed",
+      `<p>${escapeHtml(what)}</p>
+       <p>If this was you, nothing more is needed. If it was not, tell a TalentOS admin now.</p>`);
+  } catch (error) {
+    console.error("[staff-accounts] could not send a change notice", error);
+  }
+}
+
+export const MAX_PASSWORD = 200;
+export const passwordProblem = (password: string) =>
+  password.length < 8 ? "Use a password of at least 8 characters."
+    : password.length > MAX_PASSWORD ? `Use a password of at most ${MAX_PASSWORD} characters.` : null;
+
 // ── Sign-in codes ──
+
+/** Wrong sign-in codes one account may enter in an hour, across all its sign-ins. */
+export const WRONG_CODES_PER_HOUR = 15;
 
 export type CodeMode = "off" | "chosen" | "admins" | "confirmed";
 
@@ -197,6 +231,19 @@ export async function emailSignInCode(to: string, code: string) {
 export async function startCodeChallenge(profile: SignInProfile) {
   if (await recentTokenCount("sign_in", profile.user_id, 15 * MINUTE) >= 5) {
     return NextResponse.json({ error: "Too many sign-in codes. Try again in 15 minutes." }, { status: 429 });
+  }
+  // Five tries per code is not enough by itself: signing in again gives five more.
+  const guesses = await queryOne<{ wrong: number }>(
+    `SELECT COALESCE(sum(GREATEST(attempts - CASE WHEN details ? 'passed' THEN 1 ELSE 0 END, 0)), 0)::int AS wrong
+       FROM staff_account_tokens
+      WHERE purpose = 'sign_in' AND user_id = $1 AND created_at > now() - interval '1 hour'`,
+    [profile.user_id],
+  );
+  if ((guesses?.wrong ?? 0) >= WRONG_CODES_PER_HOUR) {
+    return NextResponse.json(
+      { error: "Too many wrong codes. Try again in an hour, or ask an admin to send you a reset link." },
+      { status: 429 },
+    );
   }
   const challenge = randomToken();
   const code = randomCode();

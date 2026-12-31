@@ -25,5 +25,29 @@ work cannot lock anyone out. Setting `STAFF_SIGN_IN_CODES` to `off` stops codes.
 
 The mail sender is the existing Microsoft 365 setup (`MS_GRAPH_*`).
 
+`STAFF_SIGN_IN_CODE_EMAILS` holds staff addresses. Set it as a Worker secret or
+in the dashboard, not in `wrangler.toml`, which is public.
+
+## Limits
+
+- A sign-in code: 5 tries, 3 resends, 10 minutes. One account: 5 codes in 15
+  minutes and 15 wrong codes in an hour across all its sign-ins. A password
+  reset or "sign out everywhere" clears the wrong-code count.
+- An authenticator code works once.
+- Forgot password: 10 requests per caller address in 15 minutes; 3 links per
+  account in 15 minutes and 10 a day. A reset link sent by an admin is never
+  held back by these.
+- The account owner is emailed after a password reset, a password change and an
+  email change (the old address is told).
+
+## If someone cannot get in
+
+1. An admin opens Team, then "One-time code" for that person. It works once,
+   for 15 minutes, after their password.
+2. If codes do not arrive for anyone, an admin can use "Mark as automation" per person, or
+   set `STAFF_SIGN_IN_CODES=off` and deploy. Nothing else changes.
+3. If no admin can sign in, step 2's switch is the way back in. It needs
+   Cloudflare access, not a TalentOS sign-in.
+
 Before re-running the read-only ChatGPT audit grants, keep `staff_account_tokens`
 and the `totp_secret_encrypted` column out of them.

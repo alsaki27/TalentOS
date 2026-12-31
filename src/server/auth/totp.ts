@@ -44,12 +44,17 @@ async function generateCode(secret: string, counter: number): Promise<string> {
   return String(number % 1_000_000).padStart(6, "0");
 }
 
-export async function verifyTotp(secret: string, code: string, now = Date.now()): Promise<boolean> {
+/** The 30-second step a code belongs to, or null. Callers that store it can refuse a repeat. */
+export async function matchTotpStep(secret: string, code: string, now = Date.now()): Promise<number | null> {
   const normalized = code.replace(/\s/g, "");
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
   const counter = Math.floor(now / 1000 / 30);
   for (let offset = -1; offset <= 1; offset++) {
-    if (constantTimeEqual(await generateCode(secret, counter + offset), normalized)) return true;
+    if (constantTimeEqual(await generateCode(secret, counter + offset), normalized)) return counter + offset;
   }
-  return false;
+  return null;
+}
+
+export async function verifyTotp(secret: string, code: string, now = Date.now()): Promise<boolean> {
+  return (await matchTotpStep(secret, code, now)) !== null;
 }

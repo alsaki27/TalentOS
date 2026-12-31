@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPassword } from "@/server/auth/crypto";
-import { requireAccount } from "@/server/auth/staffAccounts";
+import { auditAccount, requireAccount } from "@/server/auth/staffAccounts";
 import { buildTotpUri, createTotpSecret, verifyTotp } from "@/server/auth/totp";
 import { queryOne } from "@/server/db/neon";
 import { decryptSecret, encryptSecret } from "@/server/security/secretCrypto";
@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
   if (!row?.totp_secret_encrypted || !await verifyTotp(await decryptSecret(row.totp_secret_encrypted), String(body.code))) {
     return NextResponse.json({ error: "That code is not right." }, { status: 400 });
   }
-  await queryOne("UPDATE profiles SET totp_enabled_at = now() WHERE user_id = $1 RETURNING user_id", [userId]);
+  await queryOne("UPDATE profiles SET totp_enabled_at = now(), totp_last_step = NULL WHERE user_id = $1 RETURNING user_id", [userId]);
+  await auditAccount(context!.profile, "auth.authenticator_added");
   return NextResponse.json({ ok: true });
 }
 
@@ -41,6 +42,7 @@ export async function DELETE(req: NextRequest) {
   if (!row?.password_hash || !await verifyPassword(String(body.password ?? ""), row.password_hash)) {
     return NextResponse.json({ error: "Your current password is not right." }, { status: 401 });
   }
-  await queryOne("UPDATE profiles SET totp_secret_encrypted = NULL, totp_enabled_at = NULL WHERE user_id = $1 RETURNING user_id", [userId]);
+  await queryOne("UPDATE profiles SET totp_secret_encrypted = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE user_id = $1 RETURNING user_id", [userId]);
+  await auditAccount(context!.profile, "auth.authenticator_removed");
   return NextResponse.json({ ok: true });
 }

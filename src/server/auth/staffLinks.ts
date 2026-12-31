@@ -5,7 +5,9 @@ import {
 import { execute } from "@/server/db/neon";
 
 export async function sendResetLink(profile: { user_id: string; email: string; display_name: string }, createdBy?: string) {
-  if (await recentTokenCount("reset", profile.user_id, 15 * MINUTE) >= 3) return false;
+  // Limits what a stranger can send to someone's inbox. An admin's own request always goes out.
+  if (!createdBy && (await recentTokenCount("reset", profile.user_id, 15 * MINUTE) >= 3 ||
+      await recentTokenCount("reset", profile.user_id, DAY) >= 10)) return false;
   await revokeTokens("reset", profile.user_id);
   const token = randomToken();
   await issueToken({ purpose: "reset", userId: profile.user_id, email: profile.email, token, seconds: 30 * MINUTE, createdBy });

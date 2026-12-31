@@ -3,7 +3,7 @@ import { findProfileByEmail } from "@/server/auth/profiles";
 import {
   CHALLENGE_COOKIE, DAY, featureOff, finishSignIn, issueToken, randomToken, setDeviceCookie, sha256Hex,
 } from "@/server/auth/staffAccounts";
-import { verifyTotp } from "@/server/auth/totp";
+import { matchTotpStep } from "@/server/auth/totp";
 import { queryOne } from "@/server/db/neon";
 import { decryptSecret } from "@/server/security/secretCrypto";
 
@@ -34,7 +34,15 @@ export async function POST(req: NextRequest) {
       "SELECT totp_secret_encrypted FROM profiles WHERE user_id = $1 AND totp_enabled_at IS NOT NULL",
       [row.user_id],
     );
-    if (totp) valid = await verifyTotp(await decryptSecret(totp.totp_secret_encrypted), code);
+    const step = totp ? await matchTotpStep(await decryptSecret(totp.totp_secret_encrypted), code) : null;
+    if (step !== null) {
+      // Each authenticator code works once, also against two sign-ins at the same moment.
+      valid = Boolean(await queryOne(
+        `UPDATE profiles SET totp_last_step = $2
+          WHERE user_id = $1 AND COALESCE(totp_last_step, 0) < $2 RETURNING user_id`,
+        [row.user_id, step],
+      ));
+    }
   }
   if (!valid) {
     valid = Boolean(await queryOne(
@@ -47,7 +55,8 @@ export async function POST(req: NextRequest) {
   if (!valid) return NextResponse.json({ error: "That code is not right." }, { status: 401 });
 
   const claimed = await queryOne(
-    "UPDATE staff_account_tokens SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id",
+    `UPDATE staff_account_tokens SET used_at = now(), details = details || '{"passed":true}'::jsonb
+      WHERE id = $1 AND used_at IS NULL RETURNING id`,
     [row.id],
   );
   if (!claimed) return expired();

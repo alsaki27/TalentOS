@@ -2,10 +2,18 @@
 // PostgreSQL schema. Skipped where no test database is provided.
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 
-const state = vi.hoisted(() => ({ cookies: new Map<string, string>(), mail: [] as { to: string; html: string }[], mailFails: false }));
+const state = vi.hoisted(() => ({
+  cookies: new Map<string, string>(), mail: [] as { to: string; html: string }[], mailFails: false,
+  background: [] as Promise<unknown>[],
+}));
+// Work the handlers leave for after the answer is awaited by call(), so each test sees its mail.
+vi.mock("@/server/lib/waitUntil", () => ({
+  backgroundDispatch: (promise: Promise<unknown>) => { state.background.push(promise.catch(() => {})); },
+}));
 vi.mock("next/headers", () => ({
   cookies: () => ({ get: (name: string) => (state.cookies.has(name) ? { name, value: state.cookies.get(name)! } : undefined) }),
 }));
@@ -23,16 +31,29 @@ const schema = `staff_accounts_${Date.now()}`;
 
 type Handler = (req: NextRequest, context?: any) => Promise<any>;
 
-async function call(handler: Handler, body?: object, params?: Record<string, string>, method = "POST") {
+async function call(handler: Handler, body?: object, params?: Record<string, string>, method = "POST", headers: Record<string, string> = {}) {
   const cookie = [...state.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
   const response = await handler(new NextRequest("https://example.test/api", {
-    method, headers: { cookie }, body: body ? JSON.stringify(body) : undefined,
+    method, headers: { cookie, ...headers }, body: body ? JSON.stringify(body) : undefined,
   }), params ? { params } : undefined);
+  await Promise.all(state.background.splice(0));
   for (const set of response.cookies.getAll()) {
     if (set.value) state.cookies.set(set.name, set.value);
     else state.cookies.delete(set.name);
   }
   return { status: response.status as number, data: await response.json() };
+}
+
+/** What an authenticator app shows right now for this secret (RFC 6238, SHA-1, 6 digits). */
+function authenticatorCode(secret: string) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret].map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac("sha1", key).update(step).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 const lastCode = () => state.mail.at(-1)!.html.match(/>(\d{6})</)![1];
@@ -78,6 +99,8 @@ describe.skipIf(!database)("staff accounts", () => {
       help: await import("@/app/api/users/[id]/sign-in/route"),
       email: await import("@/app/api/account/email/route"),
       account: await import("@/app/api/account/route"),
+      authenticator: await import("@/app/api/account/authenticator/route"),
+      member: await import("@/app/api/users/[id]/route"),
     };
     currentUser = (await import("@/lib/auth")).getCurrentUserContext;
     const { hashPassword } = await import("@/server/auth/crypto");
@@ -97,7 +120,8 @@ describe.skipIf(!database)("staff accounts", () => {
     process.env.STAFF_ACCOUNTS_ENABLED = "true";
     process.env.STAFF_SIGN_IN_CODES = "off";
     await client.query("DELETE FROM staff_account_tokens; DELETE FROM login_throttle");
-    await client.query("UPDATE profiles SET email_confirmed_at = NULL, code_exempt = false");
+    await client.query(`UPDATE profiles SET email_confirmed_at = NULL, code_exempt = false,
+      totp_secret_encrypted = NULL, totp_enabled_at = NULL, totp_last_step = NULL`);
   });
 
   const signIn = (password = admin.password, email = admin.email) => call(routes.login.POST, { email, password });
@@ -146,6 +170,84 @@ describe.skipIf(!database)("staff accounts", () => {
     for (let i = 0; i < 5; i += 1) await call(routes.code.POST, { code: wrong });
     expect((await call(routes.code.POST, { code })).status).toBe(401);
     expect(state.cookies.has("skarion_access_token")).toBe(false);
+  });
+
+  it("stops guessing across repeated sign-ins too", async () => {
+    process.env.STAFF_SIGN_IN_CODES = "confirmed";
+    await confirmAdmin();
+    for (let round = 0; round < 3; round += 1) {
+      expect((await signIn()).data.codeRequired).toBe(true);
+      const wrong = lastCode() === "000000" ? "111111" : "000000";
+      for (let i = 0; i < 5; i += 1) await call(routes.code.POST, { code: wrong });
+    }
+    const refused = await signIn();
+    expect(refused.status).toBe(429);
+    expect(refused.data.error).toMatch(/wrong codes/);
+    // A reset link, which proves the mailbox, clears the count.
+    await call(routes.forgot.POST, { email: admin.email });
+    expect((await call(routes.reset.POST, { token: lastToken(), password: admin.password })).status).toBe(200);
+    expect((await signIn()).data.codeRequired).toBe(true);
+    expect((await call(routes.code.POST, { code: lastCode() })).status).toBe(200);
+  });
+
+  it("does not count right codes as guesses", async () => {
+    process.env.STAFF_SIGN_IN_CODES = "confirmed";
+    await confirmAdmin();
+    await client.query(
+      `INSERT INTO staff_account_tokens (purpose, user_id, email, token_hash, attempts, details, expires_at, used_at, created_at)
+       SELECT 'sign_in', $1, $2, 'x' || n, 1, '{"passed":true}', now(), now(), now() - interval '20 minutes' FROM generate_series(1, 30) n`,
+      [admin.id, admin.email]);
+    expect((await signIn()).data.codeRequired).toBe(true);
+  });
+
+  it("takes an authenticator code once only", async () => {
+    await signIn();
+    const setup = await call(routes.authenticator.POST, { password: admin.password });
+    expect(setup.status).toBe(200);
+    const code = authenticatorCode(setup.data.secret);
+    expect((await call(routes.authenticator.POST, { code })).status).toBe(200);
+    state.cookies.clear();
+    process.env.STAFF_SIGN_IN_CODES = "confirmed";
+    expect((await signIn()).data.codeRequired).toBe(true);
+    expect((await call(routes.code.POST, { code })).status).toBe(200);
+    state.cookies.clear();
+    await signIn();
+    // The same code, still inside its 30 seconds, is refused the second time.
+    expect((await call(routes.code.POST, { code })).status).toBe(401);
+    expect(state.cookies.has("skarion_access_token")).toBe(false);
+  });
+
+  it("keeps a confirmed email when an admin saves the same address", async () => {
+    await signIn();
+    await confirmAdmin();
+    await call(routes.member.PATCH, { email: admin.email.toUpperCase(), display_name: "Admin" }, { id: admin.id }, "PATCH");
+    const kept = await client.query("SELECT email_confirmed_at FROM profiles WHERE user_id = $1", [admin.id]);
+    expect(kept.rows[0].email_confirmed_at).not.toBeNull();
+    await call(routes.member.PATCH, { email: "other@example.test" }, { id: admin.id }, "PATCH");
+    const cleared = await client.query("SELECT email_confirmed_at FROM profiles WHERE user_id = $1", [admin.id]);
+    expect(cleared.rows[0].email_confirmed_at).toBeNull();
+    await client.query("UPDATE profiles SET email = $1 WHERE user_id = $2", [admin.email, admin.id]);
+  });
+
+  it("limits reset requests from one address and tells the owner after a reset", async () => {
+    const from = { "cf-connecting-ip": "203.0.113.9" };
+    for (let i = 0; i < 10; i += 1) {
+      expect((await call(routes.forgot.POST, { email: `nobody${i}@example.test` }, undefined, "POST", from)).status).toBe(200);
+    }
+    expect((await call(routes.forgot.POST, { email: admin.email }, undefined, "POST", from)).status).toBe(429);
+    expect(state.mail).toHaveLength(0);
+    await call(routes.forgot.POST, { email: admin.email });
+    await call(routes.reset.POST, { token: lastToken(), password: admin.password });
+    expect(state.mail.at(-1)).toMatchObject({ to: admin.email });
+    expect(state.mail.at(-1)!.html).toMatch(/password was reset/);
+  });
+
+  it("lets an admin send a reset link after strangers used up the limit", async () => {
+    await signIn();
+    for (let i = 0; i < 4; i += 1) await call(routes.forgot.POST, { email: admin.email });
+    expect(state.mail).toHaveLength(3);
+    expect((await call(routes.help.POST, { action: "reset_link" }, { id: admin.id })).status).toBe(200);
+    expect(state.mail).toHaveLength(4);
   });
 
   it("accepts an admin's one-time code when mail is down", async () => {

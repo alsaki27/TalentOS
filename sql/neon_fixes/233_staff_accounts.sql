@@ -9,7 +9,9 @@ ALTER TABLE profiles
   ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS code_exempt boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS totp_secret_encrypted text,
-  ADD COLUMN IF NOT EXISTS totp_enabled_at timestamptz;
+  ADD COLUMN IF NOT EXISTS totp_enabled_at timestamptz,
+  -- The 30-second step of the last authenticator code accepted, so a code works once.
+  ADD COLUMN IF NOT EXISTS totp_last_step bigint;
 
 CREATE TABLE IF NOT EXISTS staff_account_tokens (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
