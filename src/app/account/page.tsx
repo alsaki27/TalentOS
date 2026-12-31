@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import MyAccount from "@/components/account/MyAccount";
 
 interface MeResponse {
   profile: {
@@ -104,6 +105,8 @@ export default function AccountPage() {
         <p className="muted" style={{ margin: "4px 0 0" }}>{me?.profile.email}</p>
         {me?.profile.role && <span className="badge">{me.profile.role_label || me.profile.role.replaceAll("_", " ")}</span>}
       </div>
+
+      <MyAccount />
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 12 }}>

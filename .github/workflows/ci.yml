@@ -64,6 +64,10 @@ jobs:
         run: npm test -- src/test/services/aiApplyRoutingLocalDb.test.ts -t 'hands a stuck ticket to a lab PC once and shows both stops'
         env:
           AI_APPLY_TICKET_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
+      - name: Test staff invites, reset and sign-in codes on PostgreSQL
+        run: npm test -- src/test/api/staffAccounts.test.ts
+        env:
+          STAFF_ACCOUNTS_TEST_DB: 'postgres://talentos_queue_fixture:fixture-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:55581/postgres?sslmode=disable'
       - name: Test submission recorder extension
         run: node --test extensions/submission-recorder/tests/*.test.mjs
       - run: npm run build

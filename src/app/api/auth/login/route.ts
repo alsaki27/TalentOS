@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPassword } from "@/server/auth/crypto";
 import { findProfileByEmail } from "@/server/auth/profiles";
-import { createAuthResponse } from "@/server/auth/session";
+import { finishSignIn, signInCodeNeeded, startCodeChallenge } from "@/server/auth/staffAccounts";
 import { startLoginAttempt } from "@/server/auth/loginThrottle";
 
 export async function POST(req: NextRequest) {
@@ -39,5 +39,6 @@ export async function POST(req: NextRequest) {
   }
 
   await attempt.succeeded();
-  return createAuthResponse(profile);
+  if (await signInCodeNeeded(profile, req)) return startCodeChallenge(profile);
+  return finishSignIn(profile);
 }

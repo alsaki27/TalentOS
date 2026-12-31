@@ -7,6 +7,8 @@ function isPublicPath(pathname: string) {
   return (
     pathname === "/login" ||
     pathname === "/signup" ||
+    pathname === "/reset-password" ||
+    pathname === "/invite" ||
     pathname === "/resume-print" ||
     pathname.startsWith("/portal")
   );
