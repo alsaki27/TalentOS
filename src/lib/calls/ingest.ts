@@ -15,15 +15,20 @@ export function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: NO_STORE });
 }
 
-/** Refuses everything while CALL_INGEST_TOKEN is unset. */
+/**
+ * The Worker holds only the SHA-256 of the upload key (CALL_INGEST_TOKEN_SHA256), so the key itself never leaves
+ * the PC that made it. CALL_INGEST_TOKEN, the key itself, also works. Refuses everything while both are unset.
+ */
 export async function isIngestAuthorized(request: Request): Promise<boolean> {
+  const hash = process.env.CALL_INGEST_TOKEN_SHA256?.trim().toLowerCase();
   const token = process.env.CALL_INGEST_TOKEN;
-  if (!token) return false;
-  const presented = request.headers.get("authorization") ?? "";
-  // Comparing digests keeps the comparison time independent of the token.
-  const [a, b] = await Promise.all([digest(presented), digest(`Bearer ${token}`)]);
+  const expected = hash && /^[0-9a-f]{64}$/.test(hash) ? hash : token ? await digest(token) : null;
+  const presented = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!expected || !presented) return false;
+  // Comparing digests keeps the comparison time independent of the key.
+  const actual = await digest(presented);
   let different = 0;
-  for (let i = 0; i < a.length; i++) different |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < expected.length; i++) different |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
   return different === 0;
 }
 
