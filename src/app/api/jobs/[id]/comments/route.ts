@@ -3,10 +3,12 @@
 // POST -> add an internal comment. Authenticated users are stored on the comment.
 
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserContext } from "@/lib/auth";
+import { getCurrentUserContext, requireCurrentUser } from "@/lib/auth";
 import { query, queryOne } from "@/server/db/neon";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   let data: any;
   let error: any;
 

@@ -52,7 +52,8 @@ function isPublicPath(pathname: string) {
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
-    PUBLIC_FILE.test(pathname)
+    // Static files only. An API address containing a dot still needs sign-in.
+    (!pathname.startsWith("/api/") && PUBLIC_FILE.test(pathname))
   );
 }
 
@@ -79,13 +80,15 @@ function isExtensionApiPath(pathname: string) {
 }
 
 // The transcription PC uploads calls with a bearer token and no staff cookie. Only
-// these exact method/path pairs pass; each handler checks CALL_INGEST_TOKEN.
+// these exact method/path pairs pass; each handler checks the upload key (isIngestAuthorized).
 function isCallIngestPath(pathname: string, method: string) {
   const run = "^/api/call-intelligence/v1/runs/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
   if (method === "POST") {
     return pathname === "/api/call-intelligence/v1/ingest" || new RegExp(`${run}/finalize$`, "i").test(pathname);
   }
   if (method === "PUT") return new RegExp(`${run}/(?:audio|hypotheses/\\d{1,4})$`, "i").test(pathname);
+  // Recordings for the PC to fetch: the list, and one meeting folder.
+  if (method === "GET" && /^\/api\/call-intelligence\/v1\/recordings(?:\/[A-Za-z0-9]{1,128})?$/.test(pathname)) return true;
   return method === "GET" && new RegExp(`${run}$`, "i").test(pathname);
 }
 

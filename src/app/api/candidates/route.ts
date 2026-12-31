@@ -17,6 +17,7 @@ import { optTrackingEnabled, parseCandidateCitizenship } from "@/lib/candidateCi
 import { CANDIDATE_CITIZENSHIP_SQL_COLUMNS, CANDIDATE_IS_CITIZEN_SQL, isMissingCitizenshipColumn } from "@/server/repositories/candidatesRepository";
 import { OPT_APPROVAL_VALUE_SQL, OPT_END_DATE_SQL, OPT_TRACKER_SQL_COLUMNS } from "@/server/repositories/candidateOptStatusRepository";
 import { optTrackerFromRow, type OptTrackerSummary } from "@/lib/candidateOptStatus";
+import { withoutPasswordHash } from "@/lib/candidateSecrets";
 
 interface StudentAuditEnrichmentRow {
   candidate_id: string;
@@ -360,7 +361,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json(hasContractColumn ? data : { ...data, has_contract: true }, { status: 201 });
+    return NextResponse.json(withoutPasswordHash(hasContractColumn ? data : { ...data, has_contract: true }), { status: 201 });
   } catch (error: any) {
     if (isMissingCitizenshipColumn(error)) {
       return NextResponse.json({ error: "Citizenship settings require database migration 158." }, { status: 503 });

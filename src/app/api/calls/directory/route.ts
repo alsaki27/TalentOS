@@ -3,6 +3,7 @@
 // the title, candidate, attendees or anything taken from the content.
 import { NextResponse } from "next/server";
 import { isCallAdmin, visibleCallsSql } from "@/lib/calls/access";
+import { isOutreach } from "@/lib/calls/categories";
 import { query, queryOne } from "@/server/db/neon";
 import { PRIVATE_HEADERS, requireCallViewer } from "../_shared";
 
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   const count = await queryOne<{ total: number }>(`SELECT count(*)::int AS total FROM call_records r WHERE ${hidden}`, visible.params);
   const userParam = visible.params.length + 1;
   const rows = await query<Record<string, any>>(
-    `SELECT r.id, r.started_at, r.duration_ms, r.kind, mine.state AS request_state
+    `SELECT r.id, r.started_at, r.duration_ms, r.kind, r.category, mine.state AS request_state
      FROM call_records r
      LEFT JOIN call_access_requests mine ON mine.call_id = r.id AND mine.user_id = $${userParam}::uuid
      WHERE ${hidden}
@@ -46,7 +47,8 @@ export async function GET(request: Request) {
       id: row.id,
       startedAt: row.started_at,
       durationMs: Number(row.duration_ms),
-      type: row.kind === "candidate" || row.kind === "internal" ? row.kind : "unsorted",
+      // Outreach and consultation calls are not internal; the other categories are not told apart here.
+      type: isOutreach(row.category) ? row.category : row.kind === "candidate" || row.kind === "internal" ? row.kind : "unsorted",
       requestState: row.request_state ?? null,
     })),
   }, { headers: PRIVATE_HEADERS });

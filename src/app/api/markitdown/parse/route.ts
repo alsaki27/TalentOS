@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { convertPdfToMarkdown, isMarkitdownAvailable } from "@/lib/markitdown";
+import { requireCurrentUser } from "@/lib/auth";
 
 export async function GET() {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   return NextResponse.json({ available: isMarkitdownAvailable() });
 }
 
 export async function POST(req: NextRequest) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
 

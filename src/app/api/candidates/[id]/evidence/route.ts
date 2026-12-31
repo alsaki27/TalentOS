@@ -8,6 +8,8 @@ import { logActivity } from "@/lib/activity";
 import { query, queryOne } from "@/server/db/neon";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const data = await query<Record<string, any>>(
     `SELECT ce.*,
       jsonb_build_object('display_name', p.display_name) as profiles

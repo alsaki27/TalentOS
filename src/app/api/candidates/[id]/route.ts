@@ -36,6 +36,8 @@ const managerFields = [
 ];
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   try {
     const candidate = await queryOne<Record<string, any>>('SELECT * FROM candidates WHERE id = $1', [params.id]);
     if (!candidate) return NextResponse.json({ error: "Not found" }, { status: 404 });

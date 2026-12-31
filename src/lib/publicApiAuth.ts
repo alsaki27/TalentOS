@@ -124,7 +124,7 @@ export async function requirePublicApiScope(req: NextRequest, required: PublicAp
   }
 
   const data = await queryOne<{ id: string; name: string; key_prefix: string; scopes: string[]; expires_at: string | null; revoked_at: string | null }>(
-    "SELECT id, name, key_prefix, scopes, expires_at, revoked_at FROM public_api_keys WHERE key_hash = $1",
+    "SELECT id, name, key_prefix, scopes, expires_at, revoked_at FROM public_api_keys WHERE key_hash = $1 AND (public_api_keys.created_by_user_id IS NULL OR EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = public_api_keys.created_by_user_id AND p.is_active))",
     [await hashPublicApiKey(key)]
   );
 

@@ -13,7 +13,9 @@ interface AccessRequest {
 }
 
 const HEADING = { fontSize: 16, fontWeight: 700, margin: "0 0 4px" } as const;
-const TYPE_LABELS: Record<string, string> = { candidate: "Candidate call", internal: "Internal call", unsorted: "Not sorted yet" };
+const TYPE_LABELS: Record<string, string> = {
+  candidate: "Candidate call", internal: "Internal call", outreach: "Outreach call", consultation: "Consultation call", unsorted: "Not sorted yet",
+};
 const STATE_LABELS: Record<string, string> = {
   pending: "Waiting for an admin", denied: "Not approved", revoked: "Access removed. Ask an admin if you need it.",
 };

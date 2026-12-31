@@ -4,6 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ function rate(count: number, total: number): number {
 }
 
 export async function GET() {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const candidatesRes = await queryOne<{ count: string }>(
     'SELECT COUNT(*) as count FROM candidates',
     []

@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     `SELECT r.id, r.title, r.started_at, r.duration_ms, r.processing_state, r.candidate_id, c.name AS candidate_name,
         r.attendees, r.audio_object_key IS NOT NULL AS has_audio
       ${admin ? `, r.kind, r.match_state, r.match_reason, r.processing_error, r.sharepoint_url,
-        r.proposed_candidate_id, pc.name AS proposed_candidate_name` : ""}
+        r.proposed_candidate_id, pc.name AS proposed_candidate_name, r.category, r.proposed_category` : ""}
      FROM call_records r
      LEFT JOIN candidates c ON c.id = r.candidate_id
      ${admin ? "LEFT JOIN candidates pc ON pc.id = r.proposed_candidate_id" : ""}
@@ -73,6 +73,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         sharepointUrl: call.sharepoint_url,
         proposedCandidateId: call.proposed_candidate_id,
         proposedCandidateName: call.proposed_candidate_name,
+        category: call.category,
+        proposedCategory: call.proposed_category,
       }),
     },
     segments: segments.map((s) => ({

@@ -123,7 +123,7 @@ export default {
       if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
     })());
     // Calls uploaded by the transcription PC. Off until its token is set.
-    if (isMinuteTick && env?.CALL_INGEST_TOKEN) tasks.push((async () => {
+    if (isMinuteTick && (env?.CALL_INGEST_TOKEN || env?.CALL_INGEST_TOKEN_SHA256)) tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/call-processing`, {
         method: "POST", signal: AbortSignal.timeout(120_000),
         headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
@@ -137,6 +137,14 @@ export default {
         headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
       });
       if (!response.ok) throw new Error(`Call email failed with HTTP ${response.status}`);
+    })());
+    // Tells admins at the end of the day which calls still wait to be matched. Same switch as call email.
+    if (isMinuteTick && env?.CALL_EMAIL_ENABLED === "true") tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/call-digest`, {
+        signal: AbortSignal.timeout(90_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Call digest failed with HTTP ${response.status}`);
     })());
     // Asks job boards whether waiting tickets' postings are still listed.
     if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {

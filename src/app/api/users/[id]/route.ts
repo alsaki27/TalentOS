@@ -112,6 +112,21 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
           WHERE target.user_id = ${memberId}
             AND (target.role <> 'admin' OR NOT target.is_active OR
                  (SELECT COUNT(*) FROM profiles WHERE role = 'admin' AND is_active = true) > 1)`,
+      tx`UPDATE extension_api_keys SET revoked_at = now()
+          WHERE owner_user_id = ${memberId} AND revoked_at IS NULL AND label <> 'Muse agent (approved résumé download)'
+            AND EXISTS (SELECT 1 FROM profiles target WHERE target.user_id = ${memberId}
+                 AND (target.role <> 'admin' OR NOT target.is_active OR
+                      (SELECT COUNT(*) FROM profiles WHERE role = 'admin' AND is_active = true) > 1))`,
+      tx`UPDATE public_api_keys SET revoked_at = now()
+          WHERE created_by_user_id = ${memberId} AND revoked_at IS NULL
+            AND EXISTS (SELECT 1 FROM profiles target WHERE target.user_id = ${memberId}
+                 AND (target.role <> 'admin' OR NOT target.is_active OR
+                      (SELECT COUNT(*) FROM profiles WHERE role = 'admin' AND is_active = true) > 1))`,
+      tx`UPDATE mcp_api_keys SET revoked_at = now()
+          WHERE created_by_user_id = ${memberId} AND revoked_at IS NULL
+            AND EXISTS (SELECT 1 FROM profiles target WHERE target.user_id = ${memberId}
+                 AND (target.role <> 'admin' OR NOT target.is_active OR
+                      (SELECT COUNT(*) FROM profiles WHERE role = 'admin' AND is_active = true) > 1))`,
       tx`DELETE FROM profiles
           WHERE user_id = ${memberId}
             AND (role <> 'admin' OR NOT is_active OR
@@ -119,7 +134,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
           RETURNING user_id`,
     ]);
 
-    const deleted = results[4] as Array<{ user_id: string }>;
+    const deleted = results[7] as Array<{ user_id: string }>;
     if (deleted.length === 0) {
       if (existing.role === "admin" && existing.is_active) {
         return NextResponse.json({ error: "The last active admin account cannot be deleted." }, { status: 409 });

@@ -6,8 +6,9 @@ import { assertNotTruncated, callWithUsageTracking, classifyAiErrorCode } from "
 import { textOf } from "@/lib/ai/provider";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { proposeCandidate, type Attendee, type NamedCandidate } from "@/lib/calls/matchProposal";
+import { categoryFromTitle, isOutreach, wrongStyleSql } from "@/lib/calls/categories";
 import {
-  MERGE_JSON_SCHEMA, MERGE_SYSTEM, mergeSchema, MINUTES_JSON_SCHEMA, MINUTES_SYSTEM, minutesSchema, parseModelJson,
+  CATEGORY_JSON_SCHEMA, CATEGORY_SYSTEM, categorySchema, CONSULTATION_MINUTES_SYSTEM, MERGE_JSON_SCHEMA, MERGE_SYSTEM, mergeSchema, MINUTES_JSON_SCHEMA, MINUTES_SYSTEM, minutesSchema, parseModelJson,
   supportedShare, TRANSLATE_JSON_SCHEMA, TRANSLATE_SYSTEM, translateSchema,
 } from "@/lib/calls/prompts";
 
@@ -22,6 +23,8 @@ const BATCH_SEGMENTS = 40;
 // Bengali script costs several tokens a word, so a batch stays well inside the answer limit.
 const BATCH_CHARS = 4_000;
 const MAX_MINUTES_CHARS = 200_000;
+// Enough of the start to tell what kind of call it is.
+const CATEGORY_CHARS = 6_000;
 // No new model call starts after this, so a tick ends well within the lease.
 const START_BUDGET_MS = 25_000;
 // Minutes read the whole call at once and take longest, so they start only in a fresh tick.
@@ -145,7 +148,40 @@ async function translateStep(callId: string, pending: Segment[]) {
   }));
 }
 
-async function writeMinutes(call: Call, segments: Segment[]) {
+/** What kind of call the row says it is, and whether any minutes were written for another kind. */
+interface Sorting { kind: string; category: string | null; proposed_category: string | null; has_minutes: boolean; wrong_style: boolean }
+
+function readSorting(callId: string) {
+  return queryOne<Sorting>(
+    `SELECT r.kind, r.category, r.proposed_category, m.call_id IS NOT NULL AS has_minutes,
+            COALESCE(${wrongStyleSql("r")}, FALSE) AS wrong_style
+       FROM call_records r LEFT JOIN call_minutes m ON m.call_id = r.id WHERE r.id = $1::uuid`, [callId]);
+}
+
+/** Suggests a category. An admin decides. */
+async function suggestCategory(call: Call, segments: Segment[]) {
+  let category: string | null = categoryFromTitle(call.title);
+  if (!category) {
+    let chars = 0;
+    const start: Array<{ speaker: string; text: string }> = [];
+    for (const s of segments) {
+      const text = s.english_text || s.final_text || "";
+      if (!text) continue;
+      chars += text.length;
+      if (chars > CATEGORY_CHARS && start.length) break;
+      start.push({ speaker: s.speaker, text: text.slice(0, CATEGORY_CHARS) });
+    }
+    if (start.length) {
+      const answer = await askModel(CALL_AUTOMATIONS.minutes, CATEGORY_SYSTEM, { title: call.title, transcript: start },
+        categorySchema, CATEGORY_JSON_SCHEMA);
+      category = answer?.output.category ?? null;
+    }
+  }
+  await execute(`UPDATE call_records SET proposed_category = $2 WHERE id = $1::uuid AND proposed_category IS NULL`,
+    [call.id, category ?? "unsure"]);
+}
+
+async function writeMinutes(call: Call, segments: Segment[], consultation: boolean) {
   const transcript: Array<{ segment_id: string; speaker: string; text: string }> = [];
   let chars = 0;
   let cut = false;
@@ -158,15 +194,15 @@ async function writeMinutes(call: Call, segments: Segment[]) {
   }
   // Nothing was said: there is nothing to summarise and nothing to make up.
   const answer = transcript.length
-    ? await askModel(CALL_AUTOMATIONS.minutes, MINUTES_SYSTEM, { title: call.title, transcript }, minutesSchema, MINUTES_JSON_SCHEMA, MINUTES_TIMEOUT_MS)
+    ? await askModel(CALL_AUTOMATIONS.minutes, consultation ? CONSULTATION_MINUTES_SYSTEM : MINUTES_SYSTEM, { title: call.title, transcript }, minutesSchema, MINUTES_JSON_SCHEMA, MINUTES_TIMEOUT_MS)
     : null;
   const minutes = answer?.output;
   const known = new Set(transcript.map((s) => s.segment_id));
   const overview = minutes ? `${minutes.overview}${cut ? "\n\nThese minutes cover only the first part of the call." : ""}` : "";
   await execute(
     `WITH written AS (
-       INSERT INTO call_minutes (call_id, overview, points, decisions, open_questions, model)
-       VALUES ($1::uuid, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)
+       INSERT INTO call_minutes (call_id, overview, points, decisions, open_questions, model, style)
+       VALUES ($1::uuid, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $8)
        ON CONFLICT (call_id) DO NOTHING RETURNING call_id
      )
      INSERT INTO call_action_items (call_id, position, description, owner_text, due_text, segment_id)
@@ -176,11 +212,18 @@ async function writeMinutes(call: Call, segments: Segment[]) {
       JSON.stringify(minutes?.open_questions ?? []), answer?.model ?? null,
       JSON.stringify((minutes?.action_items ?? []).map((a, i) => ({
         ...a, position: i + 1, segment_id: a.segment_id && known.has(a.segment_id) ? a.segment_id : null,
-      })))]);
+      }))), consultation ? "consultation" : "team"]);
   if (!minutes) {
     await execute(`UPDATE call_records SET processing_error = $2 WHERE id = $1::uuid`,
       [call.id, transcript.length ? "needs_review: minutes were not written" : "needs_review: no speech was found"]);
   }
+}
+
+/** Minutes written for another kind of call are written again. Their action items go with them. */
+function dropMinutes(callId: string) {
+  return execute(
+    `WITH gone AS (DELETE FROM call_minutes WHERE call_id = $1::uuid RETURNING call_id)
+     DELETE FROM call_action_items a USING gone WHERE a.call_id = gone.call_id`, [callId]);
 }
 
 async function proposeMatch(call: Call) {
@@ -209,15 +252,26 @@ export async function runCallProcessing() {
       const untranslated = segments.filter((s) => s.english_text === null);
       if (unmerged.length) await mergeStep(call.id, unmerged);
       else if (untranslated.length) await translateStep(call.id, untranslated);
-      else if (!await queryOne(`SELECT 1 AS ok FROM call_minutes WHERE call_id = $1::uuid`, [call.id])) {
-        if (Date.now() - started > MINUTES_START_MS) waiting = true;
-        else await writeMinutes(call, segments);
-      } else {
-        await proposeMatch(call);
-        await execute(
-          `UPDATE call_records SET processing_state = 'ready', lease_until = NULL, updated_at = now()
-            WHERE id = $1::uuid AND processing_state = 'processing'`, [call.id]);
-        return { status: "ready" as const, callId: call.id };
+      else {
+        const sorting = await readSorting(call.id);
+        if (!sorting || sorting.proposed_category === null) await suggestCategory(call, segments);
+        else if (sorting.wrong_style) await dropMinutes(call.id);
+        else if (!sorting.has_minutes) {
+          if (Date.now() - started > MINUTES_START_MS) waiting = true;
+          else {
+            const category = sorting.category ?? (sorting.kind === "unknown" ? sorting.proposed_category : null);
+            await writeMinutes(call, segments, isOutreach(category));
+          }
+        } else {
+          await proposeMatch(call);
+          // An admin may have changed the category a moment ago: then the next tick writes the minutes again.
+          const { rowCount } = await execute(
+            `UPDATE call_records r SET processing_state = 'ready', lease_until = NULL, updated_at = now()
+              WHERE r.id = $1::uuid AND r.processing_state = 'processing'
+                AND NOT EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND ${wrongStyleSql("r")})`, [call.id]);
+          if (rowCount) return { status: "ready" as const, callId: call.id };
+          break;
+        }
       }
       progressed = true;
     }

@@ -52,6 +52,38 @@ Use an empty list when there is nothing to report. Most short calls have few or 
 Shape: {"overview":"...","points":["..."],"decisions":["..."],"open_questions":["..."],
 "action_items":[{"description":"...","owner":null,"due":null,"segment_id":null}]}`;
 
+export const CATEGORY_SYSTEM = `You sort a recorded call at a staffing company into one category, from its title and the start of its transcript.
+${UNTRUSTED}
+- candidate: staff talking with a job seeker the company already works with: check-ins, interview preparation, applications, resumes.
+- consultation: a first or advisory call with a prospective client who is asking about the company's services and has not signed up.
+- outreach: staff reaching out to someone who is not yet a client, such as a cold or follow-up call to interest them in the services.
+- hiring: interviewing someone for a job inside the company itself.
+- exec: a leadership discussion about the business, money, strategy or staff matters.
+- internal: any other call among staff, including a daily standup or team meeting.
+- unsure: the transcript does not show which of these it is.
+Choose unsure rather than guessing. The answer is only a suggestion that a person checks.
+Shape: {"category":"..."}`;
+
+export const CONSULTATION_MINUTES_SYSTEM = `You write minutes and action items for a recorded consultation or outreach call at a staffing company. The other
+person is a prospective client who has not signed up. The outreach team, who were not on the call, read them to decide how to follow up.
+${UNTRUSTED}
+The transcript comes from speech recognition and may have wrong words, wrong speaker names or [unclear] parts. Write in English.
+State only what the transcript says. Where it is unclear, say so or leave it out; never guess. Do not call the person a candidate or client.
+- overview: two to four sentences on who the person is, what they are looking for, how interested they said they are (leave this out if they did not say), and the agreed next step.
+- points: one fact per entry about their situation and goals (background, role wanted, location, timing, work authorisation), what they asked about,
+  concerns or objections they raised, and any price, terms or promises the staff member stated. Leave out greetings and small talk.
+- decisions: only what was settled on the call, such as whether they want to go ahead.
+- open_questions: what still needs an answer before they can decide.
+- action_items: only what someone said they will do, or was asked to do and did not refuse, including agreed follow-ups.
+  description starts with a verb and makes sense on its own.
+  owner is the person who will do it. A speaker who says "I will" is the owner: copy their speaker name exactly and in full. Use null when that name is only a label such as "Speaker" or "Speaker 1", or when nobody took the task.
+  due is the time that was said, in the words used. Do not work out a date. Use null when none was said.
+  segment_id is the line where the task was agreed, or null.
+- Never write passwords, one-time codes, or social security, passport, bank or card numbers. Say only that they were shared.
+Use an empty list when there is nothing to report.
+Shape: {"overview":"...","points":["..."],"decisions":["..."],"open_questions":["..."],
+"action_items":[{"description":"...","owner":null,"due":null,"segment_id":null}]}`;
+
 const object = (properties: Record<string, unknown>) =>
   ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const list = (items: unknown) => ({ type: "array", items });
@@ -61,6 +93,8 @@ const optional = { type: ["string", "null"] };
 /** The same shapes for the provider's strict JSON mode. The answer is still validated below. */
 export const MERGE_JSON_SCHEMA = object({ segments: list(object({ segment_id: string, text: string, needs_review: { type: "boolean" } })) });
 export const TRANSLATE_JSON_SCHEMA = object({ segments: list(object({ segment_id: string, text: string })) });
+const CATEGORY_ANSWERS = ["candidate", "exec", "internal", "outreach", "consultation", "hiring", "unsure"] as const;
+export const CATEGORY_JSON_SCHEMA = object({ category: { type: "string", enum: CATEGORY_ANSWERS } });
 export const MINUTES_JSON_SCHEMA = object({
   overview: string, points: list(string), decisions: list(string), open_questions: list(string),
   action_items: list(object({ description: string, owner: optional, due: optional, segment_id: optional })),
@@ -79,6 +113,10 @@ export const mergeSchema = z.object({
   segments: z.array(z.object({ segment_id: z.string(), text: line, needs_review: z.boolean() })),
 });
 export const translateSchema = z.object({ segments: z.array(z.object({ segment_id: z.string(), text: line })) });
+
+export const categorySchema = z.object({
+  category: z.enum(CATEGORY_ANSWERS),
+});
 
 const item = z.string().trim().min(1).max(2000);
 export const minutesSchema = z.object({

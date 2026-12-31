@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { query } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 export async function GET() {
+  const { response: denied } = await requireCurrentUser(["admin"]);
+  if (denied) return denied;
   const q = `
     SELECT
       tc.table_name AS foreign_table,

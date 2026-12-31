@@ -102,6 +102,7 @@ async function resolveJobLocation(name: unknown): Promise<{ enabled: boolean; lo
 
 // GET — list all, or get one by ?id=
 export async function GET(req: NextRequest) {
+  if (!(await getCurrentUserContext())) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   const id = req.nextUrl.searchParams.get("id");
 
   try {
@@ -161,6 +162,7 @@ export async function GET(req: NextRequest) {
 
 // POST — create a new saved application
 export async function POST(req: NextRequest) {
+  if (!(await getCurrentUserContext())) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   try {
     const body = await req.json();
     const { name, jobDescription, companyName, skills, resumeData, chatHistory, candidateId } = body;
@@ -385,6 +387,7 @@ export async function PATCH(req: NextRequest) {
 
 // DELETE — delete by ?id=
 export async function DELETE(req: NextRequest) {
+  if (!(await getCurrentUserContext())) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   const id = req.nextUrl.searchParams.get("id");
   if (!id) {
     return NextResponse.json({ success: false, error: "Missing id" }, { status: 400 });

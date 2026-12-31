@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { assertNotTruncated, callWithUsageTracking } from "@/lib/ai/routing";
 import { textOf } from "@/lib/ai/provider";
 import {
-  MERGE_JSON_SCHEMA, MERGE_SYSTEM, mergeSchema, MINUTES_JSON_SCHEMA, MINUTES_SYSTEM, minutesSchema, parseModelJson,
+  CATEGORY_JSON_SCHEMA, CATEGORY_SYSTEM, categorySchema, CONSULTATION_MINUTES_SYSTEM, MERGE_JSON_SCHEMA, MERGE_SYSTEM, mergeSchema, MINUTES_JSON_SCHEMA, MINUTES_SYSTEM, minutesSchema, parseModelJson,
   TRANSLATE_JSON_SCHEMA, TRANSLATE_SYSTEM, translateSchema,
 } from "@/lib/calls/prompts";
 import { CALL_AUTOMATIONS } from "@/server/services/callProcessing";
@@ -18,12 +18,14 @@ const PROMPTS = {
   merge: { system: MERGE_SYSTEM, schema: mergeSchema, json: MERGE_JSON_SCHEMA },
   translate: { system: TRANSLATE_SYSTEM, schema: translateSchema, json: TRANSLATE_JSON_SCHEMA },
   minutes: { system: MINUTES_SYSTEM, schema: minutesSchema, json: MINUTES_JSON_SCHEMA },
+  consultation: { system: CONSULTATION_MINUTES_SYSTEM, schema: minutesSchema, json: MINUTES_JSON_SCHEMA },
+  category: { system: CATEGORY_SYSTEM, schema: categorySchema, json: CATEGORY_JSON_SCHEMA },
 };
 
 async function ask({ kind, input }: PromptCase) {
   const prompt = PROMPTS[kind];
   const started = Date.now();
-  const { result, model } = await callWithUsageTracking(CALL_AUTOMATIONS[kind], { benchmarkMode: true, maxProviderAttempts: 2 }, async (provider) => {
+  const { result, model } = await callWithUsageTracking(CALL_AUTOMATIONS[kind === "consultation" || kind === "category" ? "minutes" : kind], { benchmarkMode: true, maxProviderAttempts: 2 }, async (provider) => {
     const response = await provider.send({
       system: prompt.system, tools: [], temperature: 0, maxTokens: 8000, timeoutMs: 60_000, responseSchema: prompt.json,
       messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(input) }] }],

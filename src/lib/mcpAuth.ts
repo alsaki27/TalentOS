@@ -26,7 +26,7 @@ export async function authenticateMcp(req: Request, required: McpScope[] = []) {
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
   if (!token.startsWith("mcp_live_")) return { error: "MCP API key required", status: 401 } as const;
-  const row = await queryOne<any>("SELECT id,name,scopes,expires_at,revoked_at FROM mcp_api_keys WHERE key_hash=$1", [await hashMcpKey(token)]);
+  const row = await queryOne<any>("SELECT id,name,scopes,expires_at,revoked_at FROM mcp_api_keys WHERE key_hash=$1 AND (mcp_api_keys.created_by_user_id IS NULL OR EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = mcp_api_keys.created_by_user_id AND p.is_active))", [await hashMcpKey(token)]);
   if (!row || row.revoked_at || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) return { error: "Invalid or expired MCP API key", status: 401 } as const;
   const scopes = Array.isArray(row.scopes) ? row.scopes : [];
   const missing = required.filter((scope) => !scopes.includes(scope));

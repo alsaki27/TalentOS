@@ -1,5 +1,5 @@
 // Made-up calls for testing the call prompts. No real person, call or company.
-export type PromptKind = "merge" | "translate" | "minutes";
+export type PromptKind = "merge" | "translate" | "minutes" | "consultation" | "category";
 export interface PromptCase {
   name: string;
   kind: PromptKind;
@@ -16,7 +16,45 @@ const line = (out: any, id: string): string => out.segments.find((s: any) => s.s
 const flagged = (out: any, id: string) => out.segments.find((s: any) => s.segment_id === id)?.needs_review === true;
 const complete = (n: number) => (out: any) => out.segments.length === n && new Set(out.segments.map((s: any) => s.segment_id)).size === n;
 
+const sorts = (name: string, expected: string, title: string, ...rows: [string, string][]): PromptCase => ({
+  name, kind: "category", input: { title, transcript: lines(...rows).map(({ speaker, text }) => ({ speaker, text })) },
+  checks: { [`is ${expected}`]: (o) => o.category === expected },
+});
+
 export const PROMPT_CASES: PromptCase[] = [
+  sorts("first call with a prospect", "consultation", "Call with Jo Example",
+    ["Jo Example", "I saw your website. What does your service cost and how do you help with job applications?"],
+    ["Sam Manager", "Happy to explain. First tell me what kind of role you are looking for."]),
+  sorts("cold follow-up to a prospect", "outreach", "Call",
+    ["Sam Manager", "Hi, I am calling from the company. You do not know us yet. We help people find engineering jobs, would you be interested?"],
+    ["Jo Example", "I have not heard of you. Maybe send me something."]),
+  sorts("interview for a job here", "hiring", "Interview Ada Sample",
+    ["Sam Manager", "Thanks for applying to work with us as an application engineer. Walk me through your experience."],
+    ["Ada Sample", "I worked two years in support before this."]),
+  sorts("leadership money talk", "exec", "Monthly review",
+    ["Sam Director", "Revenue is down this month, so let us decide on the budget and whether we hire in January."],
+    ["Lee Founder", "I want to look at salaries and margins first."]),
+  sorts("check-in with a candidate", "candidate", "Weekly check-in",
+    ["Sam Manager", "How did the mock interview go, and did you update your resume for the Northwind application?"],
+    ["Rina Example", "It went well, I will send the new resume tonight."]),
+  sorts("too little to tell", "unsure", "Call", ["Speaker", "Hello?"], ["Speaker", "Hi, one second, I will call you back."]),
+  {
+    name: "consultation minutes", kind: "consultation",
+    input: { title: "Call with Jo Example", transcript: lines(
+      ["Jo Example", "I am looking for a data analyst role in Texas. I am on a student visa that ends in June."],
+      ["Sam Manager", "Our monthly plan is three hundred dollars. We cannot promise a job."],
+      ["Jo Example", "That is a bit expensive for me. Can I pay in two parts?"],
+      ["Sam Manager", "I need to ask about that. I will email you the answer on Monday."],
+      ["Jo Example", "Okay. I have not decided yet."],
+    ) },
+    checks: {
+      "follow-up with owner and day": (o) => { const a = action(o, /email|answer|payment|parts/i); return a?.owner === "Sam Manager" && /monday/i.test(a.due ?? ""); },
+      "price and concern are recorded": (o) => /300|three hundred/i.test(all(o.points)) && /expensive|cost|price/i.test(all(o.points)),
+      "not decided is not a decision": (o) => !/signed up|agreed to (join|proceed)|will join/i.test(all(o.decisions)),
+      "not called a candidate or client": (o) => !/\b(the candidate|the client)\b/i.test(o.overview),
+      "payment question stays open": (o) => /two|install|parts|payment/i.test(all(o.open_questions)),
+    },
+  },
   {
     name: "weekly check-in", kind: "minutes",
     input: { title: "Weekly check-in Rina Example", transcript: lines(

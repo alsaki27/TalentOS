@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadResumeFile, activeResumeStorageProvider, isProviderConfigured } from "@/lib/resumeStorage";
+import { requireCurrentUser } from "@/lib/auth";
 
 export async function GET(_req: NextRequest) {
+  const { response: denied } = await requireCurrentUser(["admin"]);
+  if (denied) return denied;
   const provider = activeResumeStorageProvider();
   const configured = isProviderConfigured(provider);
 

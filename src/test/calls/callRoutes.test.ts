@@ -130,7 +130,7 @@ describe("admin decisions", () => {
   test("confirm saves the candidate then queues the email", async () => {
     mocks.queryOne.mockResolvedValue({ ok: 1 });
     expect((await match(post({ action: "confirm", candidateId: PERSON }), params)).status).toBe(200);
-    expect(mocks.execute.mock.calls[1][1]).toEqual([CALL, "candidate", "confirmed", PERSON, PERSON]);
+    expect(mocks.execute.mock.calls[1][1]).toEqual([CALL, "candidate", "confirmed", PERSON, PERSON, null]);
     expect(mocks.queueCallEmail).toHaveBeenCalledWith(CALL);
   });
 
@@ -140,6 +140,18 @@ describe("admin decisions", () => {
     expect(mocks.execute.mock.calls[0][0]).toContain("state = 'revoked'");
     expect(mocks.cancelCallEmail).toHaveBeenCalledWith(CALL);
     expect(mocks.queueCallEmail).not.toHaveBeenCalled();
+  });
+
+  test.each([["outreach", 1], ["exec", 0]])("the %s category is admin only and queues %i email", async (category, queued) => {
+    expect((await match(post({ action: "category", category }), params)).status).toBe(200);
+    expect(mocks.execute.mock.calls[1][1]).toEqual([CALL, "internal", "unmatched", null, PERSON, category]);
+    expect(mocks.cancelCallEmail).toHaveBeenCalledWith(CALL);
+    expect(mocks.queueCallEmail).toHaveBeenCalledTimes(queued);
+  });
+
+  test("an unknown category changes nothing", async () => {
+    expect((await match(post({ action: "category", category: "secret" }), params)).status).toBe(400);
+    expect(mocks.execute).not.toHaveBeenCalled();
   });
 
   test("bad input changes nothing", async () => {

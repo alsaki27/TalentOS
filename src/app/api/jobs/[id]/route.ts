@@ -17,6 +17,8 @@ import { jobApplicationRouteProjectionSql, jobApplicationRoutesEnabled } from "@
 import { resolveJobCaptureTarget } from "@/server/services/jobCaptureStatusService";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   try {
     const jobSql = `
       SELECT j.*, ${easyApplyProjectionSql()} AS easy_apply,

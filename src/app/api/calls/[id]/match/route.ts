@@ -1,5 +1,6 @@
-// POST /api/calls/{id}/match (admin). A person confirms every candidate match.
+// POST /api/calls/{id}/match (admin). A person confirms every candidate match and category.
 import { NextResponse } from "next/server";
+import { isCallCategory, isOutreach, wrongStyleSql } from "@/lib/calls/categories";
 import { execute, queryOne } from "@/server/db/neon";
 import { cancelCallEmail, queueCallEmail, resendCallEmail } from "@/server/services/callEmail";
 import { PRIVATE_HEADERS, auditCall, callNotFound, isUuid, requireCallAdmin } from "../../_shared";
@@ -37,8 +38,12 @@ export async function POST(request: Request, { params }: { params: { id: string 
     await auditCall(context, "call_email_resent", { callId: params.id });
     return NextResponse.json({ ok: true }, { headers: PRIVATE_HEADERS });
   }
-  if (action !== "confirm" && action !== "internal" && action !== "unmatch") {
-    return NextResponse.json({ error: "Choose confirm, internal or unmatch." }, { status: 400 });
+  if (action !== "confirm" && action !== "category" && action !== "internal" && action !== "unmatch") {
+    return NextResponse.json({ error: "Choose a candidate or a category." }, { status: 400 });
+  }
+  const category = action === "internal" ? "internal" : action === "category" ? body.category : null;
+  if (action === "category" && !isCallCategory(category)) {
+    return NextResponse.json({ error: "Choose one of the categories." }, { status: 400 });
   }
   let candidateId: string | null = null;
   if (action === "confirm") {
@@ -48,7 +53,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
     candidateId = body.candidateId;
   }
 
-  const kind = action === "confirm" ? "candidate" : action === "internal" ? "internal" : "unknown";
+  // Every category is a call that is not with a candidate, so it is admin only.
+  const kind = action === "confirm" ? "candidate" : category ? "internal" : "unknown";
   const matchState = action === "confirm" ? "confirmed" : "unmatched";
   // Access granted on request does not carry over to an internal call or to a different candidate.
   await execute(
@@ -59,20 +65,28 @@ export async function POST(request: Request, { params }: { params: { id: string 
   );
   const { rowCount } = await execute(
     `UPDATE call_records SET kind = $2, match_state = $3, candidate_id = $4::uuid, proposed_candidate_id = NULL,
-       match_reason = NULL, reviewed_by = $5::uuid, reviewed_at = now(), updated_at = now()
+       match_reason = NULL, reviewed_by = $5::uuid, reviewed_at = now(), updated_at = now(), category = $6
      WHERE id = $1::uuid`,
-    [params.id, kind, matchState, candidateId, context.user.id],
+    [params.id, kind, matchState, candidateId, context.user.id, category],
   );
   if (!rowCount) return callNotFound();
+  // Minutes written for another kind of call are written again before anything is emailed.
+  await execute(
+    `UPDATE call_records r SET processing_state = 'queued', processing_error = NULL, attempts = 0, lease_until = NULL, updated_at = now()
+      WHERE r.id = $1::uuid AND r.processing_state = 'ready'
+        AND EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND ${wrongStyleSql("r")})`,
+    [params.id],
+  );
 
-  await auditCall(context, `call_match_${action === "confirm" ? "confirmed" : action === "internal" ? "internal" : "removed"}`,
-    { callId: params.id, candidateId });
+  await auditCall(context, `call_match_${action === "confirm" ? "confirmed" : category ? "categorised" : "removed"}`,
+    { callId: params.id, candidateId, category });
 
   // The match is already saved; a mail queue problem is reported, not rolled back.
   let emailError = false;
   try {
-    if (action === "confirm") await queueCallEmail(params.id);
-    else await cancelCallEmail(params.id);
+    // Anything still waiting may be for the wrong people now.
+    await cancelCallEmail(params.id);
+    if (action === "confirm" || isOutreach(category)) await queueCallEmail(params.id);
   } catch (error) {
     console.error("[Calls] email queue update failed:", error instanceof Error ? error.message : String(error));
     emailError = true;
