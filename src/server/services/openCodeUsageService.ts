@@ -26,6 +26,7 @@ export interface KeyUsage {
   id: string;
   label: string;
   isEnabled: boolean;
+  status: string;              // the key's health in the routing pool
   usage: StoredUsage | null;
 }
 
@@ -33,6 +34,7 @@ interface KeyRow {
   id: string;
   label: string;
   is_enabled: boolean;
+  status?: string;
   encrypted_key?: string;
   base_url: string | null;
   chat_endpoint: string | null;
@@ -99,9 +101,9 @@ const SELECT_KEYS = (columns: string) =>
   `SELECT ${columns} FROM ai_api_keys WHERE provider = 'opencode' ORDER BY priority ASC, created_at ASC`;
 
 export async function listOpenCodeUsage(): Promise<KeyUsage[]> {
-  const rows = await query<KeyRow>(SELECT_KEYS("id, label, is_enabled, provider_config"));
+  const rows = await query<KeyRow>(SELECT_KEYS("id, label, is_enabled, status, provider_config"));
   return rows.map((row) => ({
-    id: row.id, label: row.label, isEnabled: row.is_enabled, usage: row.provider_config?.go_usage ?? null,
+    id: row.id, label: row.label, isEnabled: row.is_enabled, status: row.status ?? "unknown", usage: row.provider_config?.go_usage ?? null,
   }));
 }
 
