@@ -94,7 +94,8 @@ export async function POST(request: NextRequest) {
         await answerMuseQuestion(id(body.questionId), String(body.answer ?? ""), actor);
         break;
       case "send_to_worker": {
-        const sent = await sendToLabWorker(id(body.applicationId), actor);
+        const workerId = body.workerId === undefined ? undefined : id(body.workerId);
+        const sent = await sendToLabWorker(id(body.applicationId), actor, undefined, false, workerId);
         if (!sent.sent) throw new MuseQueueError(sent.message);
         result = sent;
         break;

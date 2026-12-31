@@ -6590,6 +6590,22 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       expect(await f.poll()).toMatchObject({ manifest: { applicationId: f.ticket } });
     });
 
+    it("sends a Muse-stuck ticket only to its explicitly selected dedicated PC", async () => {
+      const f = await museTicket();
+      await f.stuck();
+      const service = await handover();
+      expect(await service.sendToLabWorker(f.ticket, staff, undefined, false, randomUUID()))
+        .toMatchObject({ sent: false });
+      expect(await f.stage()).toBe("grunter_apply");
+      expect(await f.waiting()).toEqual([]);
+      expect(await service.sendToLabWorker(f.ticket, staff, undefined, false, f.pc))
+        .toMatchObject({ sent: true });
+      const { rows: [intent] } = await db.client!.query(`SELECT idempotency_key FROM browser_worker_queue_routing_events
+        WHERE application_id=$1 AND idempotency_key LIKE 'muse-stuck:%' ORDER BY created_at DESC LIMIT 1`, [f.ticket]);
+      expect(intent.idempotency_key).toMatch(new RegExp(`:pc:${f.pc}$`));
+      expect(await f.poll()).toMatchObject({ manifest: { applicationId: f.ticket } });
+    });
+
     it("says why a ticket stays with the AE, for every reason", async () => {
       const f = await museTicket();
       await f.stuck();
