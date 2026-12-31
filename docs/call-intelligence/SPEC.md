@@ -75,11 +75,19 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 The manual workflow `call-intelligence.yml` does that, and applies the two migrations.
 
 ## Automatic pickup (on the transcription PC)
-`scripts/call-intelligence/pickup.py` reads the synced SharePoint Calls folder (never writes to it), adds recordings it has
-not seen (by audio content, so ids never renumber), runs the PC's `scripts/batch.py` and uploads them. Copy it and
-`upload_calls.py` into the PC's `scripts` folder. Switching it on means a Windows scheduled task, every 30 minutes and at
-sign-in, running `pickup.py --source "<synced folder>" --root "C:\TalentOS Call Intelligence" --send` with
-`CALL_INGEST_TOKEN` set. Do this only after the backfill, so old recordings are already known. No task exists yet.
+`scripts/call-intelligence/pickup.py` fetches recordings it does not have, adds them by audio content (so ids never
+renumber), runs the PC's `scripts/batch.py` and uploads them. Copy it and `upload_calls.py` into the PC's `scripts` folder.
+
+It gets recordings through TalentOS, so nothing is synced to the PC. With `CALL_SHAREPOINT_PICKUP_ENABLED=true`:
+- `GET /api/call-intelligence/v1/recordings` lists the meeting folders under `Calls/{year}` of `CALL_SHAREPOINT_SITE`
+  (default `inuberry.sharepoint.com:/sites/Skarion`), this year and last.
+- `GET .../recordings/{folderId}` gives short-lived download links for `audio.m4a`, `audio.wav` and `transcript.txt` only,
+  and only for a folder directly under `Calls/{year}`. The upload key can read nothing else.
+It uses the app registration TalentOS already has for SharePoint (`MS_CLIENT_ID`). If Microsoft answers 403, that app
+has no access to the site; granting it is a new permission for a person to decide. `--source` reads a synced folder instead.
+
+Switching it on also means a Windows scheduled task, every 30 minutes and at sign-in, running
+`pickup.py --root "C:\\TalentOS Call Intelligence" --send`. Do this only after the backfill. No task exists yet.
 
 ## Switching on
 1. Merge (this deploys; everything stays off without the secrets below, but the Calls page shows an error until step 2).

@@ -375,6 +375,7 @@ jobs:
             --arg call_ingest_token "$CALL_INGEST_TOKEN" \
             --arg call_audio_bucket "$R2_CALL_AUDIO_BUCKET_NAME" \
             --arg call_email_enabled "$CALL_EMAIL_ENABLED" \
+            --arg call_pickup_enabled "$CALL_SHAREPOINT_PICKUP_ENABLED" \
             '{
               DATABASE_URL: $database_url,
               JWT_SECRET: $jwt_secret,
@@ -395,6 +396,7 @@ jobs:
             + (if $call_ingest_token != "" then {CALL_INGEST_TOKEN: $call_ingest_token} else {} end)
             + (if $call_audio_bucket != "" then {R2_CALL_AUDIO_BUCKET_NAME: $call_audio_bucket} else {} end)
             + (if $call_email_enabled != "" then {CALL_EMAIL_ENABLED: $call_email_enabled} else {} end)
+            + (if $call_pickup_enabled != "" then {CALL_SHAREPOINT_PICKUP_ENABLED: $call_pickup_enabled} else {} end)
             ' > "$SECRETS_FILE"
           DEPLOYED_COMMIT="$(git rev-parse HEAD)"
           npx wrangler deploy --secrets-file "$SECRETS_FILE" --message "TalentOS ${DEPLOYED_COMMIT}" --tag "$DEPLOYED_COMMIT"
@@ -420,6 +422,7 @@ jobs:
           CALL_INGEST_TOKEN: ${{ secrets.CALL_INGEST_TOKEN }}
           R2_CALL_AUDIO_BUCKET_NAME: ${{ vars.R2_CALL_AUDIO_BUCKET_NAME }}
           CALL_EMAIL_ENABLED: ${{ vars.CALL_EMAIL_ENABLED }}
+          CALL_SHAREPOINT_PICKUP_ENABLED: ${{ vars.CALL_SHAREPOINT_PICKUP_ENABLED }}
 
       - name: Verify active Worker version and Hyperdrive binding
         if: steps.release.outputs.current == 'true'

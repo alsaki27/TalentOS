@@ -34,5 +34,29 @@ class AddNew(unittest.TestCase):
             self.assertEqual(before, sorted((str(p), p.stat().st_mtime) for p in source.rglob("*")))
 
 
+class Fetch(unittest.TestCase):
+    def test_downloads_once_and_ignores_odd_names_and_files(self):
+        asked, got = [], []
+
+        def api(method, path):
+            asked.append(path)
+            if path == "/recordings":
+                return 200, {"folders": [{"id": "A1", "name": "meeting"}, {"id": "B2", "name": "../outside"}]}
+            file = lambda name: {"name": name, "size": 5, "modified": "2026-01-02T10:00:00Z", "url": "u/" + name}
+            return 200, {"files": [file("audio.m4a"), file("transcript.txt"), file("payroll.xlsx")]}
+
+        def get(url, path):
+            got.append(url)
+            path.write_text("sound", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as work:
+            inbox = pathlib.Path(work) / "inbox"
+            pickup.fetch(api, inbox, get)
+            pickup.fetch(api, inbox, get)
+            self.assertEqual(got, ["u/audio.m4a", "u/transcript.txt"])
+            self.assertEqual(asked, ["/recordings", "/recordings/A1", "/recordings"])
+            self.assertFalse((pathlib.Path(work) / "outside").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

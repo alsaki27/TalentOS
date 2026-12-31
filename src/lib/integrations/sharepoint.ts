@@ -11,7 +11,7 @@ function requireEnv(name: string): string {
   return value;
 }
 
-async function getGraphToken(signal?: AbortSignal): Promise<string> {
+export async function getGraphToken(signal?: AbortSignal): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 30_000) return cachedToken.token;
 
   const tenantId = requireEnv("MS_TENANT_ID");

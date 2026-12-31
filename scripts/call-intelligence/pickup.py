@@ -1,9 +1,11 @@
 """Find new recordings in the synced SharePoint Calls folder, transcribe them and send them to TalentOS.
 
-    python pickup.py --source "<synced Calls folder>" --root "C:\\TalentOS Call Intelligence" [--send]
+    python pickup.py --root "C:\\TalentOS Call Intelligence" [--send]        (fetches new recordings through TalentOS)
+    python pickup.py --root ... --source "<synced Calls folder>" [--send]     (reads a synced folder instead)
 
-Meant to run on a schedule on the transcription PC. The synced folder is only ever read: it syncs
-back to SharePoint. Without --send nothing leaves the PC. Only call ids are printed.
+Meant to run on a schedule on the transcription PC. A synced folder is only ever read: it syncs
+back to SharePoint. Without --send no call data leaves the PC. Only call ids are printed.
+The key is CALL_INGEST_TOKEN, or upload-key.txt in the root folder.
 """
 import argparse
 import json
@@ -14,6 +16,9 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
+import urllib.request
+from datetime import datetime
 
 import upload_calls as up
 
@@ -74,11 +79,62 @@ def add_new(source, root, duration=seconds_of, now=None):
     return added
 
 
+def download(url, path):
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if not (url.startswith("https://") and host.endswith(".sharepoint.com")):
+        raise SystemExit("Refusing a download address that is not SharePoint")
+    with urllib.request.urlopen(url, timeout=600) as response, open(path, "wb") as out:
+        shutil.copyfileobj(response, out)
+
+
+def fetch(api, inbox, get=download):
+    """Brings recordings not yet here into inbox/<meeting folder>/, keeping SharePoint's change times."""
+    status, listing = api("GET", "/recordings")
+    if status != 200:
+        raise SystemExit(f"TalentOS could not list the recordings ({status})")
+    for folder in listing["folders"]:
+        # The name comes from SharePoint: keep it one plain folder level.
+        name = folder["name"]
+        if name in ("", ".", "..") or "/" in name or "\\" in name or ":" in name:
+            continue
+        target = inbox / name
+        if (target / ".done").is_file():
+            continue
+        status, found = api("GET", "/recordings/" + folder["id"])
+        if status != 200:
+            print(f"one folder could not be read ({status})", flush=True)
+            continue
+        audio = False
+        for file in found["files"]:
+            if file["name"] not in ("audio.m4a", "audio.wav", "transcript.txt"):
+                continue
+            target.mkdir(parents=True, exist_ok=True)
+            path = target / file["name"]
+            if not path.is_file() or path.stat().st_size != file["size"]:
+                get(file["url"], path)
+                changed = datetime.fromisoformat(file["modified"].replace("Z", "+00:00")).timestamp()
+                os.utime(path, (changed, changed))
+            audio = audio or path.suffix in AUDIO
+        # A recording that has settled is not asked about again. The transcript is written with it.
+        if audio and all(time.time() - p.stat().st_mtime >= SETTLE for p in target.iterdir()):
+            (target / ".done").touch()
+
+
 def run(args):
-    if not args.source.is_dir():
-        raise SystemExit("The synced Calls folder was not found")
-    if args.root.resolve() in (args.source.resolve(), *args.source.resolve().parents):
-        raise SystemExit("The synced folder must be outside the working folder")
+    key = args.root / "upload-key.txt"
+    if not os.environ.get("CALL_INGEST_TOKEN") and key.is_file():
+        os.environ["CALL_INGEST_TOKEN"] = key.read_text(encoding="utf-8").strip()
+    if args.source is None:
+        if not os.environ.get("CALL_INGEST_TOKEN"):
+            raise SystemExit("Set CALL_INGEST_TOKEN first")
+        args.source = args.root / "inbox"
+        args.source.mkdir(parents=True, exist_ok=True)
+        fetch(up.Api(args.base, os.environ["CALL_INGEST_TOKEN"]), args.source)
+    else:
+        if not args.source.is_dir():
+            raise SystemExit("The synced Calls folder was not found")
+        if args.root.resolve() in (args.source.resolve(), *args.source.resolve().parents):
+            raise SystemExit("The synced folder must be outside the working folder")
     (args.root / "calls").mkdir(parents=True, exist_ok=True)
     added = add_new(args.source, args.root)
     print(f"{len(added)} new: {' '.join(added)}", flush=True)
@@ -100,7 +156,8 @@ def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", required=True, type=pathlib.Path)
+    parser.add_argument("--source", type=pathlib.Path, help="a synced Calls folder; left out, TalentOS is asked")
+    parser.add_argument("--base", default=os.environ.get("TALENTOS_BASE_URL", "https://talent.skarion.com"))
     parser.add_argument("--root", required=True, type=pathlib.Path)
     parser.add_argument("--send", action="store_true", help="upload to TalentOS (needs CALL_INGEST_TOKEN)")
     args = parser.parse_args(argv)
