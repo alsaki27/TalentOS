@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const rows = await query<Record<string, unknown>>(
     `SELECT ec.id, ec.gmail_message_id, ec.gmail_thread_id, ec.direction,
             ec.from_email, ec.to_emails, ec.subject, ec.snippet, ec.body_text,

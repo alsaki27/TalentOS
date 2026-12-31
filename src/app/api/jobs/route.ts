@@ -57,6 +57,8 @@ const JOB_COLUMNS = `
 `;
 
 export async function GET(req: NextRequest) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const url = new URL(req.url);
   const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
   const pageSize = Math.min(100, Math.max(1, parseInt(url.searchParams.get("pageSize") || "50", 10) || 50));

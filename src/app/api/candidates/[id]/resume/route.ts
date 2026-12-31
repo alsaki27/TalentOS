@@ -6,8 +6,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { queryOne, execute } from "@/server/db/neon";
 import { deleteResumeFile } from "@/lib/resumeStorage";
 import { uploadResumeFile } from "@/lib/resumeStorage";
+import { requireCurrentUser } from "@/lib/auth";
+import { withoutPasswordHash } from "@/lib/candidateSecrets";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
 
@@ -65,5 +69,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // Old file delete failure is non-critical; upload already succeeded
   }
 
-  return NextResponse.json(data);
+  return NextResponse.json(withoutPasswordHash(data));
 }

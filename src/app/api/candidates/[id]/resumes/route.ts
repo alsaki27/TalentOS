@@ -3,12 +3,14 @@
 // POST -> upload a new variant (multipart: file, label, kind)
 
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUserContext } from "@/lib/auth";
+import { getCurrentUserContext, requireCurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { query, queryOne } from "@/server/db/neon";
 import { uploadResumeFile } from "@/lib/resumeStorage";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const data = await query<Record<string, any>>(
     'SELECT * FROM resumes WHERE candidate_id = $1 ORDER BY created_at DESC',
     [params.id]

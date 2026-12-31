@@ -103,7 +103,9 @@ export async function authenticateExtension(
   const row = await queryOne<ExtensionKeyRow>(
     `SELECT id, label, scopes, candidate_id, owner_user_id
      FROM extension_api_keys
-     WHERE key_hash = $1 AND revoked_at IS NULL`,
+     WHERE key_hash = $1 AND revoked_at IS NULL
+       -- Muse's download key must keep working whoever it is listed under (owner's instruction).
+       AND (extension_api_keys.owner_user_id IS NULL OR extension_api_keys.label = 'Muse agent (approved résumé download)' OR EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = extension_api_keys.owner_user_id AND p.is_active))`,
     [tokenHash]
   );
 

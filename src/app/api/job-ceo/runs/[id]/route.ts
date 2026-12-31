@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findRunById, deleteRun } from "@/server/repositories/jobCeoRunRepository";
 import { countByStage } from "@/server/repositories/jobCeoStagingRepository";
+import { requireCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,9 @@ export async function GET(
     if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+  } else {
+    const { response: denied } = await requireCurrentUser();
+    if (denied) return denied;
   }
 
   try {
@@ -39,6 +43,8 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   try {
     const run = await findRunById(params.id);
     if (!run) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 function tokens(value: string | null | undefined) {
   return new Set((value ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length >= 3));
@@ -12,6 +13,8 @@ function overlap(left: Set<string>, right: Set<string>) {
 }
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   let job: any;
   let jobError: any;
 

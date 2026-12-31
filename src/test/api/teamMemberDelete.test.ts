@@ -35,7 +35,7 @@ describe("permanent team member deletion API", () => {
     mocks.transaction.mockImplementation(async (callback: (tx: (strings: TemplateStringsArray, ...values: unknown[]) => unknown) => unknown[]) => {
       const tx = (strings: TemplateStringsArray, ...values: unknown[]) => ({ text: strings.join("?"), values });
       callback(tx);
-      return [[], [], [], [], [{ user_id: memberId }]];
+      return [[], [], [], [], [], [], [], [{ user_id: memberId }]];
     });
   });
 
@@ -49,10 +49,13 @@ describe("permanent team member deletion API", () => {
       text: strings.join("?"),
       values,
     }));
-    expect(queries).toHaveLength(5);
+    expect(queries).toHaveLength(8);
     expect(queries[0].text).toContain("pg_advisory_xact_lock");
     expect(queries[3].text).toContain("INSERT INTO audit_logs");
-    expect(queries[4].text).toContain("DELETE FROM profiles");
+    // Keys are revoked while the rows still name their owner.
+    expect(queries.slice(4, 7).map((q) => /UPDATE (\w+) SET revoked_at/.exec((q as { text: string }).text)?.[1]))
+      .toEqual(["extension_api_keys", "public_api_keys", "mcp_api_keys"]);
+    expect(queries[7].text).toContain("DELETE FROM profiles");
   });
 
   it("returns a clear prerequisite error when migration 122 is not installed", async () => {
@@ -73,7 +76,7 @@ describe("permanent team member deletion API", () => {
     mocks.queryOne
       .mockResolvedValueOnce({ user_id: memberId, role: "admin", is_active: true })
       .mockResolvedValueOnce({ ready: true });
-    mocks.transaction.mockResolvedValueOnce([[], [], [], [], []]);
+    mocks.transaction.mockResolvedValueOnce([[], [], [], [], [], [], [], []]);
 
     const response = await DELETE(makeRequest(), { params: { id: memberId } });
 
