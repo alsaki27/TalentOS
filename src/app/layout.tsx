@@ -5,7 +5,9 @@ import NavBar from "./NavBar";
 import ChatWidget from "./ChatWidget";
 import ThemeProvider from "./ThemeProvider";
 import AuthGate from "./AuthGate";
+import ConfirmEmailBanner from "@/components/account/ConfirmEmailBanner";
 import { isAiApplyQueueEnabled } from "@/lib/aiApplyQueue";
+import { envFlag } from "@/server/runtimeConfig";
 
 export const metadata = {
   title: "Skarion Tracker",
@@ -24,7 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <AuthGate />
           <NavBar aiApplyEnabled={isAiApplyQueueEnabled()} />
-          <main className="page">{children}</main>
+          <main className="page">
+            {envFlag("STAFF_ACCOUNTS_ENABLED") && <ConfirmEmailBanner />}
+            {children}
+          </main>
           <ChatWidget />
         </ThemeProvider>
       </body>

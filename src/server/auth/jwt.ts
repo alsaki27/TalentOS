@@ -23,6 +23,8 @@ export interface JWTPayload {
   // a cookie name collided somehow — each auth path checks this explicitly.
   type?: "candidate";
   mfa_pending?: boolean;
+  /** Staff session version; raised to end older sessions. Absent means 0. */
+  sv?: number;
   iat: number;
   exp: number;
 }

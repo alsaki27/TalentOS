@@ -4,6 +4,8 @@ import { hashPassword, verifyPassword } from "@/server/auth/crypto";
 import { queryOne } from "@/server/db/neon";
 import { updatePasswordHash } from "@/server/repositories/profilesRepository";
 import { recordAuditEvent } from "@/server/repositories/auditLogRepository";
+import { backgroundDispatch } from "@/server/lib/waitUntil";
+import { endSessions, finishSignIn, notifyAccountChange, staffAccountsEnabled } from "@/server/auth/staffAccounts";
 
 export async function PATCH(req: NextRequest) {
   const context = await getCurrentUserContext();
@@ -46,6 +48,18 @@ export async function PATCH(req: NextRequest) {
     entity_type: "profile",
     entity_id: context.profile.user_id,
   });
+
+  if (staffAccountsEnabled()) {
+    // Other devices are signed out; this one gets a fresh session.
+    await endSessions(context.profile.user_id);
+    const session = await finishSignIn({ ...context.profile, email: context.profile.email ?? "" });
+    if (context.profile.email) {
+      backgroundDispatch(notifyAccountChange(context.profile.email, "Your TalentOS password was changed."));
+    }
+    const response = NextResponse.json({ ok: true });
+    for (const cookie of session.cookies.getAll()) response.cookies.set(cookie);
+    return response;
+  }
 
   return NextResponse.json({ ok: true });
 }

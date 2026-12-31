@@ -92,3 +92,18 @@ export async function startLoginAttempt(
     return open;
   }
 }
+
+/**
+ * A plain counter for other sign-in steps, such as asking for a reset link.
+ * True when this key has gone over `max` within `seconds`. Like the sign-in
+ * limit, a database fault lets the caller through.
+ */
+export async function overLimit(label: string, max: number, seconds: number): Promise<boolean> {
+  try {
+    const row = await count(await digest(label), seconds);
+    return Boolean(row && row.attempts > max);
+  } catch (error) {
+    console.error("[login-throttle] not enforced", error);
+    return false;
+  }
+}

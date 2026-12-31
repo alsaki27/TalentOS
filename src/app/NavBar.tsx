@@ -87,7 +87,8 @@ function UserIcon() {
 
 export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) {
   const pathname = usePathname();
-  const showStaff = !pathname?.startsWith("/portal") && pathname !== "/login";
+  const signedOutPage = pathname === "/login" || pathname === "/reset-password" || pathname === "/invite";
+  const showStaff = !pathname?.startsWith("/portal") && !signedOutPage;
   const feed = useNotificationFeed(showStaff,aiApplyEnabled);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [notifications, setNotifications] = useState<Notifications | null>(null);
@@ -111,7 +112,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
     href === "/" ? pathname === "/" : !!pathname?.startsWith(href);
 
   useEffect(() => {
-    if (pathname?.startsWith("/portal") || pathname === "/login") return;
+    if (pathname?.startsWith("/portal") || signedOutPage) return;
     fetch("/api/bootstrap").then(r => r.ok ? r.json() : null).then(setMe).catch(() => setMe(null));
     const load = async () => {
       const r = await fetch("/api/notifications", { cache: "no-store" });
@@ -136,7 +137,7 @@ export default function NavBar({ aiApplyEnabled }: { aiApplyEnabled: boolean }) 
     return () => document.removeEventListener("mousedown", h);
   }, []);
 
-  if (pathname?.startsWith("/portal") || pathname === "/login") return null;
+  if (pathname?.startsWith("/portal") || signedOutPage) return null;
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });

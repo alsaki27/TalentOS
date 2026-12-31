@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { verifyJWT } from "@/server/auth/jwt";
 import { queryOne } from "@/server/db/neon";
+import { envFlag } from "@/server/runtimeConfig";
 import { getEffectiveUserRole, getRoleLabel, getTeamRoleKey, isCandidateContractRoleKey } from "@/lib/auth-edge";
 import type { UserRole } from "@/lib/auth-edge";
 
@@ -76,14 +77,18 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
   const profile = await queryOne<UserProfile>(
     `SELECT p.user_id, p.email, p.display_name, p.role,
             to_jsonb(p)->>'role_variant' AS role_variant,
-            p.is_active
+            p.is_active,
+            to_jsonb(p)->>'session_version' AS session_version
        FROM profiles p
       WHERE p.user_id = $1`,
     [jwtPayload.user_id]
   );
 
   if (!profile || !profile.is_active) return null;
-  const normalizedProfile = normalizeUserProfile(profile);
+  const { session_version: sessionVersion, ...stored } = profile as UserProfile & { session_version?: string | null };
+  // A password reset or "sign out everywhere" raises the version and ends older sessions.
+  if (envFlag("STAFF_ACCOUNTS_ENABLED") && Number(jwtPayload.sv ?? 0) !== Number(sessionVersion ?? 0)) return null;
+  const normalizedProfile = normalizeUserProfile(stored);
 
   return {
     user: { id: jwtPayload.user_id, email: jwtPayload.email },

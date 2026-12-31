@@ -35,6 +35,8 @@ function isPublicPath(pathname: string) {
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/signup" ||
+    pathname === "/reset-password" ||
+    pathname === "/invite" ||
     pathname === "/privacy" ||
     pathname === "/resume-print" ||
     isPortalAuthPublicPath(pathname) ||

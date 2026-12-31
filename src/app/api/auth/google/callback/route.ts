@@ -7,7 +7,7 @@ import {
 } from "@/lib/auth";
 import { exchangeGoogleCodeForUser } from "@/server/auth/google";
 import { createAuditLog, createFirstAdminProfile, findProfileByEmail } from "@/server/auth/profiles";
-import { createAuthResponse } from "@/server/auth/session";
+import { CHALLENGE_COOKIE, finishSignIn, signInCodeNeeded, startCodeChallenge } from "@/server/auth/staffAccounts";
 import { consumeAuthOAuthState } from "@/server/repositories/authOAuthStateRepository";
 import { canonicalUrl } from "@/server/runtimeConfig";
 
@@ -78,8 +78,19 @@ export async function GET(req: NextRequest) {
 
     if (!profile.is_active) return loginError("This user is inactive.");
 
-    const sessionResponse = await createAuthResponse(profile);
     const nextPath = sanitizeInternalPath(savedState.next_path) || getDefaultRouteForRole(profile.role);
+    if (await signInCodeNeeded(profile, req)) {
+      const challenge = await startCodeChallenge(profile);
+      const cookie = challenge.cookies.get(CHALLENGE_COOKIE);
+      if (!cookie) return loginError("Too many sign-in codes. Try again in 15 minutes.");
+      const codeUrl = canonicalUrl("/login");
+      codeUrl.searchParams.set("step", "code");
+      codeUrl.searchParams.set("next", nextPath);
+      const codeResponse = NextResponse.redirect(codeUrl);
+      codeResponse.cookies.set(cookie);
+      return clearOAuthCookies(codeResponse);
+    }
+    const sessionResponse = await finishSignIn(profile);
     const response = NextResponse.redirect(canonicalUrl(nextPath));
     for (const cookie of sessionResponse.cookies.getAll()) response.cookies.set(cookie);
     return clearOAuthCookies(response);
