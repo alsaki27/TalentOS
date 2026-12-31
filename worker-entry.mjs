@@ -122,6 +122,22 @@ export default {
       });
       if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
     })());
+    // Calls uploaded by the transcription PC. Off until its token is set.
+    if (isMinuteTick && env?.CALL_INGEST_TOKEN) tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/call-processing`, {
+        method: "POST", signal: AbortSignal.timeout(120_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Call processing failed with HTTP ${response.status}`);
+    })());
+    // Minutes and access emails for calls. Off unless call email is switched on.
+    if (isMinuteTick && env?.CALL_EMAIL_ENABLED === "true") tasks.push((async () => {
+      const response = await fetch(`${baseUrl}/api/cron/call-email`, {
+        signal: AbortSignal.timeout(90_000),
+        headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Call email failed with HTTP ${response.status}`);
+    })());
     // Asks job boards whether waiting tickets' postings are still listed.
     if (isMinuteTick && env?.AI_APPLY_AGENTS_ENABLED === "true") tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/posting-liveness`, {

@@ -33,6 +33,7 @@ import { takeAnswerAfterLogin } from "@/lib/candidateAnswerNavigation";
 import { CandidateSubmissionRecords } from "@/components/candidates/CandidateSubmissionRecords";
 import CandidateApplicationsDashboard from "@/components/candidates/CandidateApplicationsDashboard";
 import CustomInterviewHub from "@/components/candidates/CustomInterviewHub";
+import { CallList } from "@/components/calls/CallList";
 import { CANDIDATE_PROFILE_TABS, initialCandidateProfileTab, type CandidateProfileTab } from "@/lib/candidateProfileTabs";
 import { proofHref } from "@/lib/proofFiles";
 import { CandidateLocationField } from "@/components/candidates/CandidateLocationField";
@@ -1278,6 +1279,8 @@ export default function CandidateProfilePage() {
       {activeTab === "Custom Interview" && (
         <CustomInterviewHub candidateId={candidate.id} candidateName={candidate.name} />
       )}
+
+      {activeTab === "Calls" && <CallList key={candidate.id} candidateId={candidate.id} />}
 
       {activeTab === "Contract" && canAccessContractTab && (
         <CandidateContractsPanel

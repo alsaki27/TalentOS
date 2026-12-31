@@ -46,3 +46,14 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 ## Pages
 - `/calls`: every call the viewer may see; admins also get matching and review controls and the unmatched queue.
 - Candidate page: a "Calls" section listing that candidate's visible calls.
+
+## Requesting access
+- Every active staff member can see that a recording exists even when they may not open it: id, date and time, length
+  and type (candidate / internal / not yet sorted) only. Never the title, candidate, attendees or any content.
+- `GET /api/calls/directory?page=` returns those rows for calls the viewer cannot open, with their request state.
+  `POST /api/calls/{id}/access-request` `{note?}` creates or re-opens a request (not after `revoked`).
+- Admin only: `GET /api/calls/access-requests`, `POST /api/calls/access-requests/{requestId}`
+  `{action:"approve"|"deny"|"revoke"}`. An approval opens that one call to that one person (`visibleCallsSql`) and
+  emails them a TalentOS link (never the audio or transcript) from support@, via `sendCallAccessEmail(requestId)` in
+  `src/server/services/callEmail.ts`, under the same `CALL_EMAIL_ENABLED` switch; `emailed_at` records it.
+- `/calls` shows everyone an "Other recordings" list with a Request access button, and admins a pending-requests queue.

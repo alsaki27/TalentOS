@@ -30,12 +30,15 @@ export function seesAllMatchedCalls(viewer: CallViewer) {
 export function visibleCallsSql(viewer: CallViewer, alias: string, nextParam: number): { sql: string; params: string[] } {
   if (isCallAdmin(viewer)) return { sql: "TRUE", params: [] };
   const matched = `${alias}.kind = 'candidate' AND ${alias}.match_state = 'confirmed' AND ${alias}.candidate_id IS NOT NULL`;
-  if (seesAllMatchedCalls(viewer)) return { sql: `(${matched})`, params: [] };
-  return {
-    sql: `(${matched} AND EXISTS (SELECT 1 FROM candidate_application_team cat JOIN profiles cp ON cp.user_id = cat.user_id
-      WHERE cat.candidate_id = ${alias}.candidate_id AND cat.user_id = $${nextParam}::uuid AND ${candidateTeamEligibleSql("cat", "cp")}))`,
-    params: [viewer.userId],
-  };
+  const user = `$${nextParam}::uuid`;
+  const own = seesAllMatchedCalls(viewer)
+    ? matched
+    : `${matched} AND EXISTS (SELECT 1 FROM candidate_application_team cat JOIN profiles cp ON cp.user_id = cat.user_id
+      WHERE cat.candidate_id = ${alias}.candidate_id AND cat.user_id = ${user} AND ${candidateTeamEligibleSql("cat", "cp")})`;
+  // An admin approved this person's request for this one call.
+  const granted = `EXISTS (SELECT 1 FROM call_access_requests car JOIN profiles gp ON gp.user_id = car.user_id
+    WHERE car.call_id = ${alias}.id AND car.user_id = ${user} AND car.state = 'approved' AND gp.is_active)`;
+  return { sql: `((${own}) OR ${granted})`, params: [viewer.userId] };
 }
 
 export async function canViewCall(viewer: CallViewer, callId: string): Promise<boolean> {

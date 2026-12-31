@@ -689,6 +689,8 @@ export interface CallContext {
   deadlineAt?: number;
   signal?: AbortSignal;
   resumeEvidenceRoute?: ResumeEvidenceRoute;
+  /** Keep prompts and responses out of ai_call_traces. Routing is unchanged. */
+  privatePayload?: boolean;
   /** Only an independent, assigned AI Apply fallback. No new provider or key. */
   aiApplyVerification?: boolean;
   checkpointResumeDraft?: <T>(
@@ -899,7 +901,7 @@ export async function callWithUsageTracking<T>(
               providerAttemptNumber: iteration,
               requestSequence: sequence,
               request: opts,
-              privatePayload: Boolean(ctx?.resumeEvidenceRoute),
+              privatePayload: Boolean(ctx?.resumeEvidenceRoute || ctx?.privatePayload),
               response,
               outcome: "success",
               inputTokens: response.usage?.input_tokens ?? null,
@@ -930,7 +932,7 @@ export async function callWithUsageTracking<T>(
               providerAttemptNumber: iteration,
               requestSequence: sequence,
               request: opts,
-              privatePayload: Boolean(ctx?.resumeEvidenceRoute),
+              privatePayload: Boolean(ctx?.resumeEvidenceRoute || ctx?.privatePayload),
               response: null,
               outcome: classifyErrorCode(err) === "timeout" ? "timeout" : "failure",
               inputTokens: null,

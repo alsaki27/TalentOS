@@ -94,4 +94,19 @@ ALTER TABLE call_segments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE call_minutes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE call_action_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE call_emails ENABLE ROW LEVEL SECURITY;
+
+-- Staff can ask for a recording they may not open. An approval lets that one person open that one call.
+CREATE TABLE IF NOT EXISTS call_access_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  call_id uuid NOT NULL REFERENCES call_records(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES profiles(user_id) ON DELETE CASCADE,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','denied','revoked')),
+  note text,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  decided_by uuid REFERENCES profiles(user_id) ON DELETE SET NULL,
+  decided_at timestamptz,
+  emailed_at timestamptz,
+  UNIQUE (call_id, user_id)
+);
+ALTER TABLE call_access_requests ENABLE ROW LEVEL SECURITY;
 COMMIT;
