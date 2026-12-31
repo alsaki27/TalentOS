@@ -74,6 +74,13 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 `npx tsx scripts/call-intelligence/replay-call-prompts.ts` runs the made-up cases in `prompt-cases.ts` on the real model.
 The manual workflow `call-intelligence.yml` does that, and applies the two migrations.
 
+## Automatic pickup (on the transcription PC)
+`scripts/call-intelligence/pickup.py` reads the synced SharePoint Calls folder (never writes to it), adds recordings it has
+not seen (by audio content, so ids never renumber), runs the PC's `scripts/batch.py` and uploads them. Copy it and
+`upload_calls.py` into the PC's `scripts` folder. Switching it on means a Windows scheduled task, every 30 minutes and at
+sign-in, running `pickup.py --source "<synced folder>" --root "C:\TalentOS Call Intelligence" --send` with
+`CALL_INGEST_TOKEN` set. Do this only after the backfill, so old recordings are already known. No task exists yet.
+
 ## Switching on
 1. Merge (this deploys; everything stays off without the secrets below, but the Calls page shows an error until step 2).
 2. Run `call-intelligence.yml` with `apply-migrations`, then with `test-prompts`.
