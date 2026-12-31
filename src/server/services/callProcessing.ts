@@ -7,7 +7,8 @@ import { textOf } from "@/lib/ai/provider";
 import { execute, query, queryOne } from "@/server/db/neon";
 import { proposeCandidate, type Attendee, type NamedCandidate } from "@/lib/calls/matchProposal";
 import {
-  MERGE_SYSTEM, mergeSchema, MINUTES_SYSTEM, minutesSchema, parseModelJson, TRANSLATE_SYSTEM, translateSchema,
+  MERGE_JSON_SCHEMA, MERGE_SYSTEM, mergeSchema, MINUTES_JSON_SCHEMA, MINUTES_SYSTEM, minutesSchema, parseModelJson,
+  supportedShare, TRANSLATE_JSON_SCHEMA, TRANSLATE_SYSTEM, translateSchema,
 } from "@/lib/calls/prompts";
 
 export const CALL_AUTOMATIONS = {
@@ -23,6 +24,9 @@ const BATCH_CHARS = 4_000;
 const MAX_MINUTES_CHARS = 200_000;
 // No new model call starts after this, so a tick ends well within the lease.
 const START_BUDGET_MS = 25_000;
+// Minutes read the whole call at once and take longest, so they start only in a fresh tick.
+const MINUTES_START_MS = 5_000;
+const MINUTES_TIMEOUT_MS = 65_000;
 
 interface Call { id: string; title: string; attendees: Attendee[]; attempts: number }
 interface Hypothesis { model_id: string; text: string; status: string }
@@ -45,12 +49,14 @@ async function claimCall() {
 }
 
 /** Null when the model answered, but not in the required shape. Other failures throw. */
-async function askModel<T>(automationId: string, system: string, input: unknown, schema: z.ZodType<T>, maxTokens: number): Promise<{ output: T; model: string } | null> {
+async function askModel<T>(
+  automationId: string, system: string, input: unknown, schema: z.ZodType<T>, responseSchema: Record<string, unknown>, timeoutMs = 45_000,
+): Promise<{ output: T; model: string } | null> {
   try {
     const { result, providerName, model } = await callWithUsageTracking(automationId,
-      { privatePayload: true, maxProviderAttempts: 2, signal: AbortSignal.timeout(80_000) }, async (provider) => {
+      { privatePayload: true, maxProviderAttempts: 2, signal: AbortSignal.timeout(Math.max(80_000, timeoutMs + 25_000)) }, async (provider) => {
         const response = await provider.send({
-          system, tools: [], temperature: 0, maxTokens, timeoutMs: 45_000,
+          system, tools: [], temperature: 0, maxTokens: 8000, timeoutMs, responseSchema,
           messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify(input) }] }],
         });
         assertNotTruncated(response, automationId);
@@ -74,8 +80,14 @@ function batch<T>(items: T[], size: (item: T) => number): T[] {
   return out;
 }
 
-const usable = (segment: Segment) =>
-  segment.hypotheses.filter((h) => h.text.trim() && !/fail|error|timeout|skip/i.test(h.status));
+const looping = (h: Hypothesis) => h.status === "repetitive";
+
+/** A model stuck repeating itself counts only when no other model heard anything. */
+function usable(segment: Segment) {
+  const heard = segment.hypotheses.filter((h) => h.text.trim() && !/fail|error|timeout|skip/i.test(h.status));
+  const steady = heard.filter((h) => !looping(h));
+  return steady.length ? steady : heard;
+}
 
 /** The general model's wording when it has one. Always a hypothesis, never new text. */
 const fallbackText = (hypotheses: Hypothesis[]) =>
@@ -95,21 +107,22 @@ async function mergeStep(callId: string, pending: Segment[]) {
   for (const segment of pending) {
     const texts = new Set(usable(segment).map((h) => h.text.trim()));
     if (texts.size > 1) disputed.push(segment);
-    else plain.push({ segment_id: segment.segment_id, text: [...texts][0] ?? "", needs_review: texts.size === 0 });
+    else plain.push({ segment_id: segment.segment_id, text: [...texts][0] ?? "", needs_review: texts.size === 0 || usable(segment).every(looping) });
   }
   if (plain.length) return saveText(callId, "final_text", plain);
 
   const items = batch(disputed, (s) => usable(s).reduce((sum, h) => sum + h.text.length, 0));
   const answer = await askModel(CALL_AUTOMATIONS.merge, MERGE_SYSTEM, {
     segments: items.map((s) => ({ segment_id: s.segment_id, hypotheses: usable(s).map(({ model_id, text }) => ({ model_id, text })) })),
-  }, mergeSchema, 8000);
+  }, mergeSchema, MERGE_JSON_SCHEMA);
   const merged = new Map(answer?.output.segments.map((s) => [s.segment_id, s]));
   return saveText(callId, "final_text", items.map((s) => {
     const hypotheses = usable(s);
     const line = merged.get(s.segment_id);
     const longest = Math.max(...hypotheses.map((h) => h.text.length));
-    // An empty or much longer line is not a reconciliation of what was heard.
-    const accepted = line && line.text.trim() && line.text.length <= longest * 1.5 + 40;
+    // An empty or much longer line, or one made of words nobody heard, is not a reconciliation.
+    const accepted = line && line.text.trim() && line.text.length <= longest * 1.5 + 40
+      && supportedShare(line.text, hypotheses.map((h) => h.text)) >= 0.6;
     return accepted
       ? { segment_id: s.segment_id, text: line.text.trim(), needs_review: line.needs_review }
       : { segment_id: s.segment_id, text: fallbackText(hypotheses), needs_review: true };
@@ -124,7 +137,7 @@ async function translateStep(callId: string, pending: Segment[]) {
   const items = batch(pending, (s) => s.final_text!.length);
   const answer = await askModel(CALL_AUTOMATIONS.translate, TRANSLATE_SYSTEM, {
     segments: items.map((s) => ({ segment_id: s.segment_id, text: s.final_text })),
-  }, translateSchema, 8000);
+  }, translateSchema, TRANSLATE_JSON_SCHEMA);
   const translated = new Map(answer?.output.segments.map((s) => [s.segment_id, s.text.trim()]));
   return saveText(callId, "english_text", items.map((s) => {
     const text = translated.get(s.segment_id) ?? "";
@@ -145,7 +158,7 @@ async function writeMinutes(call: Call, segments: Segment[]) {
   }
   // Nothing was said: there is nothing to summarise and nothing to make up.
   const answer = transcript.length
-    ? await askModel(CALL_AUTOMATIONS.minutes, MINUTES_SYSTEM, { title: call.title, transcript }, minutesSchema, 6000)
+    ? await askModel(CALL_AUTOMATIONS.minutes, MINUTES_SYSTEM, { title: call.title, transcript }, minutesSchema, MINUTES_JSON_SCHEMA, MINUTES_TIMEOUT_MS)
     : null;
   const minutes = answer?.output;
   const known = new Set(transcript.map((s) => s.segment_id));
@@ -165,8 +178,8 @@ async function writeMinutes(call: Call, segments: Segment[]) {
         ...a, position: i + 1, segment_id: a.segment_id && known.has(a.segment_id) ? a.segment_id : null,
       })))]);
   if (!minutes) {
-    await execute(`UPDATE call_records SET processing_error = 'needs_review: minutes were not written' WHERE id = $1::uuid`, [call.id]);
-    await execute(`UPDATE call_segments SET needs_review = true WHERE call_id = $1::uuid`, [call.id]);
+    await execute(`UPDATE call_records SET processing_error = $2 WHERE id = $1::uuid`,
+      [call.id, transcript.length ? "needs_review: minutes were not written" : "needs_review: no speech was found"]);
   }
 }
 
@@ -186,8 +199,9 @@ export async function runCallProcessing() {
   if (!call) return { status: "idle" as const };
   const started = Date.now();
   let progressed = false;
+  let waiting = false;
   try {
-    while (Date.now() - started < START_BUDGET_MS) {
+    while (!waiting && Date.now() - started < START_BUDGET_MS) {
       const segments = await query<Segment>(
         `SELECT segment_id, speaker, language, hypotheses, final_text, english_text FROM call_segments
           WHERE call_id = $1::uuid ORDER BY start_ms, segment_id`, [call.id]);
@@ -195,8 +209,10 @@ export async function runCallProcessing() {
       const untranslated = segments.filter((s) => s.english_text === null);
       if (unmerged.length) await mergeStep(call.id, unmerged);
       else if (untranslated.length) await translateStep(call.id, untranslated);
-      else if (!await queryOne(`SELECT 1 AS ok FROM call_minutes WHERE call_id = $1::uuid`, [call.id])) await writeMinutes(call, segments);
-      else {
+      else if (!await queryOne(`SELECT 1 AS ok FROM call_minutes WHERE call_id = $1::uuid`, [call.id])) {
+        if (Date.now() - started > MINUTES_START_MS) waiting = true;
+        else await writeMinutes(call, segments);
+      } else {
         await proposeMatch(call);
         await execute(
           `UPDATE call_records SET processing_state = 'ready', lease_until = NULL, updated_at = now()

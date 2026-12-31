@@ -48,5 +48,5 @@ ON CONFLICT (automation_id,rank) DO NOTHING;
 
 INSERT INTO ai_agent_configs
   (automation_id,display_name,prompt_version,temperature,max_output_tokens,timeout_ms,max_attempts,is_active)
-VALUES ('call_minutes','Calls - Minutes and Actions','call-minutes-v1',0,6000,45000,2,true)
+VALUES ('call_minutes','Calls - Minutes and Actions','call-minutes-v1',0,8000,65000,2,true)
 ON CONFLICT (automation_id) DO NOTHING;

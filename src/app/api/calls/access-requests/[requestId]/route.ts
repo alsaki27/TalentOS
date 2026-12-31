@@ -42,14 +42,17 @@ export async function POST(request: Request, { params }: { params: { requestId: 
 
   // The approval is already saved; a mail problem is reported, not rolled back.
   let emailError = false;
+  let emailSent = false;
   if (action === "approve") {
     try {
       // Reports a failed send in its result; "switched off" is not a failure.
-      emailError = Boolean((await sendCallAccessEmail(params.requestId)).error);
+      const result = await sendCallAccessEmail(params.requestId);
+      emailSent = result.sent;
+      emailError = Boolean(result.error);
     } catch (error) {
       console.error("[Calls] access email failed:", error instanceof Error ? error.message : String(error));
       emailError = true;
     }
   }
-  return NextResponse.json({ ok: true, state: to, emailError }, { headers: PRIVATE_HEADERS });
+  return NextResponse.json({ ok: true, state: to, emailError, emailSent }, { headers: PRIVATE_HEADERS });
 }

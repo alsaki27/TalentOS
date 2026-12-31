@@ -23,7 +23,8 @@ export async function GET(request: Request) {
   }
 
   const visible = visibleCallsSql(viewer, "r", 1);
-  const hidden = `NOT ${visible.sql}`;
+  // A call still being uploaded is not a recording anyone could open yet.
+  const hidden = `r.processing_state <> 'receiving' AND NOT ${visible.sql}`;
   const count = await queryOne<{ total: number }>(`SELECT count(*)::int AS total FROM call_records r WHERE ${hidden}`, visible.params);
   const userParam = visible.params.length + 1;
   const rows = await query<Record<string, any>>(

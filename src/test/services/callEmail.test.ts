@@ -5,7 +5,7 @@ const mail = vi.hoisted(() => ({ isGraphMailConfigured: vi.fn(), sendGraphMail: 
 vi.mock("@/server/db/neon", () => db);
 vi.mock("@/lib/msGraphMail", () => mail);
 
-import { cancelCallEmail, queueCallEmail, sendCallAccessEmail, sendPendingCallEmails } from "@/server/services/callEmail";
+import { cancelCallEmail, queueCallEmail, resendCallEmail, sendCallAccessEmail, sendPendingCallEmails } from "@/server/services/callEmail";
 
 const CALL = "00000000-0000-4000-8000-000000000001";
 
@@ -20,11 +20,11 @@ function scenario({ attempts = 1, eligibleAtSend = true } = {}) {
     }
     if (sql.startsWith("SELECT overview")) return { overview: "<script>x</script>", points: ["A & B"], decisions: [], open_questions: [{ text: "When?" }] };
     if (sql.includes("RETURNING e.id")) return eligibleAtSend ? { id: "row-1" } : null;
-    return { title: "Test <b>call</b>", started_at: "2026-01-02T10:00:00Z" };
+    return { title: "Test <b>call</b>", started_at: "2026-01-02T02:30:00Z", candidate_name: "Rina <i>Example</i>" };
   });
   db.query.mockImplementation(async (sql: string) => sql.includes("call_access_requests") ? [] : sql.includes("call_action_items")
     ? [{ description: "Send <resume>", owner_text: "Sam Example", due_text: null, state: "approved" }]
-    : [{ start_ms: "61000", speaker: "Speaker 1", final_text: "Hello <there>", english_text: "Hello <there>" }]);
+    : [{ start_ms: "61000", speaker: "Speaker 1", final_text: "Hello <there>", english_text: "Hello <there>", needs_review: true }]);
 }
 
 const updates = () => db.execute.mock.calls.map(([sql, params]) => ({ sql: String(sql), params: params as unknown[] }));
@@ -56,8 +56,12 @@ describe("call email", () => {
     expect(message.html).toContain("&lt;script&gt;");
     expect(message.html).toContain("Send &lt;resume&gt;");
     expect(message.html).toContain("A &amp; B");
-    expect(message.html).not.toMatch(/<script>|<b>|<resume>/);
-    expect(Buffer.from(message.attachments[0].contentBytes, "base64").toString()).toBe("[00:01:01] Speaker 1: Hello <there>");
+    expect(message.html).not.toMatch(/<script>|<b>|<i>|<resume>/);
+    expect(message.html).toContain("Candidate: Rina &lt;i&gt;Example");
+    expect(message.html).toContain(`/calls/${CALL}"`);
+    // 9:30 PM on the 1st in New York.
+    expect(message.subject).toContain("Jan 1, 2026");
+    expect(Buffer.from(message.attachments[0].contentBytes, "base64").toString()).toBe("[00:01:01] Speaker 1: Hello <there> [unclear, check the recording]");
     expect(updates().at(-1)!.sql).toContain("state = 'sent'");
   });
 
@@ -91,6 +95,13 @@ describe("call email", () => {
     expect(cancelled.sql).toContain("state = 'pending'");
   });
 
+  it("sends again only what failed", async () => {
+    await expect(resendCallEmail(CALL)).resolves.toBe(true);
+    expect(updates()[0].sql).toContain("state = 'failed'");
+    db.execute.mockResolvedValue({ rowCount: 0 });
+    await expect(resendCallEmail(CALL)).resolves.toBe(false);
+  });
+
   it("holds back a needs_review call until minutes exist, at claim and again at send", async () => {
     scenario();
     await sendPendingCallEmails();
@@ -110,7 +121,7 @@ describe("call access email", () => {
     const message = mail.sendGraphMail.mock.calls[0][0];
     expect(message.to).toBe("sam@example.com");
     expect(message.html).toContain(`https://example.test/calls/${CALL}`);
-    expect(message.html).toContain("2026-01-02");
+    expect(message.html).toContain("Jan 2, 2026");
     expect(message.html + message.subject).not.toContain("Secret title");
     expect(message.attachments).toBeUndefined();
     const claim = String(db.queryOne.mock.calls[0][0]);

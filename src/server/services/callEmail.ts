@@ -14,7 +14,7 @@ const BATCH_SIZE = 3;
 const DISPATCHING = "dispatching";
 
 // A call whose minutes could not be written waits until it has them.
-const ELIGIBLE = "r.kind = 'candidate' AND r.match_state = 'confirmed' AND r.processing_state = 'ready'"
+const ELIGIBLE = "r.kind = 'candidate' AND r.match_state = 'confirmed' AND r.candidate_id IS NOT NULL AND r.processing_state = 'ready'"
   + " AND (COALESCE(r.processing_error, '') NOT LIKE 'needs_review%'"
   + " OR EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND btrim(m.overview) <> ''))";
 
@@ -37,6 +37,14 @@ export async function cancelCallEmail(callId: string): Promise<void> {
       WHERE call_id = $1::uuid AND state = 'pending'`,
     [callId],
   );
+}
+
+/** Sends a failed email again, when an admin asks. False when nothing had failed. */
+export async function resendCallEmail(callId: string): Promise<boolean> {
+  const { rowCount } = await execute(
+    `UPDATE call_emails SET state = 'pending', attempts = 0, lease_until = NULL, error = NULL
+      WHERE call_id = $1::uuid AND state = 'failed'`, [callId]);
+  return Boolean(rowCount);
 }
 
 interface ClaimedEmail { id: string; call_id: string; attempts: number }
@@ -89,14 +97,23 @@ function htmlList(heading: string, items: unknown) {
   return `<h3>${heading}</h3><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul>`;
 }
 
+/** The call's day where the team works: an evening call is already the next day in UTC. */
+function callDay(value: string | Date | null) {
+  return value ? new Date(value).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : "";
+}
+
+const callLink = (callId: string) =>
+  escapeHtml(`${(process.env.TALENTOS_BASE_URL || "https://talent.skarion.com").replace(/\/$/, "")}/calls/${callId}`);
+
 function timestamp(ms: number) {
   const s = Math.floor(ms / 1000);
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 async function buildMessage(callId: string) {
-  const call = await queryOne<{ title: string; started_at: string | Date | null }>(
-    "SELECT title, started_at FROM call_records WHERE id = $1::uuid", [callId],
+  const call = await queryOne<{ title: string; started_at: string | Date | null; candidate_name: string | null }>(
+    `SELECT r.title, r.started_at, c.name AS candidate_name FROM call_records r
+       LEFT JOIN candidates c ON c.id = r.candidate_id WHERE r.id = $1::uuid`, [callId],
   );
   if (!call) throw new Error("Call not found");
   const minutes = await queryOne<{ overview: string; points: unknown; decisions: unknown; open_questions: unknown }>(
@@ -106,12 +123,12 @@ async function buildMessage(callId: string) {
     `SELECT description, owner_text, due_text, state FROM call_action_items
       WHERE call_id = $1::uuid AND state <> 'dismissed' ORDER BY position`, [callId],
   );
-  const segments = await query<{ start_ms: string | number; speaker: string; final_text: string | null; english_text: string | null }>(
-    `SELECT start_ms, speaker, final_text, english_text FROM call_segments
+  const segments = await query<{ start_ms: string | number; speaker: string; final_text: string | null; english_text: string | null; needs_review: boolean }>(
+    `SELECT start_ms, speaker, final_text, english_text, needs_review FROM call_segments
       WHERE call_id = $1::uuid ORDER BY start_ms, segment_id`, [callId],
   );
 
-  const date = call.started_at ? new Date(call.started_at).toISOString().slice(0, 10) : "";
+  const date = callDay(call.started_at);
   const title = call.title.replace(/\s+/g, " ").trim();
   const subject = `Call minutes: ${title.length > 60 ? `${title.slice(0, 57)}...` : title}${date ? ` (${date})` : ""}`;
 
@@ -122,17 +139,18 @@ async function buildMessage(callId: string) {
   });
   const html = [
     `<h2>${escapeHtml(title)}</h2>`,
-    date ? `<p>${escapeHtml(date)}</p>` : "",
+    `<p>${[call.candidate_name && `Candidate: ${escapeHtml(call.candidate_name)}`, date && escapeHtml(date),
+      `<a href="${callLink(callId)}">Open the recording in TalentOS</a>`].filter(Boolean).join("<br>")}</p>`,
     minutes?.overview ? `<p>${escapeHtml(minutes.overview)}</p>` : "",
     htmlList("Minutes", minutes?.points),
     htmlList("Decisions", minutes?.decisions),
     htmlList("Open questions", minutes?.open_questions),
     htmlList("Action items", actionRows) || "<h3>Action items</h3><p>None.</p>",
-    "<p>The transcript is attached.</p>",
+    "<p>The transcript is attached. The minutes and action items were written by AI from it, so check anything important against the recording.</p>",
   ].join("");
 
   const transcript = segments.map((s) => {
-    const line = `[${timestamp(Number(s.start_ms))}] ${s.speaker}: ${s.final_text ?? ""}`;
+    const line = `[${timestamp(Number(s.start_ms))}] ${s.speaker}: ${s.final_text ?? ""}${s.needs_review ? " [unclear, check the recording]" : ""}`;
     return s.english_text && s.english_text !== s.final_text ? `${line}\n    English: ${s.english_text}` : line;
   }).join("\n");
 
@@ -250,9 +268,8 @@ export async function sendCallAccessEmail(requestId: string): Promise<{ sent: bo
   );
   if (!request) return { sent: false };
 
-  const base = (process.env.TALENTOS_BASE_URL || "https://talent.skarion.com").replace(/\/$/, "");
-  const link = escapeHtml(`${base}/calls/${request.call_id}`);
-  const date = request.started_at ? new Date(request.started_at).toISOString().slice(0, 10) : "";
+  const link = callLink(request.call_id);
+  const date = callDay(request.started_at);
   const result = await sendGraphMail({
     to: request.email,
     subject: "Your call recording access was approved",

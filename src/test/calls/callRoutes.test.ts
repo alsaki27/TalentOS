@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requireCurrentUser: vi.fn(), query: vi.fn(), queryOne: vi.fn(), execute: vi.fn(),
-  audit: vi.fn(), readCallAudio: vi.fn(), queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn(),
+  audit: vi.fn(), readCallAudio: vi.fn(), queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn(), resendCallEmail: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ ALL_USER_ROLES: ["admin", "manager", "application_engineer"], requireCurrentUser: mocks.requireCurrentUser }));
 vi.mock("@/server/db/neon", () => ({ query: mocks.query, queryOne: mocks.queryOne, execute: mocks.execute }));
@@ -12,6 +12,7 @@ vi.mock("@/server/repositories/aiAdminAuditRepository", () => ({ recordAuditEven
 vi.mock("@/server/services/callAudio", () => ({ readCallAudio: mocks.readCallAudio }));
 vi.mock("@/server/services/callEmail", () => ({
   queueCallEmail: mocks.queueCallEmail, cancelCallEmail: mocks.cancelCallEmail, sendCallAccessEmail: mocks.sendCallAccessEmail,
+  resendCallEmail: mocks.resendCallEmail,
 }));
 
 import { GET as list } from "@/app/api/calls/route";
@@ -149,6 +150,13 @@ describe("admin decisions", () => {
     expect(mocks.execute).not.toHaveBeenCalled();
   });
 
+  test("resend answers 409 when no email failed", async () => {
+    mocks.resendCallEmail.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect((await match(post({ action: "resend" }), params)).status).toBe(409);
+    expect((await match(post({ action: "resend" }), params)).status).toBe(200);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
   test("an action item from another call is 404", async () => {
     mocks.execute.mockResolvedValue({ rowCount: 0 });
     expect((await action(post({ state: "approved" }), { params: { id: CALL, actionId: ITEM } })).status).toBe(404);
@@ -197,10 +205,11 @@ describe("requesting access", () => {
 
   test.each([[{ sent: false, error: "rejected" }, true], [{ sent: false }, false], [{ sent: true }, false]])(
     "email result %o", async (result, emailError) => {
+      const emailSent = result.sent;
       signIn("admin");
       mocks.queryOne.mockResolvedValue({ call_id: CALL, user_id: PERSON });
       mocks.sendCallAccessEmail.mockResolvedValue(result);
-      expect(await (await decide("approve")).json()).toMatchObject({ emailError });
+      expect(await (await decide("approve")).json()).toMatchObject({ emailError, emailSent });
     });
 
   test.each(["deny", "revoke"])("%s sends no email", async (action) => {

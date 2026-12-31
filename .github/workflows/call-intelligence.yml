@@ -1,0 +1,48 @@
+name: Call Intelligence setup
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Apply the tables, or test the prompts on made-up calls
+        type: choice
+        options: [apply-migrations, test-prompts]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  run:
+    # The keys are reachable only from the reviewed live branch.
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Add the call tables and text agents
+        if: inputs.step == 'apply-migrations'
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f sql/neon_fixes/231_call_intelligence.sql -f sql/neon_fixes/232_call_intelligence_ai.sql
+          test "$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM ai_automation_routes WHERE automation_id IN ('call_transcript_merge','call_translation','call_minutes') AND rank=1 AND is_enabled AND model_override='glm-5.3-flash'")" = 3
+          test "$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('call_records','call_segments','call_minutes','call_action_items','call_emails','call_access_requests')")" = 6
+      - uses: actions/setup-node@v4
+        if: inputs.step == 'test-prompts'
+        with:
+          node-version: 24
+          cache: npm
+      - if: inputs.step == 'test-prompts'
+        run: npm ci
+      - name: Send the made-up calls to the real model
+        if: inputs.step == 'test-prompts'
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          NEON_DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+          AI_KEYS_ENCRYPTION_SECRET: ${{ secrets.AI_KEYS_ENCRYPTION_SECRET }}
+        run: npx tsx scripts/call-intelligence/replay-call-prompts.ts

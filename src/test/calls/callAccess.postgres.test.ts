@@ -18,7 +18,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/server/repositories/aiAdminAuditRepository", () => ({ recordAuditEvent: vi.fn() }));
 vi.mock("@/server/services/callAudio", () => ({ readCallAudio: async () => ({ body: "x", status: 200, headers: {} }) }));
-vi.mock("@/server/services/callEmail", () => ({ queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn() }));
+vi.mock("@/server/services/callEmail", () => ({ queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn(async () => ({ sent: false })), resendCallEmail: vi.fn() }));
 
 import { GET as list } from "@/app/api/calls/route";
 import { GET as detail } from "@/app/api/calls/[id]/route";
@@ -175,6 +175,21 @@ describe.skipIf(!url)("call visibility", () => {
     expect((await detail(get(), { params: { id: INTERNAL } })).status).toBe(404);
     expect((await ask(INTERNAL)).status).toBe(409);
     expect((await hidden()).find((c: any) => c.id === INTERNAL).requestState).toBe("revoked");
+  });
+
+  test("a call whose candidate was deleted goes back to the admin's queue and is closed to staff", async () => {
+    await db.client.query("DELETE FROM candidates WHERE id = $1", [CAND_B]);
+    signIn(ADMIN);
+    expect(await listed("?queue=unmatched")).toContain(CONFIRMED_B);
+    signIn(MANAGER);
+    expect(await listed()).not.toContain(CONFIRMED_B);
+  });
+
+  test("a call still being uploaded is not offered to staff", async () => {
+    await db.client.query("UPDATE call_records SET processing_state = 'receiving' WHERE id = $1", [UNMATCHED]);
+    signIn(OTHER_AE);
+    expect((await (await directory(get())).json()).calls.map((c: any) => c.id)).not.toContain(UNMATCHED);
+    await db.client.query("UPDATE call_records SET processing_state = 'ready' WHERE id = $1", [UNMATCHED]);
   });
 
   test("the directory never carries title, candidate or content", async () => {

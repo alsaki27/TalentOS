@@ -38,7 +38,8 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 - `GET /api/calls?candidateId=&page=` list; `GET /api/calls/{id}` detail; `GET /api/calls/{id}/audio` (Range supported).
   All filtered by `visibleCallsSql` / `canViewCall`; a hidden call answers 404. Every detail and audio view is written
   with `recordAuditEvent`.
-- Admin only: `POST /api/calls/{id}/match` `{action:"confirm", candidateId}` | `{action:"internal"}` | `{action:"unmatch"}`;
+- Admin only: `POST /api/calls/{id}/match` `{action:"confirm", candidateId}` | `{action:"internal"}` | `{action:"unmatch"}` |
+  `{action:"retry"}` (failed, or no minutes) | `{action:"resend"}` (failed email);
   `POST /api/calls/{id}/actions/{actionId}` `{state:"approved"|"dismissed"}`.
 - After a confirm, the match route calls `queueCallEmail(callId)`; after unmatch or internal it calls `cancelCallEmail(callId)`
   (both from `src/server/services/callEmail.ts`).
@@ -57,3 +58,18 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
   emails them a TalentOS link (never the audio or transcript) from support@, via `sendCallAccessEmail(requestId)` in
   `src/server/services/callEmail.ts`, under the same `CALL_EMAIL_ENABLED` switch; `emailed_at` records it.
 - `/calls` shows everyone an "Other recordings" list with a Request access button, and admins a pending-requests queue.
+
+## Uploader
+`scripts/call-intelligence/upload_calls.py` runs on the transcription PC (standard library only). A dry run unless given
+`--send`. A hypothesis has status `ok`, `failed`, or `repetitive` (the model looped; used only when nothing else heard the line).
+
+## Prompts
+`npx tsx scripts/call-intelligence/replay-call-prompts.ts` runs the made-up cases in `prompt-cases.ts` on the real model.
+The manual workflow `call-intelligence.yml` does that, and applies the two migrations.
+
+## Switching on
+1. Merge (this deploys; everything stays off without the secrets below, but the Calls page shows an error until step 2).
+2. Run `call-intelligence.yml` with `apply-migrations`, then with `test-prompts`.
+3. Create a private R2 bucket. Set the secret `CALL_INGEST_TOKEN` and the variable `R2_CALL_AUDIO_BUCKET_NAME`, and deploy.
+4. Upload one call, match it and check the pages. Then set the variable `CALL_EMAIL_ENABLED=true` and deploy.
+   Every email queued by then is sent, so match only calls that am@ should receive.

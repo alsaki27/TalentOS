@@ -15,7 +15,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
   if (run.audio_object_key && run.audio_sha256 === declared) return reply({ run_id: run.id, has_audio: true });
   if (run.audio_object_key && run.processing_state !== "receiving") return reply({ error: "This call already has its audio." }, 409);
   const bytes = await readBounded(request, MAX_AUDIO_BYTES);
-  if (!bytes) return reply({ error: "Audio is larger than 48 MiB." }, 413);
+  if (!bytes) return reply({ error: `Audio is larger than ${MAX_AUDIO_BYTES / 1024 / 1024} MiB.` }, 413);
   if (!bytes.byteLength || await digest(bytes) !== declared) return reply({ error: "Audio does not match X-Content-SHA256." }, 422);
   const key = callAudioKey(run.id, declared, contentType);
   try {

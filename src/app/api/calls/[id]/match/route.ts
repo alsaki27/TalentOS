@@ -1,7 +1,7 @@
 // POST /api/calls/{id}/match (admin). A person confirms every candidate match.
 import { NextResponse } from "next/server";
 import { execute, queryOne } from "@/server/db/neon";
-import { cancelCallEmail, queueCallEmail } from "@/server/services/callEmail";
+import { cancelCallEmail, queueCallEmail, resendCallEmail } from "@/server/services/callEmail";
 import { PRIVATE_HEADERS, auditCall, callNotFound, isUuid, requireCallAdmin } from "../../_shared";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +27,14 @@ export async function POST(request: Request, { params }: { params: { id: string 
     );
     if (!rowCount) return NextResponse.json({ error: "This call does not need processing again." }, { status: 409 });
     await auditCall(context, "call_processing_retried", { callId: params.id });
+    return NextResponse.json({ ok: true }, { headers: PRIVATE_HEADERS });
+  }
+  // Only for an email that failed. An admin has checked whether it arrived.
+  if (action === "resend") {
+    if (!(await resendCallEmail(params.id))) {
+      return NextResponse.json({ error: "There is no failed email to send again." }, { status: 409 });
+    }
+    await auditCall(context, "call_email_resent", { callId: params.id });
     return NextResponse.json({ ok: true }, { headers: PRIVATE_HEADERS });
   }
   if (action !== "confirm" && action !== "internal" && action !== "unmatch") {

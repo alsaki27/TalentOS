@@ -28,11 +28,15 @@ export async function GET(request: Request) {
   }
   // The matching queue is an admin tool; the filter means nothing to anyone else.
   if (admin && search.get("queue") === "unmatched") {
-    conditions.push("r.match_state <> 'confirmed' AND r.kind <> 'internal'");
+    // A confirmed call whose candidate was deleted needs an admin again.
+    conditions.push("(r.match_state <> 'confirmed' OR r.candidate_id IS NULL) AND r.kind <> 'internal'");
   }
   const where = conditions.join(" AND ");
 
   const count = await queryOne<{ total: number }>(`SELECT count(*)::int AS total FROM call_records r WHERE ${where}`, params);
+  const waiting = admin && !candidateId ? await queryOne<{ total: number }>(
+    `SELECT count(*)::int AS total FROM call_records r
+      WHERE (r.match_state <> 'confirmed' OR r.candidate_id IS NULL) AND r.kind <> 'internal'`) : null;
   const rows = await query<Record<string, any>>(
     `SELECT r.id, r.title, r.started_at, r.duration_ms, r.processing_state, r.candidate_id, c.name AS candidate_name
       ${admin ? `, r.kind, r.match_state, r.match_reason, r.processing_error, r.proposed_candidate_id, pc.name AS proposed_candidate_name,
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
     page,
     pageSize: PAGE_SIZE,
     total: count?.total ?? 0,
+    ...(waiting && { unmatchedTotal: waiting.total }),
     calls: rows.map((row) => ({
       id: row.id,
       title: row.title,

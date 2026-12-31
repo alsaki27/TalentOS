@@ -80,7 +80,48 @@ describe("call processing", () => {
     expect((await runCallProcessing()).status).toBe("ready");
     expect(state.segments[0]).toMatchObject({ final_text: "আমি আসব", english_text: "", needs_review: true });
     expect(state.minutes!.slice(1, 5)).toEqual(["", "[]", "[]", "[]"]);
-    expect(state.sql.some((sql) => sql.includes("needs_review: minutes"))).toBe(true);
+    expect(db.execute.mock.calls.flatMap(([, params]) => params)).toContain("needs_review: minutes were not written");
+  });
+
+  it("rejects a merged line made of words nobody heard", async () => {
+    const state = fakeDb([segment("s1", "mixed", "we meet on Monday", "we meet Monday")]);
+    ai.send.mockResolvedValueOnce(answer({ segments: [{ segment_id: "s1", text: "the salary is ninety", needs_review: false }] }))
+      .mockResolvedValue(answer({ segments: [{ segment_id: "s1", text: "We meet on Monday." }] }));
+    await runCallProcessing();
+    expect(state.segments[0]).toMatchObject({ final_text: "we meet on Monday", needs_review: true });
+  });
+
+  it("ignores a model that looped when another one heard the line, and flags the line when it is all there is", async () => {
+    const loop = { model_id: "multi_d", text: "thanks thanks thanks", status: "repetitive" };
+    const both = segment("s1", "en"), alone = segment("s2", "en");
+    both.hypotheses = [loop, { model_id: "bn_a", text: "thanks", status: "ok" }];
+    alone.hypotheses = [loop];
+    const state = fakeDb([both, alone]);
+    ai.send.mockResolvedValueOnce(answer(minutes));
+    await runCallProcessing();
+    expect(state.segments[0]).toMatchObject({ final_text: "thanks", needs_review: false });
+    expect(state.segments[1]).toMatchObject({ final_text: "thanks thanks thanks", needs_review: true });
+  });
+
+  it("leaves transcript lines alone when only the minutes fail, and says when there was no speech", async () => {
+    let state = fakeDb([segment("s1", "en", "Hello there.")]);
+    ai.send.mockResolvedValue(answer("not json"));
+    await runCallProcessing();
+    expect(state.segments[0].needs_review).toBe(false);
+    state = fakeDb([]);
+    await runCallProcessing();
+    expect(db.execute.mock.calls.flatMap(([, params]) => params ?? [])).toContain("needs_review: no speech was found");
+  });
+
+  it("starts the minutes in a fresh tick when merging used up the time", async () => {
+    const state = fakeDb([segment("s1", "bn", "এক", "দুই")]);
+    const now = vi.spyOn(Date, "now");
+    let clock = 0;
+    now.mockImplementation(() => (clock += 3_000));
+    ai.send.mockResolvedValue(answer({ segments: [{ segment_id: "s1", text: "এক", needs_review: false }] }));
+    expect((await runCallProcessing()).status).toBe("continuing");
+    now.mockRestore();
+    expect(state.minutes).toBeNull();
   });
 
   it("requeues after a provider failure and gives up on the third", async () => {

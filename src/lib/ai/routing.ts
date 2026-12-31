@@ -939,7 +939,7 @@ export async function callWithUsageTracking<T>(
               outputTokens: null,
               latencyMs: Date.now() - startedAt.getTime(),
               errorCode: classifyErrorCode(err),
-              errorMessage: err?.message ?? "Provider request failed",
+              errorMessage: ctx?.privatePayload ? withoutProviderBody(err?.message) : err?.message ?? "Provider request failed",
               startedAt,
               completedAt: new Date(),
             });
@@ -1007,7 +1007,7 @@ export async function callWithUsageTracking<T>(
       const checkpointBlocked = err instanceof AiAttemptCheckpointError;
       const requestError = checkpointBlocked && err.cause instanceof Error ? err.cause : err;
       const latencyMs = Date.now() - start;
-      errorMessage = requestError.message ?? "Unknown error";
+      errorMessage = ctx?.privatePayload ? withoutProviderBody(requestError.message) : requestError.message ?? "Unknown error";
       errorCode = classifyErrorCode(requestError);
       // A slow malformed response is still an output failure, not a provider
       // timeout. Keeping this distinction makes the dashboard actionable and
@@ -1279,6 +1279,11 @@ type AiCallTraceInput = {
   startedAt: Date;
   completedAt: Date;
 };
+
+/** "Label error (400): body" without the body, which can repeat the prompt. */
+export function withoutProviderBody(message: unknown): string {
+  return String(message ?? "Provider request failed").replace(/^([^:]{0,80}\(\d{3}\)):[\s\S]*$/, "$1").slice(0, 200);
+}
 
 function redactTraceError(message: unknown): string {
   return String(message ?? "Unknown provider error")
