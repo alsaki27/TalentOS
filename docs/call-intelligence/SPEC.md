@@ -17,6 +17,10 @@ never commit real names, transcripts, audio or secrets. Test data is made up.
   waiting to be matched or categorised. Nothing waiting, no email. Same `CALL_EMAIL_ENABLED` switch; `call_digests` stops repeats.
 - Access: `src/lib/calls/access.ts` is the only rule. Admins see all. Internal and unmatched calls are admin only.
   Non-admins never see which candidate was merely proposed.
+- One exception, outside TalentOS (owner's choice, 2026-12-31): the Muse MCP server and the ChatGPT audit MCP server
+  (both in talent-os-ai) sign in with one shared key and read every call, internal and exec included; `access.ts`
+  does not apply there. Muse uses the full-access login it already had. ChatGPT gets SELECT on the records, segments,
+  minutes and action items from the `grant-audit-read` step of `call-intelligence.yml`.
 - A person (admin) confirms every candidate match.
 - Email: from support@ (the existing Microsoft Graph sender) to am@skarion.com with transcript, minutes and action items.
   To am@ only for confirmed candidate calls that are `ready`; to outreach@ for outreach and consultation calls. Never for other calls. Off unless `CALL_EMAIL_ENABLED=true`.

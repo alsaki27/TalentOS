@@ -5,7 +5,7 @@ on:
       step:
         description: Apply the tables, or test the prompts on made-up calls
         type: choice
-        options: [apply-migrations, test-prompts]
+        options: [apply-migrations, test-prompts, grant-audit-read]
         required: true
 permissions:
   contents: read
@@ -33,6 +33,17 @@ jobs:
           test "$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM ai_automation_routes WHERE automation_id IN ('call_transcript_merge','call_translation','call_minutes') AND rank=1 AND is_enabled AND model_override='glm-5.3-flash'")" = 3
           test "$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('call_records','call_segments','call_minutes','call_action_items','call_emails','call_access_requests')")" = 6
           test "$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND ((table_name='call_records' AND column_name IN ('category','proposed_category')) OR (table_name='call_minutes' AND column_name='style') OR (table_name='call_digests' AND column_name='day'))")" = 4
+      # The read-only ChatGPT audit login (talent-os-ai, services/chatgpt-audit-mcp) does not see new tables by itself.
+      - name: Let the ChatGPT audit login read call transcripts, minutes and action items
+        if: inputs.step == 'grant-audit-read'
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "GRANT SELECT ON public.call_records, public.call_segments, public.call_minutes, public.call_action_items TO chatgpt_audit"
+          test "$(psql "$DATABASE_URL" -X -At -c "SELECT bool_and(has_table_privilege('chatgpt_audit', 'public.'||t, 'SELECT') AND NOT has_table_privilege('chatgpt_audit', 'public.'||t, 'INSERT,UPDATE,DELETE')) FROM unnest(ARRAY['call_records','call_segments','call_minutes','call_action_items']) t")" = t
       - uses: actions/setup-node@v4
         if: inputs.step == 'test-prompts'
         with:
