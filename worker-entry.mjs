@@ -123,7 +123,7 @@ export default {
       if (!response.ok) throw new Error(`Browser handoff expiry failed with HTTP ${response.status}`);
     })());
     // Calls uploaded by the transcription PC. Off until its token is set.
-    if (isMinuteTick && env?.CALL_INGEST_TOKEN) tasks.push((async () => {
+    if (isMinuteTick && (env?.CALL_INGEST_TOKEN || env?.CALL_INGEST_TOKEN_SHA256)) tasks.push((async () => {
       const response = await fetch(`${baseUrl}/api/cron/call-processing`, {
         method: "POST", signal: AbortSignal.timeout(120_000),
         headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },

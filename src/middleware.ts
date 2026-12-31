@@ -77,7 +77,7 @@ function isExtensionApiPath(pathname: string) {
 }
 
 // The transcription PC uploads calls with a bearer token and no staff cookie. Only
-// these exact method/path pairs pass; each handler checks CALL_INGEST_TOKEN.
+// these exact method/path pairs pass; each handler checks the upload key (isIngestAuthorized).
 function isCallIngestPath(pathname: string, method: string) {
   const run = "^/api/call-intelligence/v1/runs/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
   if (method === "POST") {

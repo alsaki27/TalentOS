@@ -16,7 +16,7 @@ never commit real names, transcripts, audio or secrets. Test data is made up.
 - Schema: `sql/neon_fixes/231_call_intelligence.sql`.
 
 ## Worker API (prefix `/api/call-intelligence/v1`)
-`Authorization: Bearer $CALL_INGEST_TOKEN` (a Worker secret; refuse everything when it is unset). JSON unless noted.
+`Authorization: Bearer $CALL_INGEST_TOKEN` (the Worker keeps the key as `CALL_INGEST_TOKEN` or, better, only its SHA-256 as `CALL_INGEST_TOKEN_SHA256`; refuse everything when both are unset). JSON unless noted.
 
 | Method and path | Body | Answer |
 |---|---|---|
@@ -70,6 +70,6 @@ The manual workflow `call-intelligence.yml` does that, and applies the two migra
 ## Switching on
 1. Merge (this deploys; everything stays off without the secrets below, but the Calls page shows an error until step 2).
 2. Run `call-intelligence.yml` with `apply-migrations`, then with `test-prompts`.
-3. Create a private R2 bucket. Set the secret `CALL_INGEST_TOKEN` and the variable `R2_CALL_AUDIO_BUCKET_NAME`, and deploy.
+3. Create a private R2 bucket. Make a random key on the uploading PC, set its SHA-256 as the Worker secret `CALL_INGEST_TOKEN_SHA256`, and set the variable `R2_CALL_AUDIO_BUCKET_NAME`, and deploy.
 4. Upload one call, match it and check the pages. Then set the variable `CALL_EMAIL_ENABLED=true` and deploy.
    Every email queued by then is sent, so match only calls that am@ should receive.

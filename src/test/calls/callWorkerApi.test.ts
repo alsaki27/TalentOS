@@ -7,6 +7,7 @@ const storage = vi.hoisted(() => ({ putPrivateCallAudio: vi.fn(), getPrivateCall
 vi.mock("@/server/db/neon", () => db);
 vi.mock("@/server/storage/storageApi", () => storage);
 
+import { digest, isIngestAuthorized } from "@/lib/calls/ingest";
 import { middleware } from "@/middleware";
 import { POST as ingest } from "@/app/api/call-intelligence/v1/ingest/route";
 import { PUT as putChunk } from "@/app/api/call-intelligence/v1/runs/[id]/hypotheses/[n]/route";
@@ -28,7 +29,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   process.env.CALL_INGEST_TOKEN = "test-token";
 });
-afterEach(() => { delete process.env.CALL_INGEST_TOKEN; });
+afterEach(() => { delete process.env.CALL_INGEST_TOKEN; delete process.env.CALL_INGEST_TOKEN_SHA256; });
 
 describe("worker API access", () => {
   it("refuses everything while the token is unset, and a wrong token", async () => {
@@ -105,5 +106,25 @@ describe("readCallAudio", () => {
     storage.getPrivateCallAudio.mockResolvedValueOnce(new Response(null, { status: 404 }));
     expect((await readCallAudio("calls/a", "bytes=0-1,4-5")).status).toBe(404);
     expect(storage.getPrivateCallAudio).toHaveBeenLastCalledWith("calls/a", null);
+  });
+});
+
+describe("upload key", () => {
+  const allowed = (authorization?: string) =>
+    isIngestAuthorized(new Request("http://test", { headers: authorization ? { authorization } : {} }));
+
+  it("accepts the key when only its SHA-256 is stored", async () => {
+    delete process.env.CALL_INGEST_TOKEN;
+    const hash = await digest("made-up-key");
+    process.env.CALL_INGEST_TOKEN_SHA256 = `${hash.toUpperCase()}\n`;
+    expect(await allowed("Bearer made-up-key")).toBe(true);
+    // Knowing the stored value does not open the door.
+    for (const wrong of [undefined, "Bearer ", "Bearer other", `Bearer ${hash}`, "made-up-key"]) expect(await allowed(wrong)).toBe(false);
+  });
+
+  it("refuses everything when the stored value is not a SHA-256 and there is no key", async () => {
+    delete process.env.CALL_INGEST_TOKEN;
+    process.env.CALL_INGEST_TOKEN_SHA256 = "undefined";
+    for (const any of ["Bearer undefined", "Bearer x", "Bearer "]) expect(await allowed(any)).toBe(false);
   });
 });
