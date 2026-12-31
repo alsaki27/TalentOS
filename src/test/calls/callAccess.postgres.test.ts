@@ -7,6 +7,15 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 const url = process.env.CALL_TEST_DATABASE_URL;
 const db = vi.hoisted(() => ({ client: null as any, viewer: null as any }));
+const mail = vi.hoisted(() => ({ isGraphMailConfigured: () => true, sendGraphMail: vi.fn(async (_message: any) => ({ success: true })) }));
+const ai = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("@/lib/msGraphMail", () => mail);
+vi.mock("@/lib/ai/routing", () => ({
+  assertNotTruncated: () => {},
+  classifyAiErrorCode: () => "server_error",
+  callWithUsageTracking: async (_id: string, _ctx: unknown, fn: (provider: unknown) => unknown) =>
+    ({ result: await fn({ send: ai.send }), providerName: "mock", model: "mock-model" }),
+}));
 vi.mock("@/server/db/neon", () => ({
   query: async (sql: string, params: unknown[]) => (await db.client.query(sql, params)).rows,
   queryOne: async (sql: string, params: unknown[]) => (await db.client.query(sql, params)).rows[0] ?? null,
@@ -18,7 +27,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/server/repositories/aiAdminAuditRepository", () => ({ recordAuditEvent: vi.fn() }));
 vi.mock("@/server/services/callAudio", () => ({ readCallAudio: async () => ({ body: "x", status: 200, headers: {} }) }));
-vi.mock("@/server/services/callEmail", () => ({ queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn(async () => ({ sent: false })), resendCallEmail: vi.fn() }));
+vi.mock("@/server/services/callEmail", async (original) => ({ ...(await original<object>()), queueCallEmail: vi.fn(), cancelCallEmail: vi.fn(), sendCallAccessEmail: vi.fn(async () => ({ sent: false })), resendCallEmail: vi.fn() }));
 
 import { GET as list } from "@/app/api/calls/route";
 import { GET as detail } from "@/app/api/calls/[id]/route";
@@ -64,6 +73,9 @@ describe.skipIf(!url)("call visibility", () => {
     const team = sql("156_candidate_application_team.sql");
     await db.client.query(team.slice(team.indexOf("CREATE TABLE"), team.indexOf("-- Serialize replacements")));
     await db.client.query(sql("231_call_intelligence.sql"));
+    // Twice, because it must be safe to rerun.
+    await db.client.query(sql("233_call_categories.sql"));
+    await db.client.query(sql("233_call_categories.sql"));
     for (const [, userId, role, variant] of PEOPLE) {
       await db.client.query("INSERT INTO profiles (user_id, role, role_variant) VALUES ($1,$2,$3)", [userId, role, variant]);
     }
@@ -199,5 +211,55 @@ describe.skipIf(!url)("call visibility", () => {
       expect(Object.keys(call).sort()).toEqual(["durationMs", "id", "requestState", "startedAt", "type"]);
     }
     expect(JSON.stringify(body)).not.toMatch(/Made-up call|Candidate [AB]/);
+  });
+  // The real email, processing and end-of-day queries, against the real tables.
+  test("an outreach call gets its own minutes, emails outreach@ once, and leaves the admin list", async () => {
+    vi.stubEnv("CALL_EMAIL_ENABLED", "true");
+    const emails = await vi.importActual<typeof import("@/server/services/callEmail")>("@/server/services/callEmail");
+    const { runCallProcessing } = await import("@/server/services/callProcessing");
+    const { sendCallDigest } = await import("@/server/services/callDigest");
+    const evening = new Date("2026-12-31T23:05:00Z");
+    const one = async (sql: string) => (await db.client.query(sql, [UNMATCHED])).rows[0];
+    await db.client.query("UPDATE profiles SET email = 'admin@example.com' WHERE user_id = $1", [ADMIN]);
+    await db.client.query(`INSERT INTO call_segments (call_id, segment_id, start_ms, end_ms, final_text, english_text, language)
+      VALUES ($1, 's1', 0, 1000, 'What does it cost?', 'What does it cost?', 'en')`, [UNMATCHED]);
+    await db.client.query("INSERT INTO call_minutes (call_id, overview) VALUES ($1, 'Team minutes')", [UNMATCHED]);
+    await db.client.query("INSERT INTO call_action_items (call_id, position, description) VALUES ($1, 1, 'Old task')", [UNMATCHED]);
+
+    await sendCallDigest(evening);
+    await sendCallDigest(evening);
+    expect(mail.sendGraphMail).toHaveBeenCalledTimes(1);
+    expect(mail.sendGraphMail.mock.calls[0][0]).toMatchObject({ to: "admin@example.com" });
+    expect(mail.sendGraphMail.mock.calls[0][0].html).toContain(UNMATCHED);
+    mail.sendGraphMail.mockClear();
+
+    signIn(ADMIN);
+    const sorted = await match(new Request("http://test", { method: "POST", body: JSON.stringify({ action: "category", category: "outreach" }) }),
+      { params: { id: UNMATCHED } });
+    expect(sorted.status).toBe(200);
+    expect(await listed("?queue=unmatched")).not.toContain(UNMATCHED);
+    expect((await one("SELECT processing_state FROM call_records WHERE id = $1")).processing_state).toBe("queued");
+
+    // The route's own queueing is stubbed here, so queue with the real query. Nothing leaves while minutes are stale.
+    await emails.queueCallEmail(UNMATCHED);
+    await emails.sendPendingCallEmails();
+    expect(mail.sendGraphMail).not.toHaveBeenCalled();
+
+    const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+    ai.send.mockResolvedValueOnce(answer({ category: "outreach" })).mockResolvedValueOnce(answer({
+      overview: "A prospect asked about price.", points: [], decisions: [], open_questions: [], action_items: [],
+    }));
+    expect((await runCallProcessing()).status).toBe("ready");
+    expect(await one("SELECT style, overview FROM call_minutes WHERE call_id = $1"))
+      .toEqual({ style: "consultation", overview: "A prospect asked about price." });
+    expect((await one("SELECT count(*)::int AS n FROM call_action_items WHERE call_id = $1")).n).toBe(0);
+
+    await emails.sendPendingCallEmails();
+    await emails.sendPendingCallEmails();
+    expect(mail.sendGraphMail).toHaveBeenCalledTimes(1);
+    expect(mail.sendGraphMail.mock.calls[0][0]).toMatchObject({ to: "outreach@skarion.com" });
+    signIn(OTHER_AE);
+    expect((await detail(get(), { params: { id: UNMATCHED } })).status).toBe(404);
+    vi.unstubAllEnvs();
   });
 });

@@ -2,7 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CallMatchControls, MATCH_EFFECT } from "./CallMatchControls";
+import { CATEGORY_LABELS, isCallCategory, isOutreach } from "@/lib/calls/categories";
+import { CallMatchControls, CATEGORY_EFFECT } from "./CallMatchControls";
 import { Pager } from "./Pager";
 import { emailStatus, formatCallDate, formatLength, processingStatus, type CallSummary } from "./shared";
 
@@ -56,13 +57,13 @@ export function CallList({ candidateId, allowQueue }: Props) {
         </div>
       )}
       {admin && queue && data.calls.length > 0 && (
-        <p className="muted" style={{ margin: "0 0 12px" }}>Say who each call was with. {MATCH_EFFECT}</p>
+        <p className="muted" style={{ margin: "0 0 12px" }}>Match each call to a candidate, or choose a category. Matching opens the call to that candidate&apos;s account managers and AEs and to all managers, and emails the transcript and minutes to am@skarion.com. {CATEGORY_EFFECT}</p>
       )}
       {data.calls.length === 0 ? <div className="empty">{empty}</div> : (
         <div className="table-shell">
           <table className="table">
             <thead>
-              <tr><th>Call</th><th>When</th><th>Length</th><th>Candidate</th>{admin && !queue && <th>Email to am@</th>}</tr>
+              <tr><th>Call</th><th>When</th><th>Length</th><th>Candidate</th>{admin && !queue && <th>Email</th>}</tr>
             </thead>
             <tbody>
               {data.calls.map((call) => {
@@ -80,10 +81,12 @@ export function CallList({ candidateId, allowQueue }: Props) {
                       <td>
                         {call.candidateId
                           ? <Link href={`/candidates/${call.candidateId}?tab=Calls`}>{call.candidateName}</Link>
-                          : <span className="muted">{call.kind === "internal" ? "Internal call" : "Not matched"}</span>}
+                          : <span className="muted">
+                            {isCallCategory(call.category) ? CATEGORY_LABELS[call.category] : call.kind === "internal" ? "Internal" : "Not matched"}
+                          </span>}
                       </td>
                       {admin && !queue && (
-                        <td>{call.candidateId ? <span className={`badge ${email.tone}`}>{email.label}</span> : <span className="muted">None</span>}</td>
+                        <td>{call.candidateId || isOutreach(call.category) ? <span className={`badge ${email.tone}`}>{email.label}</span> : <span className="muted">None</span>}</td>
                       )}
                     </tr>
                     {admin && queue && (
@@ -91,7 +94,7 @@ export function CallList({ candidateId, allowQueue }: Props) {
                         <td colSpan={4}>
                           <CallMatchControls callId={call.id} kind={call.kind} matchState={call.matchState} candidateName={call.candidateName}
                             proposedCandidateId={call.proposedCandidateId} proposedCandidateName={call.proposedCandidateName}
-                            matchReason={call.matchReason} inQueue onChanged={load} />
+                            matchReason={call.matchReason} category={call.category} proposedCategory={call.proposedCategory} inQueue onChanged={load} />
                         </td>
                       </tr>
                     )}
