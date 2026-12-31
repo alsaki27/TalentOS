@@ -6,6 +6,7 @@ import {
   generateNarrative,
   filterMissingKeywords
 } from "@/lib/atsScoring";
+import { requireCurrentUser } from "@/lib/auth";
 
 function stripPII(text: string): string {
   let safeText = text;
@@ -19,6 +20,8 @@ function stripPII(text: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   try {
     const { candidate_id, resume_id, resume_type, job_id } = await req.json();
 

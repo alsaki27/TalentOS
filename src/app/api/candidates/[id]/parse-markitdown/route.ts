@@ -10,6 +10,7 @@ import { extractLinkedInUrlFromBinary, extractLinkedInUrlFromText } from "@/lib/
 import { downloadFromSharePoint } from "@/lib/integrations/sharepoint";
 import { callWithUsageTracking } from "@/lib/ai/routing";
 import { textOf } from "@/lib/ai/provider";
+import { requireCurrentUser } from "@/lib/auth";
 
 // #region debug-point A:parse-markitdown-debug
 function reportParseMarkitdownDebug(
@@ -266,6 +267,8 @@ async function parseResumeWithAI(resumeText: string) {
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   const body = await req.json();
   const resumeId = body.resume_id as string | undefined;
   const resumeText = body.resume_text as string | undefined;

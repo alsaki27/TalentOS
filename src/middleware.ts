@@ -50,7 +50,8 @@ function isPublicPath(pathname: string) {
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
-    PUBLIC_FILE.test(pathname)
+    // Static files only. An API address containing a dot still needs sign-in.
+    (!pathname.startsWith("/api/") && PUBLIC_FILE.test(pathname))
   );
 }
 

@@ -3,6 +3,7 @@ import { query, queryOne } from "@/server/db/neon";
 import { callWithUsageTracking } from "@/lib/ai/routing";
 import { textOf } from "@/lib/ai/provider";
 import { findSoTByCandidateId } from "@/server/repositories/sourceOfTruthRepository";
+import { requireCurrentUser } from "@/lib/auth";
 
 const AUTOMATION_ID = "job_match_score";
 
@@ -77,6 +78,12 @@ ${JSON.stringify([...(verifiedSkills || []), ...(sotSkills || [])])}
 }
 
 export async function POST(req: NextRequest) {
+  // retry-failed-since calls this with CRON_SECRET and no session.
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+    const { response: denied } = await requireCurrentUser();
+    if (denied) return denied;
+  }
   let job_id = "";
   let candidate_id = "";
 

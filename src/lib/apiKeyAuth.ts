@@ -26,7 +26,7 @@ export async function validateApiKey(req: NextRequest): Promise<ApiKeyValidation
 
   // 1. Check against public_api_keys table (jobs:import or crawler scope)
   const data = await queryOne<{ id: string; scopes: string[]; revoked_at: string | null; expires_at: string | null }>(
-    "SELECT id, scopes, revoked_at, expires_at FROM public_api_keys WHERE key_hash = $1",
+    "SELECT id, scopes, revoked_at, expires_at FROM public_api_keys WHERE key_hash = $1 AND (public_api_keys.created_by_user_id IS NULL OR EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = public_api_keys.created_by_user_id AND p.is_active))",
     [await hashPublicApiKey(key)]
   );
 

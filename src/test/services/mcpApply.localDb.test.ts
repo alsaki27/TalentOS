@@ -91,7 +91,7 @@ describe.skipIf(!url)("MCP apply tools in PostgreSQL", () => {
       CREATE TABLE application_resume_exports(id uuid PRIMARY KEY,application_id uuid,resume_version_id uuid,status text,export_type text,
         content_sha256 text,file_size_bytes int,storage_provider text,storage_url text,file_path text,pdf_archive_state text);
       CREATE TABLE application_ai_workflows(id uuid PRIMARY KEY,config_snapshot jsonb,status text);
-      CREATE TABLE mcp_api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,key_hash text,scopes text[],expires_at timestamptz,revoked_at timestamptz,last_used_at timestamptz);
+      CREATE TABLE mcp_api_keys(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,key_hash text,scopes text[],expires_at timestamptz,revoked_at timestamptz,last_used_at timestamptz,created_by_user_id uuid);
       CREATE TABLE mcp_audit_events(api_key_id uuid,request_id text,tool_name text,action text,scopes text[],success boolean,error_code text,arguments_hash text,duration_ms int,candidate_id uuid,job_id uuid,application_id uuid);`);
     for (const file of ["159_job_easy_apply_checks", "160_easy_apply_original_posting_age"]) {
       await db.client.query((await readFile(`sql/neon_fixes/${file}.sql`, "utf8")).replaceAll("public.job_easy_apply_checks", `${schema}.job_easy_apply_checks`));

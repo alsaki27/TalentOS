@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { pageParams, pickFields, requirePublicApiScope } from "@/lib/publicApiAuth";
 import { query, queryOne } from "@/server/db/neon";
 import { isMissingPostgresColumn } from "@/server/db/schemaCompatibility";
+import { publicCandidate } from "@/lib/candidateSecrets";
 
 const CANDIDATE_FIELDS = [
   "name", "email", "phone", "status", "target_tier", "notes", "resume_url",
@@ -95,5 +96,5 @@ export async function POST(req: NextRequest) {
   error = data ? null : { message: "Insert failed" };
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json(publicCandidate(data), { status: 201 });
 }

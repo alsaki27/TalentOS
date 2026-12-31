@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   try {
     const url = new URL(req.url);
     const candidate_id = url.searchParams.get("candidate_id");

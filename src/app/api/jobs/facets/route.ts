@@ -5,10 +5,13 @@
 
 import { NextResponse } from "next/server";
 import { query } from "@/server/db/neon";
+import { requireCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const { response: denied } = await requireCurrentUser();
+  if (denied) return denied;
   let data: any;
   let error: any;
 

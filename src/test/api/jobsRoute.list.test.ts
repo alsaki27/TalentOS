@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/db/neon", () => mocks);
+vi.mock("@/lib/auth", () => ({ requireCurrentUser: async () => ({ context: {}, response: null }) }));
 
 import { GET } from "@/app/api/jobs/route";
 

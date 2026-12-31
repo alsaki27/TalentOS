@@ -3,6 +3,7 @@ import { pickFields, requirePublicApiScope } from "@/lib/publicApiAuth";
 import { queryOne, execute } from "@/server/db/neon";
 import { findCandidateById } from "@/server/repositories/candidatesRepository";
 import { listApplicationsForCandidate } from "@/server/repositories/applicationsRepository";
+import { publicCandidate } from "@/lib/candidateSecrets";
 
 const CANDIDATE_FIELDS = [
   "name", "email", "phone", "status", "target_tier", "notes", "resume_url",
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   if (!candidate) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {
     const applications = await listApplicationsForCandidate(params.id);
-    return NextResponse.json({ ...candidate, applications: applications ?? [] });
+    return NextResponse.json({ ...publicCandidate(candidate), applications: applications ?? [] });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -41,7 +42,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   try {
     const data = await queryOne<any>(`UPDATE candidates SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`, values);
     if (!data) return NextResponse.json({ error: "Update failed" }, { status: 500 });
-    return NextResponse.json(data);
+    return NextResponse.json(publicCandidate(data));
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
