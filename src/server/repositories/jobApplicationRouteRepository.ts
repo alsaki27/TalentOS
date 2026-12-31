@@ -169,6 +169,7 @@ export async function listJobApplicationRouteCases(input: {
   status?: "open" | "assigned" | "resolved" | "rejected";
   limit?: number;
   after?: string;
+  jobId?: string;
 } = {}): Promise<JobApplicationRouteCase[]> {
   const limit = Math.max(1, Math.min(input.limit ?? 50, 200));
   return query<JobApplicationRouteCase>(
@@ -182,9 +183,10 @@ export async function listJobApplicationRouteCases(input: {
        JOIN job_application_routes r ON r.id=c.route_id
        LEFT JOIN job_application_route_observations o ON o.id=c.latest_observation_id
       WHERE ($1::text IS NULL OR c.status=$1)
+        AND ($4::uuid IS NULL OR c.job_id=$4::uuid)
         AND ($2::uuid IS NULL OR (c.updated_at,c.id) < (SELECT updated_at,id FROM job_application_route_cases WHERE id=$2::uuid))
       ORDER BY c.updated_at DESC,c.id DESC LIMIT $3`,
-    [input.status ?? null, input.after ?? null, limit],
+    [input.status ?? null, input.after ?? null, limit, input.jobId ?? null],
   );
 }
 

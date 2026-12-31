@@ -16,7 +16,11 @@ export async function GET(request: Request) {
       ? rawStatus as "open" | "assigned" | "resolved" | "rejected" : undefined;
     const parsedLimit = Number(url.searchParams.get("limit") ?? 50);
     const limit = Number.isInteger(parsedLimit) ? Math.max(1, Math.min(parsedLimit, 100)) : 50;
-    const caseArgs = { limit, after: url.searchParams.get("after") ?? undefined };
+    const jobId = url.searchParams.get("jobId")?.trim() || undefined;
+    if (jobId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobId)) {
+      return NextResponse.json({ error: "Invalid job ID" }, { status: 400 });
+    }
+    const caseArgs = { limit, after: url.searchParams.get("after") ?? undefined, jobId };
     const casesPromise = status === "open"
       ? Promise.all([listJobApplicationRouteCases({ ...caseArgs, status: "open" }), listJobApplicationRouteCases({ ...caseArgs, status: "assigned" })])
           .then(([open, assigned]) => [...open, ...assigned].sort((a,b) => b.updated_at.localeCompare(a.updated_at)).slice(0,limit))
