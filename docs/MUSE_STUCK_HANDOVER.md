@@ -9,10 +9,14 @@ A ticket Muse cannot finish lands in the AE Queue. The lab worker may take it fr
 - The ticket moves to `ready_for_application` (still shown as AE Queue) and waits for the first free lab PC that may take it.
 - "Muse stuck" is read from `application_stage_history`, so a handed-over ticket still shows as Muse stuck.
 - A Muse-stuck ticket that someone only moves back to Ready is **not** picked up by the worker on its own. Use the button.
+- When Muse records a stuck reason, the move response reports the stage saved after the automatic handoff. Muse sees whether the dedicated worker was queued or why the ticket stayed with the AE.
+- App Queue shows the stored stage and a link to the AE Queue when handoff needs attention. The AE Queue shows the application stage, waiting state, and the first handoff blocker. Muse and AE tabs refresh together when Muse sends a ticket; App Queue refreshes its visible list periodically or when focused.
 
 A ticket stays with the AE, with the reason on the row, when it may already be sent or started, is a possible duplicate, had an earlier worker run, was taken over by a person, has an explicit human or eligibility hold, the job is closed or expired, is a very large company, has no supported preparation route, or has no eligible lab PC. See `src/lib/museHandover.ts`.
 
 No database migration is needed.
+
+Automatic handoff still requires a supported application route, one enabled PC for the candidate, an approved résumé, and a ticket safe to prepare. A job-board listing alone does not give the worker a form to fill. Unknown portals require a verified destination and worker support before pickup. The worker stops at AE review and never performs final submission.
 
 ## Bounded AE return recheck
 

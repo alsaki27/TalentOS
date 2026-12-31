@@ -1902,6 +1902,9 @@ function ApplicationQueue({ ticketId }: { ticketId?: string }) {
                           .map(tag => <span key={tag} className="badge badge-info">{tag}</span>)}
                       </div>
                     )}
+                    {item.ae_muse_stuck && !item.ae_waiting_worker &&
+                      (item.effective_application_stage ?? item.ae_stage) === "grunter_apply" &&
+                      <div className="queue-stage-meta">Worker handoff needs attention. <Link href={`/ai-apply-queue/ae?tab=muse-stuck&candidateId=${encodeURIComponent(item.candidates?.id ?? "")}`}>See the reason in AE Queue</Link>.</div>}
                     {pendingStages[item.id] && (
                       <div className="queue-stage-meta" role="status">
                         {pendingStages[item.id] === "ready_for_application" ||

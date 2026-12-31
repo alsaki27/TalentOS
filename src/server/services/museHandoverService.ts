@@ -197,12 +197,13 @@ export async function sendEligibleToLabWorker(applicationIds: string[], actor: H
 }
 
 /** Called after Muse sends a ticket on. A failure leaves the ticket in the AE queue, which still shows it. */
-export async function autoHandOver(applicationId: string, actor: HandoverActor): Promise<void> {
-  if (!museHandoverIsAutomatic() || !isAiApplyQueueEnabled()) return;
+export async function autoHandOver(applicationId: string, actor: HandoverActor): Promise<HandoverResult | null> {
+  if (!museHandoverIsAutomatic() || !isAiApplyQueueEnabled()) return null;
   try {
-    await sendToLabWorker(applicationId, actor, undefined, true);
+    return await sendToLabWorker(applicationId, actor, undefined, true);
   } catch (error) {
     console.warn("[muse-handover] Ticket stays in the AE queue", applicationId,
       error instanceof Error ? error.message : typeof error);
+    return null;
   }
 }

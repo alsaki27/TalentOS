@@ -56,6 +56,7 @@ export interface TicketQueueExtension {
   filters?: readonly (readonly ["stuck", string, readonly (readonly [string, string])[]])[];
   toolbar?: (state: { view: string; filterQuery: string; disabled: boolean }) => ReactNode;
   reasonColumn?: { heading: string; cell: (ticket: QueueTicket) => ReactNode };
+  stageColumn?: { heading: string; cell: (ticket: QueueTicket) => ReactNode };
   statusHeading?: string;
   jobExtra?: (ticket: QueueTicket) => ReactNode;
   rowActions?: (ticket: QueueTicket) => ReactNode;
@@ -519,6 +520,7 @@ function Tickets({ storageKey, config, extension }: { storageKey: string; config
             <th scope="col" role="columnheader">Candidate / ticket</th>
             <th scope="col" role="columnheader">Job</th>
             {extension?.reasonColumn && <th scope="col" role="columnheader">{extension.reasonColumn.heading}</th>}
+            {extension?.stageColumn && <th scope="col" role="columnheader">{extension.stageColumn.heading}</th>}
             <th scope="col" role="columnheader">{extension?.statusHeading ?? "Run status"}</th>
             <th scope="col" role="columnheader" aria-sort="descending" title="Newest activity first">Worker / last activity <span aria-hidden="true">↓</span></th>
             <th scope="col" role="columnheader"><span className="sr-only">Actions</span></th>
@@ -548,6 +550,7 @@ function Tickets({ storageKey, config, extension }: { storageKey: string; config
                 {extension?.jobExtra?.(ticket)}
               </td>
               {extension?.reasonColumn && <td role="cell" data-label={extension.reasonColumn.heading}>{extension.reasonColumn.cell(ticket)}</td>}
+              {extension?.stageColumn && <td role="cell" data-label={extension.stageColumn.heading}>{extension.stageColumn.cell(ticket)}</td>}
               <td role="cell" data-label={extension?.statusHeading ?? "Run status"}>{!activity ? <span className="badge badge-info">Not tried by worker</span> : <><RunBadge status={activity.status} reason={activity.reason} pending={activity.pendingQuestions} applied={applied} answerPriority={activity.answerPriority} />
                 {activity.answerPriority && activity.status === "queued" && !applied &&
                   <small className={styles.line}>The worker will resume this ticket automatically when its profile is free.</small>}

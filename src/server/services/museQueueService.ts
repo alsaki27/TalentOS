@@ -135,8 +135,8 @@ export async function moveMuseStage(applicationId: string, to: string, actor: Mu
     await assertMuseCanAct(applicationId, actor.name);
     throw new MuseQueueError("AI Apply is working on this ticket, or its submission is not confirmed. Check it in AI Apply Queue, then try again.");
   }
-  if (to === GRUNTER_STAGE && reason?.trim()) await autoHandOver(applicationId, actor);
-  return { id: moved.id, stage: to };
+  const handover = to === GRUNTER_STAGE && reason?.trim() ? await autoHandOver(applicationId, actor) : null;
+  return { id: moved.id, stage: handover?.sent ? "ready_for_application" : to, handover };
 }
 
 /** Gives one free ticket to one Muse worker. The primary key makes two claims on a ticket impossible. */
