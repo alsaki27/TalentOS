@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import PortalLogo from "../PortalLogo";
 
 function GoogleIcon() {
@@ -24,10 +24,8 @@ export default function PortalLoginPage() {
 }
 
 function PortalLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [mfaRequired, setMfaRequired] = useState(false);
@@ -37,9 +35,24 @@ function PortalLoginForm() {
   const [forgotMessage, setForgotMessage] = useState("");
 
   async function requestReset(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoading(true); setForgotMessage("");
-    await fetch("/api/portal/auth/forgot-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-    setLoading(false); setForgotMessage("If an account exists, a reset link has been sent.");
+    event.preventDefault();
+    const email = new FormData(event.currentTarget).get("email");
+    setLoading(true);
+    setForgotMessage("");
+    setError("");
+    try {
+      const res = await fetch("/api/portal/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) throw new Error();
+      setForgotMessage("If an account exists, check your portal email for the latest reset link. It expires in 30 minutes.");
+    } catch {
+      setError("Could not request a reset link. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -54,23 +67,25 @@ function PortalLoginForm() {
     setError("");
     setLoading(true);
 
-    const res = await fetch("/api/portal/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-
-    setLoading(false);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Could not sign in.");
-      return;
+    const fields = new FormData(event.currentTarget);
+    try {
+      const res = await fetch("/api/portal/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: fields.get("email"), password: fields.get("password") }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || "Could not sign in. Please try again.");
+        return;
+      }
+      if (data.mfaRequired) { setMfaRequired(true); return; }
+      window.location.replace("/portal");
+    } catch {
+      setError("Could not reach the portal. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    const data = await res.json().catch(() => ({}));
-    if (data.mfaRequired) { setMfaRequired(true); return; }
-    router.push("/portal");
-    router.refresh();
   }
 
   async function verifyMfa(event: FormEvent<HTMLFormElement>) {
@@ -88,8 +103,7 @@ function PortalLoginForm() {
       setError(data.error || "Could not verify authenticator code.");
       return;
     }
-    router.push("/portal");
-    router.refresh();
+    window.location.replace("/portal");
   }
 
   return (
@@ -110,20 +124,26 @@ function PortalLoginForm() {
         </div>
 
         {!mfaRequired && <div className="portal-field">
-          <label>Email</label>
-          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <label htmlFor="portal-email">Email</label>
+          <input id="portal-email" name="email" type="email" autoComplete="username" required />
         </div>}
 
-        {!mfaRequired && !forgot ? <div className="portal-field">
-          <label>Password</label>
+        {!mfaRequired && !forgot && <div className="portal-field">
+          <label htmlFor="portal-password">Password</label>
           <input
-            type="password"
+            key="current-password"
+            id="portal-password"
+            name="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
             required
           />
-        </div> : <div className="portal-field">
+          <button type="button" className="portal-btn portal-btn-google" onClick={() => setShowPassword(!showPassword)}>
+            {showPassword ? "Hide password" : "Show password"}
+          </button>
+        </div>}
+
+        {mfaRequired && <div className="portal-field">
           <label>{mfaMode === "totp" ? "Authenticator code" : "Recovery code"}</label>
           <input
             inputMode={mfaMode === "totp" ? "numeric" : "text"}
@@ -147,17 +167,17 @@ function PortalLoginForm() {
           </button>
         </div>}
 
-        {error && <p className="portal-error">{error}</p>}
+        {error && <p role="alert" className="portal-error">{error}</p>}
 
         <button className="portal-btn portal-btn-primary" type="submit" disabled={loading}>
-          {loading ? "Signing in…" : "Sign in"}
+          {forgot ? (loading ? "Sending…" : "Send reset link") : (loading ? "Signing in…" : "Sign in")}
         </button>
 
         {!mfaRequired && <div className="portal-divider"><span>or</span></div>}
 
-        {!mfaRequired && !forgot && <button type="button" className="portal-btn portal-btn-google" onClick={() => setForgot(true)}>Forgot password?</button>}
+        {!mfaRequired && !forgot && <button type="button" className="portal-btn portal-btn-google" onClick={() => { setForgot(true); setError(""); setShowPassword(false); }}>Forgot password?</button>}
         {forgotMessage && <p className="portal-sub">{forgotMessage}</p>}
-        {forgot && <button type="button" className="portal-btn portal-btn-google" onClick={() => setForgot(false)}>Back to sign in</button>}
+        {forgot && <button type="button" className="portal-btn portal-btn-google" onClick={() => { setForgot(false); setError(""); setForgotMessage(""); }}>Back to sign in</button>}
         {!mfaRequired && !forgot && <a href="/api/portal/auth/google/start" className="portal-btn portal-btn-google">
           <GoogleIcon />
           Continue with Google

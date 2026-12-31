@@ -17,6 +17,6 @@ export async function POST(req: NextRequest) {
   await execute("UPDATE candidate_password_resets SET used_at = NOW() WHERE candidate_id = $1 AND used_at IS NULL", [candidate.id]);
   await execute("INSERT INTO candidate_password_resets(candidate_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '30 minutes')", [candidate.id, createHash("sha256").update(token).digest("hex")]);
   const url = `${process.env.TALENTOS_BASE_URL || "https://talent.skarion.com"}/portal/reset-password?token=${token}`;
-  await sendEmail({ to: candidate.account_email, candidateId: candidate.id, subject: "Reset your Skarion portal password", body: `<p>Hi ${candidate.name},</p><p><a href="${url}">Reset your password</a>. This link expires in 30 minutes.</p>` });
+  await sendEmail({ sensitive: true, to: candidate.account_email, candidateId: candidate.id, subject: "Reset your Skarion portal password", body: `<p>Hi ${candidate.name},</p><p><a href="${url}">Reset your password</a>. This link expires in 30 minutes.</p>` });
   return NextResponse.json(generic);
 }

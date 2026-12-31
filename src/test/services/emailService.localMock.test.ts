@@ -34,6 +34,16 @@ describe("local fake mailbox outbound", () => {
     fetchSpy.mockRestore();
   });
 
+  it("delivers account credentials without persisting them in the email history", async () => {
+    vi.stubEnv("AI_APPLY_EMAIL_MOCK", "false");
+    const body = "<p>Private test reset link</p>";
+    await sendEmail({ to: "portal@example.test", subject: "Reset password", body, sensitive: true });
+    expect(mocks.sendGraph).toHaveBeenCalledWith(expect.objectContaining({ html: body }));
+    expect(mocks.queryOne).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO email_logs"),
+      expect.arrayContaining(["[Private account email]"]));
+    expect(mocks.queryOne.mock.calls[0][1]).not.toContain(body);
+  });
+
   it("keeps ordinary configured Graph delivery unchanged outside fake mode", async () => {
     vi.stubEnv("AI_APPLY_EMAIL_MOCK","false");
     const result = await sendEmail({ to:"candidate@example.test",subject:"Normal message",body:"Provider route." });

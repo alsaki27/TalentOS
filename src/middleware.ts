@@ -20,6 +20,7 @@ function isLegacyAnonymousPortalPath(pathname: string) {
 function isPortalAuthPublicPath(pathname: string) {
   return (
     pathname === "/portal/login" ||
+    pathname === "/portal/reset-password" ||
     pathname.startsWith("/portal/invite/") ||
     pathname.startsWith("/api/portal/auth/") ||
     pathname.startsWith("/api/portal/invite/")

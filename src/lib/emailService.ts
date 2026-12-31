@@ -10,6 +10,8 @@ export interface SendEmailOptions {
   to: string;
   subject: string;
   body: string;
+  /** Omit credentials and one-time links from persistent email history. */
+  sensitive?: boolean;
   candidateId?: string;
   templateId?: string;
   sequenceId?: string;
@@ -88,7 +90,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
 
     const data = await queryOne<{ id: string }>(
       `INSERT INTO email_logs (candidate_id, template_id, sequence_id, step_number, subject, body, status, sent_by, sent_at, error_message) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [opts.candidateId ?? null, opts.templateId ?? null, opts.sequenceId ?? null, opts.stepNumber ?? null, opts.subject, opts.body, deliveryError ? "failed" : "sent", opts.sentBy ?? null, new Date().toISOString(), deliveryError]
+      [opts.candidateId ?? null, opts.templateId ?? null, opts.sequenceId ?? null, opts.stepNumber ?? null, opts.subject, opts.sensitive ? "[Private account email]" : opts.body, deliveryError ? "failed" : "sent", opts.sentBy ?? null, new Date().toISOString(), deliveryError]
     );
     if (!data) {
       return { success: false, error: "Insert failed" };

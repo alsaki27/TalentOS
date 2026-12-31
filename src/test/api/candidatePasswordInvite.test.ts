@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { middleware } from "@/middleware";
+import { POST as reset } from "@/app/api/portal/auth/reset-password/route";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { NextRequest } from "next/server";
@@ -53,6 +56,13 @@ function inspect(token: string) {
   return lookup(new Request(`${base}/api/portal/invite/${token}`), { params: { token } });
 }
 
+it("allows signed-out reset links while protecting the portal profile", async () => {
+  const link = new NextRequest(base + "/portal/reset-password?token=placeholder");
+  expect((await middleware(link)).headers.get("x-middleware-next")).toBe("1");
+  expect((await middleware(new NextRequest(base + "/portal"))).status).toBe(307);
+  expect((await middleware(new NextRequest(base + "/api/portal/me"))).status).toBe(401);
+});
+
 describe.skipIf(!pglitePath)("candidate password signup with PostgreSQL", () => {
   beforeAll(async () => {
     const { PGlite } = createRequire(import.meta.url)(pglitePath!);
@@ -65,6 +75,7 @@ describe.skipIf(!pglitePath)("candidate password signup with PostgreSQL", () => 
       CREATE TABLE candidate_mfa_settings (candidate_id uuid PRIMARY KEY, enabled_at timestamptz);
     `);
     await fixture.db!.exec(await readFile("sql/neon_fixes/045_candidate_portal_accounts.sql", "utf8"));
+    await fixture.db!.exec(await readFile("sql/neon_fixes/070_candidate_password_resets.sql", "utf8"));
   }, 90_000);
 
   beforeEach(() => {
@@ -72,6 +83,24 @@ describe.skipIf(!pglitePath)("candidate password signup with PostgreSQL", () => 
   });
   afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => { await fixture.db?.close(); });
+
+  it("lets only one reset succeed, then accepts only the new password", async () => {
+    const invite = await createInvite();
+    expect((await submit(invite.token, invite.email)).status).toBe(200);
+    const token = crypto.randomUUID();
+    await fixture.db!.query(
+      "INSERT INTO candidate_password_resets(candidate_id,token_hash,expires_at) VALUES ($1,$2,NOW()+interval '30 minutes')",
+      [invite.id, createHash("sha256").update(token).digest("hex")],
+    );
+    const change = (password: string) => reset(post("/api/portal/auth/reset-password", { token, password }));
+    const results = await Promise.all([change("first-new-password"), change("second-new-password")]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+    const changed = results[0].ok ? "first-new-password" : "second-new-password";
+    expect((await change("another-password")).status).toBe(400);
+    const login = (password: string) => logIn(post("/api/portal/auth/login", { email: invite.email, password }));
+    expect((await login(password)).status).toBe(401);
+    expect((await login(changed)).cookies.get(CANDIDATE_TOKEN_COOKIE)).toBeDefined();
+  });
 
   it("creates an account immediately, issues a candidate session, and signs in again with the password", async () => {
     const invite = await createInvite();

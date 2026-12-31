@@ -451,12 +451,12 @@ export default function CandidateProfilePage() {
   const canAccessContractTab = isCandidateContractRoleKey(me?.profile?.role_key);
 
   async function resetCandidatePassword() {
-    if (!confirm("Reset this candidate's portal password and issue a temporary password?")) return;
+    if (!confirm("Issue a new portal password? This immediately replaces the existing password, including any previous temporary password.")) return;
     setPasswordResetting(true); setPasswordResetMessage("");
     const res = await fetch(`/api/candidates/${id}/password-reset`, { method: "POST" });
     const data = await res.json().catch(() => ({}));
     setPasswordResetting(false);
-    setPasswordResetMessage(res.ok ? (data.emailSent ? "Temporary password emailed." : `Temporary password: ${data.temporaryPassword}`) : (data.error || "Reset failed."));
+    setPasswordResetMessage(res.ok ? (data.emailSent ? "Temporary password emailed. Only the newest password works." : `Temporary password: ${data.temporaryPassword}`) : (data.error || "Reset failed."));
   }
 
   async function load() {
