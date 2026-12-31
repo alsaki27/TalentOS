@@ -1,0 +1,28 @@
+name: Register CRM AI Gateway
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: talentos-production-deploy
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/neon-cloudflare-migration'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply only migration 230 and verify it
+        env:
+          DATABASE_URL: ${{ secrets.TALENTOS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          test -n "$DATABASE_URL"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/neon_fixes/230_crm_ai_gateway.sql 2>/dev/null || {
+            echo "::error::Migration 230 failed."
+            exit 1
+          }
+          found=$(psql "$DATABASE_URL" -X -At -c "SELECT count(*) FROM ai_automations WHERE id='crm_ai_gateway'" 2>/dev/null)
+          test "$found" = 1 || { echo "::error::crm_ai_gateway was not registered."; exit 1; }
