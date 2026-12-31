@@ -78,6 +78,9 @@ The manual workflow `call-intelligence.yml` does that, and applies the two migra
 `scripts/call-intelligence/pickup.py` fetches recordings it does not have, adds them by audio content (so ids never
 renumber), runs the PC's `scripts/batch.py` and uploads them. Copy it and `upload_calls.py` into the PC's `scripts` folder.
 
+Recordings last changed before the cut-off (`since.txt` in the root folder, set on the first run, moved only by `--since`)
+are ignored, so nothing older than the switch-on is uploaded.
+
 It gets recordings through TalentOS, so nothing is synced to the PC. With `CALL_SHAREPOINT_PICKUP_ENABLED=true`:
 - `GET /api/call-intelligence/v1/recordings` lists the meeting folders under `Calls/{year}` of `CALL_SHAREPOINT_SITE`
   (default `inuberry.sharepoint.com:/sites/Skarion`), this year and last.

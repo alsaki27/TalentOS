@@ -1,4 +1,6 @@
 """python -m unittest test_pickup   (made-up data)"""
+import contextlib
+import io
 import os
 import pathlib
 import tempfile
@@ -32,6 +34,54 @@ class AddNew(unittest.TestCase):
             self.assertEqual([(c["id"], c["folder"]) for c in index], [("call01", "b"), ("call02", "a new")])
             self.assertTrue((root / "calls/call02/transcript.txt").is_file())
             self.assertEqual(before, sorted((str(p), p.stat().st_mtime) for p in source.rglob("*")))
+
+
+class CutOffAndDuplicates(unittest.TestCase):
+    def test_cut_off_is_set_once_and_moves_only_when_asked(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            first = pickup.cut_off(root, now=1_800_000_000)
+            self.assertEqual(first, 1_800_000_000)
+            self.assertEqual(pickup.cut_off(root, now=1_900_000_000), first)
+            self.assertLess(pickup.cut_off(root, since="2026-01-01"), first)
+            self.assertLess(pickup.cut_off(root), first)
+
+    def test_old_recordings_are_ignored_and_a_folder_is_one_call(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, root = pathlib.Path(work) / "synced", pathlib.Path(work) / "root"
+            (root / "calls").mkdir(parents=True)
+            write(source / "old/audio.m4a", "old", age=10_000)
+            write(source / "both/audio.wav", "wave")
+            write(source / "both/audio.m4a", "small")
+            since = (source / "old/audio.m4a").stat().st_mtime + 100
+            self.assertEqual(pickup.add_new(source, root, lambda p, r: 5.0, since=since), ["call01"])
+            self.assertEqual(up.load(root / "calls/index.json")[0]["audio"][0]["file"], "audio.m4a")
+
+
+class BadDownload(unittest.TestCase):
+    def test_a_bad_folder_is_skipped_and_old_ones_are_not_downloaded(self):
+        got = []
+        file = lambda name, when: {"name": name, "size": 5, "modified": when, "url": name}
+        folders = {"A": [file("audio.m4a", "2025-01-02T10:00:00Z")], "B": [file("audio.m4a", "2026-06-01T10:00:00Z")],
+                   "C": [file("audio.wav", "2026-06-01T10:00:00Z"), file("audio.m4a", "2026-06-01T10:00:00Z")]}
+
+        def api(method, path):
+            if path == "/recordings":
+                return 200, {"folders": [{"id": i, "name": i} for i in folders]}
+            return 200, {"files": folders[path.rsplit("/", 1)[1]]}
+
+        def get(url, path):
+            if path.parent.name == "B":
+                raise OSError("a link that must not be printed")
+            got.append(f"{path.parent.name}/{path.name}")
+            path.write_text("sound", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as work:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                pickup.fetch(api, pathlib.Path(work), get, since=1_767_225_600)  # 2026-01-01
+            self.assertEqual(got, ["C/audio.m4a"])
+            self.assertNotIn("link", out.getvalue())
 
 
 class Fetch(unittest.TestCase):
