@@ -6,6 +6,8 @@ import {
   GRUNTER_STAGE, MUSE_NUMBERS, MUSE_PROOF_REQUIRED, museInstructions, museTicketState, queueSummary,
   type MuseQueueData, type MuseTicket,
 } from "@/lib/museQueue";
+import { notifyAiApplyQueue } from "@/lib/aiApplyQueueRefresh";
+import type { HandoverResult } from "@/server/services/museHandoverService";
 import { QueueSwitcher } from "./QueueSwitcher";
 import styles from "./queue.module.css";
 
@@ -91,11 +93,17 @@ export function MuseBoard() {
     } finally {
       working.current = false;
       setBusy(false);
+      notifyAiApplyQueue();
     }
   }
 
   const post = (body: Record<string, unknown>, done: string) => run(async () => {
-    await jsonRequest("/api/muse-queue", "POST", body);
+    const result = await jsonRequest("/api/muse-queue", "POST", body) as { handover?: HandoverResult | null };
+    if (body.action === "move" && body.to === GRUNTER_STAGE) {
+      if (result.handover?.sent) return "Muse stopped. Sent to the dedicated lab worker for preparation.";
+      if (result.handover?.message) return `Muse stopped. Worker handoff needs attention: ${result.handover.message}`;
+      return "Muse stopped. Check its worker handoff status in the AE Queue.";
+    }
     return done;
   }, typeof body.applicationId === "string" ? body.applicationId : "");
 

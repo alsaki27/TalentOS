@@ -6544,7 +6544,8 @@ describe.skipIf(!url)("review handoff and exclusive queue ownership in PostgreSQ
       vi.stubEnv("AI_APPLY_MUSE_STUCK_HANDOVER", "true");
       try {
         const f = await museTicket();
-        await f.stuck();
+        const moved = await f.stuck();
+        expect(moved).toMatchObject({ stage: "ready_for_application", handover: { sent: true, reason: null } });
         expect(await f.stage()).toBe("ready_for_application");
         expect(await f.waiting()).toEqual([{ reason: "staff_reset_waiting_worker" }]);
         expect((await db.client!.query("SELECT to_stage,source,reason FROM application_stage_history WHERE application_id=$1 ORDER BY changed_at", [f.ticket])).rows)

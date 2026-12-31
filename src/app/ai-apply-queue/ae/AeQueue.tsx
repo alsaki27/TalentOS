@@ -189,6 +189,21 @@ function AeTickets() {
       <button type="button" className={styles.control} disabled={busy || disabled} onClick={() => sendEligible(view, filterQuery)}>
         Send eligible to lab worker</button>,
     statusHeading: "AI worker run status",
+    stageColumn: {
+      heading: "Application stage",
+      cell: ticket => {
+        const stage = ticket.effective_application_stage;
+        const ae = ticket.ae;
+        const label = stage === GRUNTER_STAGE ? "AE Queue · Muse stuck"
+          : stage === "ready_for_application" ? "AE Queue · Ready for application"
+          : stage === "applied" ? "Applied"
+          : stage ? stage.replaceAll("_", " ") : "Stage unavailable";
+        return <><strong>{label}</strong>
+          {ae?.waitingForWorker && <small className={styles.line}>Waiting for the dedicated candidate worker</small>}
+          {stage === GRUNTER_STAGE && !ae?.waitingForWorker && <small className={styles.line}>Worker handoff needs attention</small>}
+        </>;
+      },
+    },
     jobExtra: ticket => {
       const url = ticket.jobs?.apply_url || ticket.jobs?.source_url;
       return <>
