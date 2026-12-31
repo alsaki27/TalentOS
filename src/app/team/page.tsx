@@ -28,6 +28,7 @@ import { cn } from "../../lib/utils";
 import { isAssignableTeamRole, TEAM_ROLE_DEFINITIONS, TEAM_ROLE_KEYS } from "@/lib/auth-edge";
 import { matchesTeamMemberFilters, type TeamRoleGroupFilter, type TeamStatusFilter } from "@/lib/teamMemberFilters";
 import styles from "./team.module.css";
+import TeamSignIn from "@/components/account/TeamSignIn";
 
 interface TeamMember {
   user_id: string;
@@ -312,6 +313,8 @@ export default function TeamPage() {
           Managers, Co-managers, and Application Engineers (Reviewer &amp; Manager) can also manage candidate stages.
         </p>
       </div>
+
+      <TeamSignIn />
 
       <section className={styles.directory} aria-labelledby="team-members-heading">
         <div className={styles.directoryHeader}>

@@ -3,6 +3,7 @@
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { rememberAnswerAtLogin } from "@/lib/candidateAnswerNavigation";
+import SignInCode from "@/components/account/SignInCode";
 
 export default function LoginPage() {
   return (
@@ -20,6 +21,20 @@ function AuthForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [accounts, setAccounts] = useState(false);
+  const [codeStep, setCodeStep] = useState<{ emailSent: boolean } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/options")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAccounts(Boolean(data?.accounts)))
+      .catch(() => setAccounts(false));
+  }, []);
+
+  useEffect(() => {
+    // Google sign-in returns here when a code is still needed.
+    if (searchParams?.get("step") === "code") setCodeStep({ emailSent: true });
+  }, [searchParams]);
 
   useEffect(() => {
     if (window.location.hash.startsWith("#question=") || window.location.hash === "#application-readiness") {
@@ -72,6 +87,12 @@ function AuthForm() {
       return;
     }
 
+    const signedIn = await res.json().catch(() => null);
+    if (signedIn?.codeRequired) {
+      setCodeStep({ emailSent: signedIn.emailSent !== false });
+      return;
+    }
+
     router.push(nextPath);
     router.refresh();
   }
@@ -80,6 +101,10 @@ function AuthForm() {
     () => `/api/auth/google/start?next=${encodeURIComponent(nextPath)}`,
     [nextPath]
   );
+
+  if (codeStep) {
+    return <SignInCode emailSent={codeStep.emailSent} onSignedIn={() => { router.push(nextPath); router.refresh(); }} />;
+  }
 
   return (
     <div className="auth-shell">
@@ -124,6 +149,8 @@ function AuthForm() {
         <a href={googleHref} className="btn auth-submit" style={{ textAlign: "center" }}>
           Continue with Google
         </a>
+
+        {accounts && <a href="/reset-password" style={{ textAlign: "center" }}>Forgot your password?</a>}
 
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>
           Staff accounts are created by a TalentOS administrator. The first administrator signs in with the verified Google account configured for initial setup.

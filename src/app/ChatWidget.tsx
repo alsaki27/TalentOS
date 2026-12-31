@@ -63,7 +63,7 @@ export default function ChatWidget() {
   }
 
   useEffect(() => {
-    if (pathname?.startsWith("/portal") || pathname === "/login") { setAuthed(false); return; }
+    if (pathname?.startsWith("/portal") || pathname === "/login" || pathname === "/reset-password" || pathname === "/invite") { setAuthed(false); return; }
     fetch("/api/bootstrap")
       .then((res) => setAuthed(res.ok))
       .catch(() => setAuthed(false));
@@ -76,7 +76,7 @@ export default function ChatWidget() {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, open]);
 
-  if (!authed || pathname?.startsWith("/portal") || pathname === "/login" || pathname === "/chat") return null;
+  if (!authed || pathname?.startsWith("/portal") || pathname === "/login" || pathname === "/reset-password" || pathname === "/invite" || pathname === "/chat") return null;
 
   async function handleFilePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTeamRoleStorage, publicUserProfile, requireCurrentUser } from "@/lib/auth";
 import { isAssignableTeamRole } from "@/lib/auth-edge";
 import { queryOne, sql } from "@/server/db/neon";
+import { revokeTokens, staffAccountsEnabled } from "@/server/auth/staffAccounts";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const { response } = await requireCurrentUser(["admin"]);
@@ -33,6 +34,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     where += ` AND role = $${sqlParams.length} AND role_variant IS NULL`;
   }
   const data = await queryOne<any>(`UPDATE profiles SET ${setClauses.join(", ")} WHERE ${where} RETURNING user_id, email, display_name, role, role_variant, is_active`, sqlParams);
+  // A new address has not been shown to receive mail yet.
+  if (data && "email" in body && staffAccountsEnabled()) {
+    await queryOne("UPDATE profiles SET email_confirmed_at = NULL WHERE user_id = $1 RETURNING user_id", [params.id]);
+    await revokeTokens("reset", params.id);
+  }
   if (keepingPlainAE && !data) {
     return NextResponse.json({ error: "Application Engineer can only be kept by an existing holder. Choose another role." }, { status: 400 });
   }

@@ -10,6 +10,7 @@ interface SessionUser {
   role: UserRole;
   role_variant?: string | null;
   is_active: boolean;
+  session_version?: number;
 }
 
 export async function createAuthResponse(profile: SessionUser, status = 200) {
@@ -17,6 +18,7 @@ export async function createAuthResponse(profile: SessionUser, status = 200) {
     user_id: profile.user_id,
     email: profile.email,
     role: profile.role,
+    ...(profile.session_version ? { sv: profile.session_version } : {}),
   });
 
   const response = NextResponse.json(
