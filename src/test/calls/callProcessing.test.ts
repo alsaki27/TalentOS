@@ -21,7 +21,7 @@ type Row = { segment_id: string; speaker: string; language: string; hypotheses: 
 function fakeDb(segments: Row[]) {
   const state = {
     segments, minutes: null as unknown[] | null, ready: false, sql: [] as string[],
-    category: null as string | null, proposed: "unsure" as string | null, wrongStyle: false,
+    category: null as string | null, proposed: "unsure" as string | null, wrongStyle: false, changedAtEnd: false,
   };
   db.queryOne.mockImplementation(async (sql: string) => {
     if (sql.includes("attempts = attempts + 1")) return call;
@@ -41,7 +41,11 @@ function fakeDb(segments: Row[]) {
     if (sql.includes("INSERT INTO call_minutes")) state.minutes = params;
     if (sql.includes("DELETE FROM call_minutes")) { state.minutes = null; state.wrongStyle = false; }
     if (sql.includes("SET proposed_category")) state.proposed = params[1] as string;
-    if (sql.includes("processing_state = 'ready'")) state.ready = true;
+    if (sql.includes("processing_state = 'ready'")) {
+      state.ready = !state.changedAtEnd;
+      return { rowCount: state.ready ? 1 : 0 };
+    }
+    return { rowCount: 1 };
   });
   return state;
 }
@@ -109,6 +113,14 @@ describe("call processing", () => {
     ai.send.mockResolvedValueOnce(answer(minutes));
     expect((await runCallProcessing()).status).toBe("ready");
     expect(state.minutes![7]).toBe("team");
+  });
+
+  it("goes back in the queue when the category changes just as the call finishes", async () => {
+    const state = fakeDb([segment("s1", "en", "Hello there.")]);
+    state.changedAtEnd = true;
+    ai.send.mockResolvedValueOnce(answer(minutes));
+    expect((await runCallProcessing()).status).toBe("continuing");
+    expect(state.ready).toBe(false);
   });
 
   it("rejects a merged line made of words nobody heard", async () => {

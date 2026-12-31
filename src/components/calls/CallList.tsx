@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CATEGORY_LABELS, isCallCategory, isOutreach } from "@/lib/calls/categories";
-import { CallMatchControls, CATEGORY_EFFECT, MATCH_EFFECT } from "./CallMatchControls";
+import { CallMatchControls, CATEGORY_EFFECT } from "./CallMatchControls";
 import { Pager } from "./Pager";
 import { emailStatus, formatCallDate, formatLength, processingStatus, type CallSummary } from "./shared";
 
@@ -57,7 +57,7 @@ export function CallList({ candidateId, allowQueue }: Props) {
         </div>
       )}
       {admin && queue && data.calls.length > 0 && (
-        <p className="muted" style={{ margin: "0 0 12px" }}>Say who each call was with, or what kind of call it was. {MATCH_EFFECT} {CATEGORY_EFFECT}</p>
+        <p className="muted" style={{ margin: "0 0 12px" }}>Match each call to a candidate, or choose a category. Matching opens the call to that candidate&apos;s account managers and AEs and to all managers, and emails the transcript and minutes to am@skarion.com. {CATEGORY_EFFECT}</p>
       )}
       {data.calls.length === 0 ? <div className="empty">{empty}</div> : (
         <div className="table-shell">

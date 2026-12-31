@@ -21,7 +21,7 @@ interface Props {
 interface Option { id: string; name: string; email: string | null }
 type Decision = { action: "confirm"; candidateId: string } | { action: "category"; category: CallCategory } | { action: "unmatch" };
 
-export const MATCH_EFFECT = "Their account managers and AEs, and all managers, can then open it, and the transcript and minutes are emailed to am@skarion.com.";
+const MATCH_EFFECT = "Their account managers and AEs, and all managers, can then open it, and the transcript and minutes are emailed to am@skarion.com.";
 export const CATEGORY_EFFECT = "A category keeps the call admin only. Outreach and Consultation calls are also emailed to outreach@skarion.com.";
 
 /** Admin only. The API refuses everyone else; this is just the form. */
@@ -30,6 +30,8 @@ export function CallMatchControls(props: Props) {
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [chosen, setChosen] = useState<Option | null>(null);
+  // Outreach and consultation calls are emailed, so a stray click asks first.
+  const [toEmail, setToEmail] = useState<CallCategory | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -58,7 +60,7 @@ export function CallMatchControls(props: Props) {
     setBusy(false);
     if (!res?.ok) { setMessage(res ? await errorText(res, "Could not save that.") : "Could not reach TalentOS. Try again."); return; }
     const data = await res.json().catch(() => ({}));
-    setOptions(null); setSearch(""); setChosen(null);
+    setOptions(null); setSearch(""); setChosen(null); setToEmail(null);
     if (data.emailError) setMessage("Saved, but the email could not be updated.");
     onChanged();
   }
@@ -112,9 +114,17 @@ export function CallMatchControls(props: Props) {
         <span className="muted">Not a candidate call:</span>
         {CALL_CATEGORIES.map((value) => (
           <button key={value} type="button" className="btn btn-compact" disabled={busy}
-            onClick={() => decide({ action: "category", category: value })}>{CATEGORY_LABELS[value]}</button>
+            onClick={() => isOutreach(value) ? setToEmail(value) : decide({ action: "category", category: value })}>{CATEGORY_LABELS[value]}</button>
         ))}
       </div>
+      {toEmail && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span><strong>{CATEGORY_LABELS[toEmail]}</strong>: the transcript and minutes will be emailed to outreach@skarion.com.</span>
+          <button type="button" className="btn btn-primary btn-compact" disabled={busy}
+            onClick={() => decide({ action: "category", category: toEmail })}>Yes, {CATEGORY_LABELS[toEmail]}</button>
+          <button type="button" className="btn btn-compact" disabled={busy} onClick={() => setToEmail(null)}>Cancel</button>
+        </div>
+      )}
       {!inQueue && <div className="muted">{CATEGORY_EFFECT}</div>}
       {options && (options.length === 0 ? <div className="muted">No candidate has that name.</div> : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: 6 }}>

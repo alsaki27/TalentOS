@@ -264,10 +264,13 @@ export async function runCallProcessing() {
           }
         } else {
           await proposeMatch(call);
-          await execute(
-            `UPDATE call_records SET processing_state = 'ready', lease_until = NULL, updated_at = now()
-              WHERE id = $1::uuid AND processing_state = 'processing'`, [call.id]);
-          return { status: "ready" as const, callId: call.id };
+          // An admin may have changed the category a moment ago: then the next tick writes the minutes again.
+          const { rowCount } = await execute(
+            `UPDATE call_records r SET processing_state = 'ready', lease_until = NULL, updated_at = now()
+              WHERE r.id = $1::uuid AND r.processing_state = 'processing'
+                AND NOT EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND ${wrongStyleSql("r")})`, [call.id]);
+          if (rowCount) return { status: "ready" as const, callId: call.id };
+          break;
         }
       }
       progressed = true;

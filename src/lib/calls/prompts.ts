@@ -69,7 +69,7 @@ person is a prospective client who has not signed up. The outreach team, who wer
 ${UNTRUSTED}
 The transcript comes from speech recognition and may have wrong words, wrong speaker names or [unclear] parts. Write in English.
 State only what the transcript says. Where it is unclear, say so or leave it out; never guess. Do not call the person a candidate or client.
-- overview: two to four sentences on who the person is, what they are looking for, how interested they seemed to be only if they said so, and the agreed next step.
+- overview: two to four sentences on who the person is, what they are looking for, how interested they said they are (leave this out if they did not say), and the agreed next step.
 - points: one fact per entry about their situation and goals (background, role wanted, location, timing, work authorisation), what they asked about,
   concerns or objections they raised, and any price, terms or promises the staff member stated. Leave out greetings and small talk.
 - decisions: only what was settled on the call, such as whether they want to go ahead.
@@ -93,7 +93,8 @@ const optional = { type: ["string", "null"] };
 /** The same shapes for the provider's strict JSON mode. The answer is still validated below. */
 export const MERGE_JSON_SCHEMA = object({ segments: list(object({ segment_id: string, text: string, needs_review: { type: "boolean" } })) });
 export const TRANSLATE_JSON_SCHEMA = object({ segments: list(object({ segment_id: string, text: string })) });
-export const CATEGORY_JSON_SCHEMA = object({ category: string });
+const CATEGORY_ANSWERS = ["candidate", "exec", "internal", "outreach", "consultation", "hiring", "unsure"] as const;
+export const CATEGORY_JSON_SCHEMA = object({ category: { type: "string", enum: CATEGORY_ANSWERS } });
 export const MINUTES_JSON_SCHEMA = object({
   overview: string, points: list(string), decisions: list(string), open_questions: list(string),
   action_items: list(object({ description: string, owner: optional, due: optional, segment_id: optional })),
@@ -114,7 +115,7 @@ export const mergeSchema = z.object({
 export const translateSchema = z.object({ segments: z.array(z.object({ segment_id: z.string(), text: line })) });
 
 export const categorySchema = z.object({
-  category: z.enum(["candidate", "exec", "internal", "outreach", "consultation", "hiring", "unsure"]),
+  category: z.enum(CATEGORY_ANSWERS),
 });
 
 const item = z.string().trim().min(1).max(2000);
