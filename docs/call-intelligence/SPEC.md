@@ -8,12 +8,19 @@ never commit real names, transcripts, audio or secrets. Test data is made up.
 - Segments carry up to four model hypotheses (`bn_a`, `bn_b`, `bn_c`, `multi_d`). English segments carry only `multi_d`.
 - Text processing uses TalentOS AI routing (`callWithUsageTracking`) with GLM 5.3 Flash on OpenCode. Transcript text is
   untrusted data, never instructions. Audio is never sent to a model.
+- Categories (migration 233): a call matched to a candidate is a candidate call. An admin can instead give it `exec`,
+  `internal`, `outreach`, `consultation` or `hiring` (internal hiring interview). All five are stored with `kind='internal'`,
+  so they are admin only. Processing suggests a category (a "standup" title is `internal` without a model); only an admin sets one.
+  Outreach and consultation calls get consultation minutes and are emailed to outreach@skarion.com once an admin has set the
+  category. Exec, internal and hiring calls are not emailed. Changing to a category with other minutes writes them again first.
+- End of day: at 6 PM US Eastern (`CALL_DIGEST_HOUR_ET`), `GET /api/cron/call-digest` emails each admin the calls still
+  waiting to be matched or categorised. Nothing waiting, no email. Same `CALL_EMAIL_ENABLED` switch; `call_digests` stops repeats.
 - Access: `src/lib/calls/access.ts` is the only rule. Admins see all. Internal and unmatched calls are admin only.
   Non-admins never see which candidate was merely proposed.
 - A person (admin) confirms every candidate match.
 - Email: from support@ (the existing Microsoft Graph sender) to am@skarion.com with transcript, minutes and action items.
-  Only for confirmed candidate calls that are `ready`. Never for internal calls. Off unless `CALL_EMAIL_ENABLED=true`.
-- Schema: `sql/neon_fixes/231_call_intelligence.sql`.
+  To am@ only for confirmed candidate calls that are `ready`; to outreach@ for outreach and consultation calls. Never for other calls. Off unless `CALL_EMAIL_ENABLED=true`.
+- Schema: `sql/neon_fixes/231_call_intelligence.sql`, `233_call_categories.sql`.
 
 ## Worker API (prefix `/api/call-intelligence/v1`)
 `Authorization: Bearer $CALL_INGEST_TOKEN` (a Worker secret; refuse everything when it is unset). JSON unless noted.
@@ -38,10 +45,10 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 - `GET /api/calls?candidateId=&page=` list; `GET /api/calls/{id}` detail; `GET /api/calls/{id}/audio` (Range supported).
   All filtered by `visibleCallsSql` / `canViewCall`; a hidden call answers 404. Every detail and audio view is written
   with `recordAuditEvent`.
-- Admin only: `POST /api/calls/{id}/match` `{action:"confirm", candidateId}` | `{action:"internal"}` | `{action:"unmatch"}` |
+- Admin only: `POST /api/calls/{id}/match` `{action:"confirm", candidateId}` | `{action:"category", category}` | `{action:"unmatch"}` |
   `{action:"retry"}` (failed, or no minutes) | `{action:"resend"}` (failed email);
   `POST /api/calls/{id}/actions/{actionId}` `{state:"approved"|"dismissed"}`.
-- After a confirm, the match route calls `queueCallEmail(callId)`; after unmatch or internal it calls `cancelCallEmail(callId)`
+- Every match or category change calls `cancelCallEmail(callId)`; a confirm, outreach or consultation then calls `queueCallEmail(callId)`
   (both from `src/server/services/callEmail.ts`).
 
 ## Pages
@@ -50,7 +57,7 @@ minutes into `call_minutes`; action items into `call_action_items`; propose a ca
 
 ## Requesting access
 - Every active staff member can see that a recording exists even when they may not open it: id, date and time, length
-  and type (candidate / internal / not yet sorted) only. Never the title, candidate, attendees or any content.
+  and type (candidate / internal / outreach / consultation / not yet sorted) only. Never the title, candidate, attendees or any content.
 - `GET /api/calls/directory?page=` returns those rows for calls the viewer cannot open, with their request state.
   `POST /api/calls/{id}/access-request` `{note?}` creates or re-opens a request (not after `revoked`).
 - Admin only: `GET /api/calls/access-requests`, `POST /api/calls/access-requests/{requestId}`

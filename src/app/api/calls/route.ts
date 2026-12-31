@@ -40,6 +40,7 @@ export async function GET(request: Request) {
   const rows = await query<Record<string, any>>(
     `SELECT r.id, r.title, r.started_at, r.duration_ms, r.processing_state, r.candidate_id, c.name AS candidate_name
       ${admin ? `, r.kind, r.match_state, r.match_reason, r.processing_error, r.proposed_candidate_id, pc.name AS proposed_candidate_name,
+        r.category, r.proposed_category,
         (SELECT e.state FROM call_emails e WHERE e.call_id = r.id ORDER BY e.created_at DESC LIMIT 1) AS email_state` : ""}
      FROM call_records r
      LEFT JOIN candidates c ON c.id = r.candidate_id
@@ -72,6 +73,8 @@ export async function GET(request: Request) {
         proposedCandidateId: row.proposed_candidate_id,
         proposedCandidateName: row.proposed_candidate_name,
         emailState: row.email_state,
+        category: row.category,
+        proposedCategory: row.proposed_category,
       }),
     })),
   }, { headers: PRIVATE_HEADERS });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CALL_CATEGORIES, CATEGORY_LABELS, isCallCategory, isOutreach, type CallCategory } from "@/lib/calls/categories";
 import { errorText } from "./shared";
 
 interface Props {
@@ -11,14 +12,17 @@ interface Props {
   proposedCandidateId?: string | null;
   proposedCandidateName?: string | null;
   matchReason?: string | null;
+  category?: string | null;
+  proposedCategory?: string | null;
   /** In the queue the effect of matching is explained once, above the table. */
   inQueue?: boolean;
   onChanged: () => void;
 }
 interface Option { id: string; name: string; email: string | null }
-type Decision = { action: "confirm"; candidateId: string } | { action: "internal" | "unmatch" };
+type Decision = { action: "confirm"; candidateId: string } | { action: "category"; category: CallCategory } | { action: "unmatch" };
 
 export const MATCH_EFFECT = "Their account managers and AEs, and all managers, can then open it, and the transcript and minutes are emailed to am@skarion.com.";
+export const CATEGORY_EFFECT = "A category keeps the call admin only. Outreach and Consultation calls are also emailed to outreach@skarion.com.";
 
 /** Admin only. The API refuses everyone else; this is just the form. */
 export function CallMatchControls(props: Props) {
@@ -31,6 +35,8 @@ export function CallMatchControls(props: Props) {
 
   const matched = matchState === "confirmed" && Boolean(candidateName);
   const sorted = matched || kind === "internal";
+  const category = isCallCategory(props.category) ? props.category : kind === "internal" ? "internal" : null;
+  const suggestedCategory = !sorted && isCallCategory(props.proposedCategory) ? props.proposedCategory : null;
   const suggested = !sorted && proposedCandidateId ? { id: proposedCandidateId, name: proposedCandidateName || "Unknown candidate", email: null } : null;
 
   async function findCandidates(event: React.FormEvent) {
@@ -61,9 +67,13 @@ export function CallMatchControls(props: Props) {
     return (
       <div style={{ display: "grid", gap: 8 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span>{matched ? <>Matched to <strong>{candidateName}</strong>.</> : "Marked as an internal call. Only admins can open it."}</span>
+          <span>
+            {matched ? <>Matched to <strong>{candidateName}</strong>.</> : category && (
+              <><strong>{CATEGORY_LABELS[category]}</strong> call. Only admins can open it.{isOutreach(category) ? " Its minutes go to outreach@skarion.com." : ""}</>
+            )}
+          </span>
           <button type="button" className="btn btn-compact" disabled={busy} onClick={() => decide({ action: "unmatch" })}>
-            {matched ? "Remove match" : "Not internal"}
+            {matched ? "Remove match" : "Change category"}
           </button>
         </div>
         {matched && <div className="muted">Removing the match closes the call to everyone but admins. It cannot take back an email already sent.</div>}
@@ -75,6 +85,13 @@ export function CallMatchControls(props: Props) {
   const confirming = chosen ?? suggested;
   return (
     <div style={{ display: "grid", gap: 10 }}>
+      {suggestedCategory && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span>Looks like {/^[EIO]/.test(CATEGORY_LABELS[suggestedCategory]) ? "an" : "a"} <strong>{CATEGORY_LABELS[suggestedCategory]}</strong> call.</span>
+          <button type="button" className="btn btn-primary btn-compact" disabled={busy}
+            onClick={() => decide({ action: "category", category: suggestedCategory })}>Yes, {CATEGORY_LABELS[suggestedCategory]}</button>
+        </div>
+      )}
       {confirming && (
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -90,8 +107,15 @@ export function CallMatchControls(props: Props) {
         <input aria-label="Find a candidate" placeholder={suggested ? "Someone else? Type a name" : "Type the candidate's name"} value={search}
           style={{ width: 260, maxWidth: "100%" }} onChange={(e) => setSearch(e.target.value)} />
         <button type="submit" className="btn btn-compact" disabled={busy || !search.trim()}>Find candidate</button>
-        <button type="button" className="btn btn-compact" disabled={busy} onClick={() => decide({ action: "internal" })}>This is an internal call</button>
       </form>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span className="muted">Not a candidate call:</span>
+        {CALL_CATEGORIES.map((value) => (
+          <button key={value} type="button" className="btn btn-compact" disabled={busy}
+            onClick={() => decide({ action: "category", category: value })}>{CATEGORY_LABELS[value]}</button>
+        ))}
+      </div>
+      {!inQueue && <div className="muted">{CATEGORY_EFFECT}</div>}
       {options && (options.length === 0 ? <div className="muted">No candidate has that name.</div> : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: 6 }}>
           {options.map((o) => (

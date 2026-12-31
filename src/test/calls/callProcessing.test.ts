@@ -19,10 +19,14 @@ type Row = { segment_id: string; speaker: string; language: string; hypotheses: 
 
 // A very small stand-in for the three tables the service writes.
 function fakeDb(segments: Row[]) {
-  const state = { segments, minutes: null as unknown[] | null, ready: false, sql: [] as string[] };
+  const state = {
+    segments, minutes: null as unknown[] | null, ready: false, sql: [] as string[],
+    category: null as string | null, proposed: "unsure" as string | null, wrongStyle: false,
+  };
   db.queryOne.mockImplementation(async (sql: string) => {
     if (sql.includes("attempts = attempts + 1")) return call;
-    return state.minutes ? { ok: 1 } : null;
+    return { kind: "unknown", category: state.category, proposed_category: state.proposed,
+      has_minutes: Boolean(state.minutes), wrong_style: state.wrongStyle };
   });
   db.query.mockImplementation(async (sql: string) =>
     sql.includes("FROM candidates") ? [{ id: "c1", name: "Test Person" }] : state.segments.map((s) => ({ ...s })));
@@ -35,6 +39,8 @@ function fakeDb(segments: Row[]) {
       segment.needs_review ||= row.needs_review;
     }
     if (sql.includes("INSERT INTO call_minutes")) state.minutes = params;
+    if (sql.includes("DELETE FROM call_minutes")) { state.minutes = null; state.wrongStyle = false; }
+    if (sql.includes("SET proposed_category")) state.proposed = params[1] as string;
     if (sql.includes("processing_state = 'ready'")) state.ready = true;
   });
   return state;
@@ -81,6 +87,28 @@ describe("call processing", () => {
     expect(state.segments[0]).toMatchObject({ final_text: "আমি আসব", english_text: "", needs_review: true });
     expect(state.minutes!.slice(1, 5)).toEqual(["", "[]", "[]", "[]"]);
     expect(db.execute.mock.calls.flatMap(([, params]) => params)).toContain("needs_review: minutes were not written");
+  });
+
+  it("suggests a category, and writes outreach minutes for a prospect call", async () => {
+    const state = fakeDb([segment("s1", "en", "What does your service cost?")]);
+    state.proposed = null;
+    ai.send.mockResolvedValueOnce(answer({ category: "consultation" })).mockResolvedValueOnce(answer(minutes));
+    expect((await runCallProcessing()).status).toBe("ready");
+    expect(state.proposed).toBe("consultation");
+    expect(ai.send.mock.calls[1][0].system).toContain("prospective client");
+    expect(state.minutes![7]).toBe("consultation");
+    // Only a suggestion: nothing sets the category itself.
+    expect(state.sql.some((sql) => /SET category|, category =/.test(sql))).toBe(false);
+  });
+
+  it("writes minutes again when an admin's category needs the other kind", async () => {
+    const state = fakeDb([segment("s1", "en", "Hello there.")]);
+    state.category = "internal";
+    state.minutes = [];
+    state.wrongStyle = true;
+    ai.send.mockResolvedValueOnce(answer(minutes));
+    expect((await runCallProcessing()).status).toBe("ready");
+    expect(state.minutes![7]).toBe("team");
   });
 
   it("rejects a merged line made of words nobody heard", async () => {

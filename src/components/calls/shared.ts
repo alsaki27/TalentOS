@@ -14,6 +14,8 @@ export interface CallSummary {
   proposedCandidateId?: string | null;
   proposedCandidateName?: string | null;
   emailState?: string | null;
+  category?: string | null;
+  proposedCategory?: string | null;
 }
 
 export function formatOffset(ms: number) {

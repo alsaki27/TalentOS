@@ -134,7 +134,7 @@ export default function CallDetailPage() {
           <h2 style={{ ...HEADING, margin: 0 }}>Who can open this call</h2>
           <CallMatchControls callId={call.id} kind={call.kind} matchState={call.matchState} candidateName={call.candidateName}
             proposedCandidateId={call.proposedCandidateId} proposedCandidateName={call.proposedCandidateName}
-            matchReason={call.matchReason} onChanged={load} />
+            matchReason={call.matchReason} category={call.category} proposedCategory={call.proposedCategory} onChanged={load} />
           {data.emails?.map((e) => (
             <div key={e.recipient} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <span>Email to {e.recipient}:</span>

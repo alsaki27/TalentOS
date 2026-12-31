@@ -10,17 +10,17 @@ import { cancelCallEmail, queueCallEmail, resendCallEmail, sendCallAccessEmail, 
 const CALL = "00000000-0000-4000-8000-000000000001";
 
 /** One claimable row; `eligibleAtSend` controls the re-check just before sending. */
-function scenario({ attempts = 1, eligibleAtSend = true } = {}) {
+function scenario({ attempts = 1, eligibleAtSend = true, recipient = "am@skarion.com", category = null as string | null } = {}) {
   let claimed = false;
   db.queryOne.mockImplementation(async (sql: string) => {
     if (sql.includes("SKIP LOCKED")) {
       if (claimed) return null;
       claimed = true;
-      return { id: "row-1", call_id: CALL, attempts };
+      return { id: "row-1", call_id: CALL, recipient, attempts };
     }
     if (sql.startsWith("SELECT overview")) return { overview: "<script>x</script>", points: ["A & B"], decisions: [], open_questions: [{ text: "When?" }] };
     if (sql.includes("RETURNING e.id")) return eligibleAtSend ? { id: "row-1" } : null;
-    return { title: "Test <b>call</b>", started_at: "2026-01-02T02:30:00Z", candidate_name: "Rina <i>Example</i>" };
+    return { title: "Test <b>call</b>", started_at: "2026-01-02T02:30:00Z", candidate_name: category ? null : "Rina <i>Example</i>", category };
   });
   db.query.mockImplementation(async (sql: string) => sql.includes("call_access_requests") ? [] : sql.includes("call_action_items")
     ? [{ description: "Send <resume>", owner_text: "Sam Example", due_text: null, state: "approved" }]
@@ -91,8 +91,18 @@ describe("call email", () => {
     await cancelCallEmail(CALL);
     const [queued, cancelled] = updates();
     expect(queued.sql).toContain("WHERE call_emails.state = 'cancelled'");
-    expect(queued.params).toEqual([CALL, "am@skarion.com"]);
+    expect(queued.params).toEqual([CALL, "am@skarion.com", "outreach@skarion.com"]);
     expect(cancelled.sql).toContain("state = 'pending'");
+  });
+
+  it("sends an outreach call to the outreach team, named as one", async () => {
+    scenario({ recipient: "outreach@skarion.com", category: "consultation" });
+    await sendPendingCallEmails();
+    const message = mail.sendGraphMail.mock.calls[0][0];
+    expect(message.to).toBe("outreach@skarion.com");
+    expect(message.subject).toContain("Consultation call minutes");
+    expect(message.html).toContain("Category: Consultation");
+    expect(message.html).not.toContain("Candidate:");
   });
 
   it("sends again only what failed", async () => {

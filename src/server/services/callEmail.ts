@@ -5,28 +5,38 @@
 // outcome is unknown (timeout, gateway error, crash mid-send) is marked failed and
 // never retried. Only definite rejections are retried, up to MAX_ATTEMPTS.
 import { execute, query, queryOne } from "@/server/db/neon";
+import { CATEGORY_LABELS, isCallCategory, outreachSql, wrongStyleSql } from "@/lib/calls/categories";
 import { isGraphMailConfigured, sendGraphMail } from "@/lib/msGraphMail";
 
 export const CALL_EMAIL_RECIPIENT = "am@skarion.com";
+export const OUTREACH_EMAIL_RECIPIENT = "outreach@skarion.com";
 const MAX_ATTEMPTS = 3;
 const BATCH_SIZE = 3;
 // Set on the row just before the mail leaves, so an expired lease shows whether it may have gone.
 const DISPATCHING = "dispatching";
 
-// A call whose minutes could not be written waits until it has them.
-const ELIGIBLE = "r.kind = 'candidate' AND r.match_state = 'confirmed' AND r.candidate_id IS NOT NULL AND r.processing_state = 'ready'"
-  + " AND (COALESCE(r.processing_error, '') NOT LIKE 'needs_review%'"
-  + " OR EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND btrim(m.overview) <> ''))";
+// Who a call's minutes go to: the account managers for a confirmed candidate call, the outreach
+// team for an outreach or consultation call. Other calls are not emailed to anyone.
+const CANDIDATE_CALL = "r.kind = 'candidate' AND r.match_state = 'confirmed' AND r.candidate_id IS NOT NULL";
+const OUTREACH_CALL = outreachSql("r");
 
-/** Queues the email for a confirmed candidate call. A sent or failed row is left alone. */
+// A call whose minutes could not be written, or were written for another kind of call, waits.
+const eligible = (recipient: string) =>
+  `((${recipient} = '${CALL_EMAIL_RECIPIENT}' AND ${CANDIDATE_CALL}) OR (${recipient} = '${OUTREACH_EMAIL_RECIPIENT}' AND ${OUTREACH_CALL}))`
+  + " AND r.processing_state = 'ready'"
+  + " AND (COALESCE(r.processing_error, '') NOT LIKE 'needs_review%'"
+  + " OR EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND btrim(m.overview) <> ''))"
+  + ` AND NOT EXISTS (SELECT 1 FROM call_minutes m WHERE m.call_id = r.id AND ${wrongStyleSql("r")})`;
+
+/** Queues the email for a call an admin has sorted. A sent or failed row is left alone. */
 export async function queueCallEmail(callId: string): Promise<void> {
   await execute(
     `INSERT INTO call_emails (call_id, recipient)
-     SELECT r.id, $2 FROM call_records r
-      WHERE r.id = $1::uuid AND r.kind = 'candidate' AND r.match_state = 'confirmed'
+     SELECT r.id, CASE WHEN ${OUTREACH_CALL} THEN $3 ELSE $2 END FROM call_records r
+      WHERE r.id = $1::uuid AND ((${CANDIDATE_CALL}) OR ${OUTREACH_CALL})
      ON CONFLICT (call_id, recipient) DO UPDATE SET state = 'pending', lease_until = NULL, error = NULL
       WHERE call_emails.state = 'cancelled'`,
-    [callId, CALL_EMAIL_RECIPIENT],
+    [callId, CALL_EMAIL_RECIPIENT, OUTREACH_EMAIL_RECIPIENT],
   );
 }
 
@@ -47,7 +57,7 @@ export async function resendCallEmail(callId: string): Promise<boolean> {
   return Boolean(rowCount);
 }
 
-interface ClaimedEmail { id: string; call_id: string; attempts: number }
+interface ClaimedEmail { id: string; call_id: string; recipient: string; attempts: number }
 
 async function recoverExpiredLeases() {
   await execute(
@@ -66,17 +76,17 @@ function claimNext() {
        lease_until = now() + interval '5 minutes'
       WHERE state = 'pending' AND id = (
         SELECT e.id FROM call_emails e JOIN call_records r ON r.id = e.call_id
-         WHERE e.state = 'pending' AND e.recipient = $1 AND e.attempts < $2
-           AND (e.lease_until IS NULL OR e.lease_until < now()) AND ${ELIGIBLE}
+         WHERE e.state = 'pending' AND e.attempts < $1
+           AND (e.lease_until IS NULL OR e.lease_until < now()) AND ${eligible("e.recipient")}
          ORDER BY e.created_at
          FOR UPDATE OF e SKIP LOCKED
          LIMIT 1)
-     RETURNING id, call_id, attempts`,
-    [CALL_EMAIL_RECIPIENT, MAX_ATTEMPTS],
+     RETURNING id, call_id, recipient, attempts`,
+    [MAX_ATTEMPTS],
   );
 }
 
-const escapeHtml = (value: unknown) => String(value ?? "")
+export const escapeHtml = (value: unknown) => String(value ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
@@ -98,11 +108,11 @@ function htmlList(heading: string, items: unknown) {
 }
 
 /** The call's day where the team works: an evening call is already the next day in UTC. */
-function callDay(value: string | Date | null) {
+export function callDay(value: string | Date | null) {
   return value ? new Date(value).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : "";
 }
 
-const callLink = (callId: string) =>
+export const callLink = (callId: string) =>
   escapeHtml(`${(process.env.TALENTOS_BASE_URL || "https://talent.skarion.com").replace(/\/$/, "")}/calls/${callId}`);
 
 function timestamp(ms: number) {
@@ -110,9 +120,9 @@ function timestamp(ms: number) {
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-async function buildMessage(callId: string) {
-  const call = await queryOne<{ title: string; started_at: string | Date | null; candidate_name: string | null }>(
-    `SELECT r.title, r.started_at, c.name AS candidate_name FROM call_records r
+async function buildMessage(callId: string, recipient: string) {
+  const call = await queryOne<{ title: string; started_at: string | Date | null; candidate_name: string | null; category: string | null }>(
+    `SELECT r.title, r.started_at, r.category, c.name AS candidate_name FROM call_records r
        LEFT JOIN candidates c ON c.id = r.candidate_id WHERE r.id = $1::uuid`, [callId],
   );
   if (!call) throw new Error("Call not found");
@@ -130,7 +140,8 @@ async function buildMessage(callId: string) {
 
   const date = callDay(call.started_at);
   const title = call.title.replace(/\s+/g, " ").trim();
-  const subject = `Call minutes: ${title.length > 60 ? `${title.slice(0, 57)}...` : title}${date ? ` (${date})` : ""}`;
+  const category = isCallCategory(call.category) ? CATEGORY_LABELS[call.category] : null;
+  const subject = `${category ? `${category} call` : "Call"} minutes: ${title.length > 60 ? `${title.slice(0, 57)}...` : title}${date ? ` (${date})` : ""}`;
 
   const actionRows = actions.map((a) => {
     const details = [a.owner_text && `Owner: ${a.owner_text}`, a.due_text && `Due: ${a.due_text}`, a.state === "proposed" && "not yet reviewed"]
@@ -139,7 +150,7 @@ async function buildMessage(callId: string) {
   });
   const html = [
     `<h2>${escapeHtml(title)}</h2>`,
-    `<p>${[call.candidate_name && `Candidate: ${escapeHtml(call.candidate_name)}`, date && escapeHtml(date),
+    `<p>${[call.candidate_name && `Candidate: ${escapeHtml(call.candidate_name)}`, category && `Category: ${category}`, date && escapeHtml(date),
       `<a href="${callLink(callId)}">Open the recording in TalentOS</a>`].filter(Boolean).join("<br>")}</p>`,
     minutes?.overview ? `<p>${escapeHtml(minutes.overview)}</p>` : "",
     htmlList("Minutes", minutes?.points),
@@ -155,7 +166,7 @@ async function buildMessage(callId: string) {
   }).join("\n");
 
   return {
-    to: CALL_EMAIL_RECIPIENT,
+    to: recipient,
     subject,
     html,
     attachments: [{
@@ -167,7 +178,7 @@ async function buildMessage(callId: string) {
 }
 
 /** True only when Microsoft Graph certainly did not accept the message. */
-function definitelyNotSent(error: string) {
+export function definitelyNotSent(error: string) {
   return /^Microsoft Graph token request failed/.test(error) || /^Microsoft Graph sendMail error \((4\d\d|503)\)/.test(error);
 }
 
@@ -184,7 +195,7 @@ async function retryLater(row: ClaimedEmail, error: string) {
 async function deliver(row: ClaimedEmail): Promise<"sent" | "failed" | "deferred"> {
   let message: Awaited<ReturnType<typeof buildMessage>>;
   try {
-    message = await buildMessage(row.call_id);
+    message = await buildMessage(row.call_id, row.recipient);
   } catch (err: any) {
     await retryLater(row, `Could not build the email: ${err?.message ?? "unknown error"}`);
     return "failed";
@@ -193,7 +204,7 @@ async function deliver(row: ClaimedEmail): Promise<"sent" | "failed" | "deferred
   // Re-check the call as late as possible, in the same statement that commits to sending.
   const go = await queryOne(
     `UPDATE call_emails e SET error = $2 FROM call_records r
-      WHERE e.id = $1::uuid AND e.state = 'sending' AND r.id = e.call_id AND ${ELIGIBLE}
+      WHERE e.id = $1::uuid AND e.state = 'sending' AND r.id = e.call_id AND ${eligible("e.recipient")}
      RETURNING e.id`,
     [row.id, DISPATCHING],
   );
