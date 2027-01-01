@@ -2,12 +2,14 @@
 // { action: "read", applicationId, siteOrigin, kind? }            -> reset or verification link
 // { action: "save", applicationId, siteOrigin, password }         -> { versionId }
 // { action: "outcome", applicationId, siteOrigin, versionId, outcome: "worked" | "failed" }
+// { action: "save_login", applicationId | candidateId, siteOrigin, password, kind?: "signup" | "login", loginEmail? }
+//   -> { versionId }. Any job site; the ticket may be applied or unclaimed, or left out with a candidateId.
 // Only for a ticket a Muse has claimed. See MUSE_ACCOUNT_RESET.md.
 
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateExtension, extensionError, EXTENSION_SCOPES } from "@/lib/extensionAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { MuseResetError, readMuseAccountEmail, recordMuseAccountOutcome, saveMuseAccountPassword } from "@/server/services/museAccountReset";
+import { MuseResetError, readMuseAccountEmail, recordMuseAccountOutcome, saveMuseAccountPassword, saveMuseSiteLogin } from "@/server/services/museAccountReset";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +33,11 @@ export async function POST(request: NextRequest) {
   try {
     const result = body.action === "read" ? await readMuseAccountEmail({ ...common, kind: body.kind })
       : body.action === "save" ? await saveMuseAccountPassword({ ...common, password: body.password })
+      : body.action === "save_login" ? await saveMuseSiteLogin({ ...common, candidateId: body.candidateId, password: body.password,
+          kind: body.kind, loginEmail: body.loginEmail, keyOwnerUserId: auth.key.owner_user_id ?? null })
       : body.action === "outcome" ? await recordMuseAccountOutcome({ ...common, versionId: body.versionId, outcome: body.outcome })
       : null;
-    if (!result) return extensionError("validation_error", "action must be read, save or outcome.", 400);
+    if (!result) return extensionError("validation_error", "action must be read, save, save_login or outcome.", 400);
     return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof MuseResetError) return extensionError(error.code, error.message, error.status);

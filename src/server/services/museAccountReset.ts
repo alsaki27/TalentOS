@@ -10,6 +10,7 @@ import { findRecentEmployerAccountEmails, readVerifiedEmployerAccountRecoveryMes
 import { describeEmailLinks, extractRecoveryLinkCandidates } from "@/server/services/accountRecoveryEmailContent";
 import { readEmployerEmailVerificationCode } from "@/server/services/emailCodeReader";
 import { pruneEmployerCredentialHistorySql } from "@/server/services/employerCredentialHistory";
+import { EmployerLoginError, employerLoginSite, saveEmployerLogin } from "@/server/services/employerLoginBook";
 
 /** Sites whose account mail the sender rules can tie to the employer's own host. */
 const siteRoots = ["myworkdayjobs.com", "ultipro.com", "icims.com", "paycomonline.net"];
@@ -118,6 +119,46 @@ export async function saveMuseAccountPassword(input: { applicationId: unknown; s
   await query(pruneEmployerCredentialHistorySql, [ticket.candidate_id, origin.origin]);
   await note(ticket, `saved a new password for ${origin.origin}`);
   return { status: "saved" as const, versionId: saved.id };
+}
+
+/**
+ * Saves a login Muse created or used on any job site, so staff and the worker can open the same account.
+ * Takes a ticket in any state (applied or no longer claimed too), or a candidate with no ticket.
+ */
+export async function saveMuseSiteLogin(input: { applicationId?: unknown; candidateId?: unknown; siteOrigin: unknown; password: unknown;
+  kind?: unknown; loginEmail?: unknown; keyCandidateId: string | null; keyOwnerUserId: string | null }) {
+  const kind = input.kind === undefined ? "login" : input.kind;
+  if (kind !== "signup" && kind !== "login") throw new MuseResetError("validation_error", "kind must be signup or login.");
+  const given = (value: unknown) => value !== undefined && value !== null;
+  for (const id of [input.applicationId, input.candidateId])
+    if (given(id) && (typeof id !== "string" || !uuid.test(id))) throw new MuseResetError("validation_error", "applicationId and candidateId must be ids.");
+  if (!given(input.applicationId) && !given(input.candidateId))
+    throw new MuseResetError("validation_error", "Send the ticket's applicationId, or the candidateId when there is no ticket.");
+  if (given(input.loginEmail) && typeof input.loginEmail !== "string") throw new MuseResetError("invalid_email", "loginEmail must be the email used to sign in.");
+  try {
+    const site = employerLoginSite(input.siteOrigin);
+    const applicationId = given(input.applicationId) ? input.applicationId as string : undefined;
+    const ticket = applicationId ? await queryOne<{ candidate_id: string; status: string; claimed_by: string | null; muse_number: number | null }>(
+      `SELECT a.candidate_id,a.status,k.claimed_by,k.muse_number FROM applications a
+         LEFT JOIN muse_claims k ON k.application_id=a.id WHERE a.id=$1::uuid`, [applicationId]) : null;
+    if (applicationId && !ticket) throw new MuseResetError("ticket_unavailable", "That ticket was not found.", 404);
+    const candidateId = ticket?.candidate_id ?? input.candidateId as string;
+    if (given(input.candidateId) && input.candidateId !== candidateId) throw new MuseResetError("candidate_mismatch", "That ticket belongs to another candidate.", 409);
+    if (input.keyCandidateId && input.keyCandidateId !== candidateId) throw new MuseResetError("forbidden", "This key cannot act for this candidate.", 403);
+    // The table records which staff login saved each password: the Muse that holds the ticket, else the key's owner.
+    // The Muse key has no owner, so the last resort is the staff login that most recently claimed a ticket as Muse.
+    const actorUserId = ticket?.claimed_by ?? input.keyOwnerUserId ?? (await queryOne<{ claimed_by: string }>(
+      "SELECT claimed_by FROM muse_claims WHERE claimed_by IS NOT NULL ORDER BY claimed_at DESC LIMIT 1"))?.claimed_by;
+    if (!actorUserId) throw new MuseResetError("key_owner_required", "No Muse login was found to record the save under. Claim a ticket as Muse first.", 403);
+    const saved = await saveEmployerLogin({ candidateId, actorUserId, site, kind, password: input.password,
+      ...(given(input.loginEmail) && { loginEmail: input.loginEmail as string }), ...(applicationId && { applicationId }) });
+    if (applicationId && ticket) await query("INSERT INTO application_events (application_id,from_status,to_status,note) VALUES ($1::uuid,$2,$2,$3)",
+      [applicationId, ticket.status, `Muse${ticket.muse_number ? ` ${ticket.muse_number}` : ""} saved a login for ${site}`]);
+    return { status: "saved" as const, versionId: saved.versionId, site: saved.site, loginEmail: saved.loginEmail };
+  } catch (error) {
+    if (error instanceof EmployerLoginError) throw new MuseResetError(error.code, error.message, error.status);
+    throw error;
+  }
 }
 
 export async function recordMuseAccountOutcome(input: { applicationId: unknown; siteOrigin: unknown; versionId: unknown; outcome: unknown; keyCandidateId: string | null }) {
