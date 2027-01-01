@@ -110,6 +110,8 @@ function isBrowserWorkerMachinePath(pathname: string, method: string) {
       pathname === "/api/browser-worker/v3/availability" ||
       pathname === "/api/browser-worker/v3/review-inventory" ||
       pathname === "/api/browser-worker/v3/window-colors" ||
+      // The handler authenticates the one worker PC allowed to reset candidates' account passwords.
+      pathname === "/api/browser-worker/v3/account-sweep" ||
       // A one-use inspection key grants no candidate or preparation access.
       pathname === "/api/browser-worker/v3/portal-profiles/inspect" ||
       // The handlers authenticate the registered worker and current job lease.
