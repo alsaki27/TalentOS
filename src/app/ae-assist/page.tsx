@@ -286,7 +286,7 @@ export default function AeAssistPage() {
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>AI Apply Queue</p><h1>AE assist desk</h1>
         <p>Handle a live browser gate in the mapped profile. The worker verifies the gate and resumes preparation; final Apply stays with the user.</p></div>
-      <div className={styles.links}><Link href="/ai-apply-queue">AI activity</Link><Link href="/application-queue">Application Queue</Link></div>
+      <div className={styles.links}><Link href="/ae-assist/question-bank">Question bank</Link><Link href="/ai-apply-queue">AI activity</Link><Link href="/application-queue">Application Queue</Link></div>
     </header>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
