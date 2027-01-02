@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GmailConnectionHeader } from "./components/GmailConnectionHeader";
 import { UnassignedPanel } from "./components/UnassignedPanel";
 import { AccountMailPanel } from "./components/AccountMailPanel";
+import { EmployerLoginsPanel } from "./components/EmployerLoginsPanel";
 import { PriorityBadge } from "./components/PriorityBadge";
 import EmailActionModal from "./components/EmailActionModal";
 
@@ -679,6 +680,7 @@ export default function InboxPage() {
       )}
 
       {/* ACCOUNT MAIL TAB */}
+      {activeTab === "account_mail" && <EmployerLoginsPanel candidates={candidates} />}
       {activeTab === "account_mail" && <AccountMailPanel candidates={candidates} />}
 
       {/* UNASSIGNED TAB */}
